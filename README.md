@@ -59,7 +59,7 @@ Her işlemin animasyonlu bir 2B çizimi var. Başlıca işlemlerde 3B görünüm
 
 Soldan bir işlem seçin, girdilerini değiştirin ve oynat düğmesine basın.
 
-**Kendi bilgisayarınızda:** Bilgisayarınızda [Node.js](https://nodejs.org) 22.12 veya daha yeni bir sürüm kurulu olmalı. Kodu yeşil **Code** düğmesinden (Download ZIP) ya da git ile indirin, ardından proje klasöründe bir terminal açın:
+**Kendi bilgisayarınızda:** [Node.js](https://nodejs.org) 22.12 veya daha yeni bir sürüm kurulu olmalı. Kodu yeşil **Code** düğmesinden (Download ZIP) ya da git ile indirin, ardından proje klasöründe bir terminal açın:
 
 ```bash
 git clone https://github.com/mertcaylak-glitch/ManufSim.git
