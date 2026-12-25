@@ -1,0 +1,385 @@
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import type { ComputeResult, ProcessModule, Values } from "../core/types";
+import { defaultValues } from "../core/values";
+import { loadJSON, loadModuleState, saveJSON, type ModuleState } from "../core/persist";
+import { buildShareHash, buildShareUrl, type SharedView } from "../core/shareUrl";
+import { extentPoints } from "../core/solidView";
+import {
+  getMaterial,
+  METAL_GROUPS,
+  type Material,
+  type MaterialPropKey,
+} from "../materials/materials";
+import { CopyLinkButton } from "./CopyLinkButton";
+import { Icon } from "./Icon";
+import { InputPanel } from "./InputPanel";
+import { LineChart } from "./LineChart";
+import { MaterialPicker } from "./MaterialPicker";
+import { PlaybackBar } from "./PlaybackBar";
+import { ResultsPanel, StepsPanel } from "./ResultsPanel";
+import { usePlayback } from "./usePlayback";
+
+type DetailTab = "charts" | "steps" | "about";
+type ViewMode = SharedView;
+
+/** Moments drawn ahead of time in modules with slow calculations. */
+const WARM = [0.03, 0.07, 0.11, 0.16, 0.26, 0.36, 0.6];
+
+const LazySolidView = lazy(() => import("./three/SolidView"));
+const LazyFilmView = lazy(() => import("./three/FilmView"));
+
+function safeCompute(
+  mod: ProcessModule,
+  v: Values,
+  m: Material,
+): ComputeResult {
+  try {
+    return mod.compute(v, m);
+  } catch (e) {
+    return {
+      ok: false,
+      outputs: [],
+      steps: [],
+      warnings: [
+        {
+          level: "error",
+          message: `Calculation failed: ${(e as Error).message}`,
+        },
+      ],
+    };
+  }
+}
+
+export function ProcessShell({
+  mod,
+  initialShared,
+}: {
+  mod: ProcessModule;
+  initialShared?: { state: ModuleState; view?: ViewMode };
+}) {
+  const defaultMaterial = mod.defaultMaterial ?? "al1100o";
+  const [initial] = useState(() =>
+    initialShared?.state ?? loadModuleState(mod.id, mod.inputs, defaultMaterial),
+  );
+  const [values, setValues] = useState<Values>(initial.values);
+  const [materialId, setMaterialId] = useState(initial.materialId);
+  const [overrides, setOverrides] = useState<Partial<Material>>(
+    initial.overrides,
+  );
+  const [viewMode, setViewModeState] = useState<ViewMode>(() => {
+    if (initialShared?.view === "film" && mod.film) return "film";
+    if (initialShared?.view === "3d" && mod.solid) return "3d";
+    const saved = loadJSON<string>("viewMode");
+    if (saved === "film") return mod.film ? "film" : mod.solid ? "3d" : "2d";
+    return saved === "3d" && mod.solid ? "3d" : "2d";
+  });
+  // text on the drawings (names, dimensions, arrow values) can be switched off in both views
+  const [labels, setLabelsState] = useState(() => loadJSON<boolean>("labels") !== false);
+  const toggleLabels = () => {
+    setLabelsState(!labels);
+    saveJSON("labels", !labels);
+  };
+  const [cutaway3d, setCutaway3d] = useState(true);
+  const [strain3d, setStrain3d] = useState(false);
+
+  const setViewMode = (mode: ViewMode) => {
+    setViewModeState(mode);
+    saveJSON("viewMode", mode);
+  };
+
+  // the open detail tab is remembered across modules and restarts
+  const [tab, setTabState] = useState<DetailTab>(() => {
+    const t = loadJSON<string>("detailTab");
+    return t === "charts" || t === "about" ? t : "steps";
+  });
+  const setTab = (t: DetailTab) => {
+    setTabState(t);
+    saveJSON("detailTab", t);
+  };
+  const pb = usePlayback(8);
+
+  // Remember the inputs of every module across tab switches and app restarts.
+  useEffect(() => {
+    saveJSON(`module:${mod.id}`, { values, materialId, overrides });
+  }, [mod.id, values, materialId, overrides]);
+
+  const allowedGroups = mod.allowedMaterialGroups ?? METAL_GROUPS;
+  const activeMaterialId = allowedGroups.includes(getMaterial(materialId).group)
+    ? materialId
+    : defaultMaterial;
+  const material = useMemo(
+    () => ({ ...getMaterial(activeMaterialId), ...overrides }),
+    [activeMaterialId, overrides],
+  );
+  const matProps: MaterialPropKey[] =
+    typeof mod.materialProps === "function"
+      ? mod.materialProps(values)
+      : mod.materialProps;
+  const result = useMemo(
+    () => safeCompute(mod, values, material),
+    [mod, values, material],
+  );
+  const charts = useMemo(
+    () => (result.ok && mod.charts ? mod.charts(values, material, result) : []),
+    [mod, values, material, result],
+  );
+  const duration =
+    result.ok && mod.duration ? mod.duration(values, material) : undefined;
+  const time =
+    duration !== undefined && mod.timeAt
+      ? mod.timeAt(values, material, pb.progress)
+      : undefined;
+  // while the picture stands still, work out what the animation will need, a little at a time
+  useEffect(() => {
+    if (!mod.warm || !result.ok || pb.playing) return;
+    const warm = mod.warm;
+    let i = 0;
+    let id = 0;
+    const step = () => {
+      warm(values, material, WARM[i++]);
+      if (i < WARM.length) id = window.setTimeout(step, 30);
+    };
+    id = window.setTimeout(step, 250);
+    return () => window.clearTimeout(id);
+  }, [mod, values, material, result, pb.playing]);
+
+  const has3d = Boolean(mod.solid) && (mod.hasSolid?.(values) ?? true);
+  const filmId = mod.film?.(values);
+  // variants without a film fall back to their 3D view
+  const effectiveView: ViewMode = viewMode === "film" && filmId ? "film" : has3d && viewMode !== "2d" ? "3d" : "2d";
+
+  const solidScene = useMemo(() => {
+    if (effectiveView !== "3d" || !mod.solid || !result.ok) return undefined;
+    return mod.solid(values, material, pb.progress, {
+      strain: strain3d,
+      cutaway: cutaway3d,
+    });
+  }, [effectiveView, mod, values, material, pb.progress, strain3d, cutaway3d, result.ok]);
+
+  // everything the animation reaches, so that the camera can stand still while the part grows
+  const solidExtent = useMemo(() => {
+    if (effectiveView !== "3d" || !mod.solid || !result.ok) return undefined;
+    const solid = mod.solid;
+    return extentPoints([0, 0.5, 1].map((p) => solid(values, material, p, { strain: false, cutaway: false })));
+  }, [effectiveView, mod, values, material, result.ok]);
+
+  const sceneKey = useMemo(() => {
+    const selects = mod.inputs
+      .filter((f) => f.kind === "select")
+      .map((f) => `${f.key}=${values[f.key]}`)
+      .join("&");
+    return `${mod.id}:${selects}`;
+  }, [mod, values]);
+
+  const View = mod.View;
+
+  const currentModuleState = (): ModuleState => ({
+    values,
+    materialId: activeMaterialId,
+    overrides,
+  });
+
+  return (
+    <div className="shell">
+      <section className="panel inputs" aria-labelledby="inputs-h">
+        <h2 id="inputs-h">Inputs</h2>
+        <form onSubmit={(e) => e.preventDefault()} noValidate>
+          {matProps.length > 0 && (
+            <MaterialPicker
+              materialId={activeMaterialId}
+              material={material}
+              props={matProps}
+              allowedGroups={allowedGroups}
+              onSelect={(id) => {
+                setMaterialId(id);
+                setOverrides({});
+              }}
+              onOverride={(k, v) => setOverrides((o) => ({ ...o, [k]: v }))}
+            />
+          )}
+          <InputPanel
+            fields={mod.inputs}
+            values={values}
+            onChange={(k, v) => setValues((old) => ({ ...old, [k]: v }))}
+          />
+          <button
+            type="button"
+            className="btn subtle"
+            onClick={() => {
+              setValues(defaultValues(mod.inputs));
+              setMaterialId(defaultMaterial);
+              setOverrides({});
+            }}
+          >
+            Reset to defaults
+          </button>
+        </form>
+      </section>
+
+      <section className="panel stage" aria-labelledby="stage-h">
+        <div className="stage-head">
+          <h2 id="stage-h">{mod.name}</h2>
+          <div className="stage-actions">
+            {(has3d || filmId) && (
+              <div className="seg-switch" role="group" aria-label="View mode">
+                <button
+                  type="button"
+                  className={effectiveView === "2d" ? "seg-btn active" : "seg-btn"}
+                  aria-pressed={effectiveView === "2d"}
+                  onClick={() => setViewMode("2d")}
+                >
+                  2D Section
+                </button>
+                {has3d && (
+                  <button
+                    type="button"
+                    className={effectiveView === "3d" ? "seg-btn active" : "seg-btn"}
+                    aria-pressed={effectiveView === "3d"}
+                    onClick={() => setViewMode("3d")}
+                  >
+                    <Icon name="cube" />
+                    3D View
+                  </button>
+                )}
+                {filmId && (
+                  <button
+                    type="button"
+                    className={effectiveView === "film" ? "seg-btn active" : "seg-btn"}
+                    aria-pressed={effectiveView === "film"}
+                    onClick={() => {
+                      pb.pause();
+                      setViewMode("film");
+                    }}
+                  >
+                    <Icon name="film" />
+                    Film
+                  </button>
+                )}
+              </div>
+            )}
+            <button
+              type="button"
+              className="btn-tool labels-btn"
+              aria-pressed={labels}
+              title={labels ? "Hide the text on the drawing" : "Show the text on the drawing"}
+              onClick={toggleLabels}
+            >
+              <Icon name={labels ? "eye" : "eyeOff"} />
+              <span>Labels</span>
+            </button>
+            <CopyLinkButton
+              getUrl={() => buildShareUrl(mod, currentModuleState(), effectiveView)}
+              onSyncHash={() => {
+                if (typeof window !== "undefined") {
+                  const hash = buildShareHash(mod, currentModuleState(), effectiveView);
+                  window.history.replaceState(null, "", hash);
+                }
+              }}
+            />
+          </div>
+        </div>
+        <div className={labels ? "view" : "view labels-off"}>
+          {effectiveView === "film" && filmId ? (
+            <Suspense fallback={<div className="view-empty">Loading the film…</div>}>
+              <LazyFilmView key={filmId} filmId={filmId} labels={labels} />
+            </Suspense>
+          ) : !result.ok && result.warnings.some((w) => w.level === 'error') ? (
+            // say why there is nothing to draw, right where the drawing would be
+            <div className="view-empty" role="status">
+              {result.warnings
+                .filter((w) => w.level === 'error')
+                .map((w, i) => (
+                  <p key={i}>{w.message}</p>
+                ))}
+            </div>
+          ) : effectiveView === "3d" && solidScene ? (
+            <Suspense fallback={<div className="view-empty">Loading 3D viewport…</div>}>
+              <LazySolidView
+                sceneKey={sceneKey}
+                scene={solidScene}
+                extent={solidExtent}
+                material={material}
+                progress={pb.progress}
+                cutaway={cutaway3d}
+                onToggleCutaway={() => setCutaway3d((c) => !c)}
+                strain={strain3d}
+                onToggleStrain={() => setStrain3d((s) => !s)}
+                labels={labels}
+              />
+            </Suspense>
+          ) : (
+            <View values={values} material={material} progress={pb.progress} result={result} />
+          )}
+        </div>
+        {effectiveView !== "film" && (
+          <PlaybackBar
+            progress={pb.progress}
+            playing={pb.playing}
+            speed={pb.speed}
+            duration={duration}
+            time={time}
+            onPlay={pb.play}
+            onPause={pb.pause}
+            onRestart={pb.restart}
+            onSeek={pb.seek}
+            onSpeed={pb.setSpeed}
+          />
+        )}
+      </section>
+
+      <section
+        className="panel details"
+        aria-label="Charts, solution and notes"
+      >
+        <div className="tabs" role="tablist" aria-label="Details">
+          {charts.length > 0 && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "charts"}
+              onClick={() => setTab("charts")}
+            >
+              Charts
+            </button>
+          )}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={
+              tab === "steps" || (tab === "charts" && charts.length === 0)
+            }
+            onClick={() => setTab("steps")}
+          >
+            Step-by-step solution
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "about"}
+            onClick={() => setTab("about")}
+          >
+            About this process
+          </button>
+        </div>
+        <div role="tabpanel">
+          {tab === "about" ? (
+            <p className="about">{mod.summary}</p>
+          ) : tab === "charts" && charts.length > 0 ? (
+            <div className="charts">
+              {charts.map((c) => (
+                <LineChart key={c.id} spec={c} progress={pb.progress} />
+              ))}
+            </div>
+          ) : (
+            <StepsPanel result={result} />
+          )}
+        </div>
+      </section>
+
+      <section className="panel results" aria-labelledby="results-h">
+        <h2 id="results-h">Results</h2>
+        <ResultsPanel result={result} />
+      </section>
+    </div>
+  );
+}

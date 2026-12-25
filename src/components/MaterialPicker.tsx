@@ -1,0 +1,67 @@
+import { useId } from 'react';
+import {
+  MATERIALS,
+  MATERIAL_PROP_META,
+  type Material,
+  type MaterialGroup,
+  type MaterialPropKey,
+} from '../materials/materials';
+import { NumberInput } from './NumberInput';
+
+export function MaterialPicker({
+  materialId,
+  material,
+  props,
+  allowedGroups,
+  onSelect,
+  onOverride,
+}: {
+  materialId: string;
+  material: Material;
+  props: MaterialPropKey[];
+  allowedGroups?: MaterialGroup[];
+  onSelect: (id: string) => void;
+  onOverride: (key: MaterialPropKey, v: number) => void;
+}) {
+  const id = useId();
+  const available = allowedGroups ? MATERIALS.filter((m) => allowedGroups.includes(m.group)) : MATERIALS;
+  const groups = [...new Set(available.map((m) => m.group))];
+  return (
+    <fieldset className="group">
+      <legend>Material Properties</legend>
+      <div className="field">
+        <label htmlFor={id}>
+          <span className="field-label">Material library</span>
+        </label>
+        <select id={id} value={materialId} onChange={(e) => onSelect(e.currentTarget.value)}>
+          {groups.map((g) => (
+            <optgroup key={g} label={g}>
+              {available
+                .filter((m) => m.group === g)
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+      </div>
+      {props.map((k) => {
+        const meta = MATERIAL_PROP_META[k];
+        return (
+          <NumberInput
+            key={k}
+            label={meta.label}
+            symbol={meta.symbol}
+            unit={meta.unit}
+            min={meta.min}
+            max={meta.max}
+            value={material[k]}
+            onChange={(v) => onOverride(k, v)}
+          />
+        );
+      })}
+    </fieldset>
+  );
+}

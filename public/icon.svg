@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#1e3a8a" />
+    </linearGradient>
+    <linearGradient id="metal" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3b82f6" />
+      <stop offset="50%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#ef4444" />
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="52" fill="url(#bg)" stroke="#60a5fa" stroke-width="6" />
+  <!-- Top & bottom die blocks -->
+  <polygon points="44,54 166,54 166,104 134,104 106,78 44,78" fill="#94a3b8" />
+  <polygon points="44,202 166,202 166,152 134,152 106,178 44,178" fill="#94a3b8" />
+  <!-- Billet -> Die -> Extruded bar -->
+  <polygon points="48,84 104,84 134,110 216,110 216,146 134,146 104,172 48,172" fill="url(#metal)" />
+  <!-- Ram arrow -->
+  <polygon points="28,116 58,116 58,104 82,128 58,152 58,140 28,140" fill="#ffffff" />
+</svg>

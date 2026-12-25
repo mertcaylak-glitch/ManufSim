@@ -1,0 +1,7 @@
+node_modules
+dist
+*.log
+.DS_Store
+# render output and scratch files of the dev tools
+shots/
+*.tsbuildinfo
