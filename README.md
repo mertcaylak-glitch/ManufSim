@@ -19,7 +19,7 @@ Every process has an animated 2D drawing. The main ones also have a 3D view, san
 
 **In your browser, nothing to install:** https://mertcaylak-glitch.github.io/ManufSim/
 
-Choose a process on the left, change its inputs and press play.
+Choose a process on the left, change its inputs and press **Run simulation**.
 
 **On your own computer:** you need [Node.js](https://nodejs.org) 22.12 or newer. Download the code with the green **Code** button (Download ZIP) or with git, then open a terminal in the project folder:
 
@@ -57,7 +57,7 @@ Her işlemin animasyonlu bir 2B çizimi var. Başlıca işlemlerde 3B görünüm
 
 **Tarayıcıda, hiçbir şey kurmadan:** https://mertcaylak-glitch.github.io/ManufSim/
 
-Soldan bir işlem seçin, girdilerini değiştirin ve oynat düğmesine basın.
+Soldan bir işlem seçin, girdilerini değiştirin ve **Run simulation** düğmesine basın.
 
 **Kendi bilgisayarınızda:** [Node.js](https://nodejs.org) 22.12 veya daha yeni bir sürüm kurulu olmalı. Kodu yeşil **Code** düğmesinden (Download ZIP) ya da git ile indirin, ardından proje klasöründe bir terminal açın:
 
