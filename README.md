@@ -17,7 +17,11 @@ Every process has an animated 2D drawing. The main ones also have a 3D view, san
 
 ## How to use it
 
-You need [Node.js](https://nodejs.org) 22.12 or newer. Download the code with the green **Code** button (Download ZIP) or with git, then open a terminal in the project folder:
+**In your browser, nothing to install:** https://mertcaylak-glitch.github.io/ManufSim/
+
+Choose a process on the left, change its inputs and press play.
+
+**On your own computer:** you need [Node.js](https://nodejs.org) 22.12 or newer. Download the code with the green **Code** button (Download ZIP) or with git, then open a terminal in the project folder:
 
 ```bash
 git clone https://github.com/mertcaylak-glitch/ManufSim.git
@@ -26,7 +30,7 @@ npm install
 npm run dev
 ```
 
-Open the address shown in the terminal (usually http://localhost:5173) in your browser. Choose a process on the left, change its inputs and press play.
+Open the address shown in the terminal (usually http://localhost:5173) in your browser.
 
 **As a Mac app (optional):** install Apple's command line tools once with `xcode-select --install`, then run `npm run build`. It takes a minute or two and puts `ManufSim.app` next to the project folder.
 
@@ -51,7 +55,11 @@ Her işlemin animasyonlu bir 2B çizimi var. Başlıca işlemlerde 3B görünüm
 
 ### Nasıl kullanılır
 
-Bilgisayarınızda [Node.js](https://nodejs.org) 22.12 veya daha yeni bir sürüm kurulu olmalı. Kodu yeşil **Code** düğmesinden (Download ZIP) ya da git ile indirin, ardından proje klasöründe bir terminal açın:
+**Tarayıcıda, hiçbir şey kurmadan:** https://mertcaylak-glitch.github.io/ManufSim/
+
+Soldan bir işlem seçin, girdilerini değiştirin ve oynat düğmesine basın.
+
+**Kendi bilgisayarınızda:** Bilgisayarınızda [Node.js](https://nodejs.org) 22.12 veya daha yeni bir sürüm kurulu olmalı. Kodu yeşil **Code** düğmesinden (Download ZIP) ya da git ile indirin, ardından proje klasöründe bir terminal açın:
 
 ```bash
 git clone https://github.com/mertcaylak-glitch/ManufSim.git
@@ -60,6 +68,6 @@ npm install
 npm run dev
 ```
 
-Terminalde görünen adresi (genellikle http://localhost:5173) tarayıcınızda açın. Soldan bir işlem seçin, girdilerini değiştirin ve oynat düğmesine basın.
+Terminalde görünen adresi (genellikle http://localhost:5173) tarayıcınızda açın.
 
 **Mac uygulaması olarak (isteğe bağlı):** Apple'ın komut satırı araçlarını bir kez `xcode-select --install` ile kurun, sonra `npm run build` komutunu çalıştırın. İşlem bir iki dakika sürer ve `ManufSim.app` proje klasörünün yanında oluşur.
