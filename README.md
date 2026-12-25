@@ -19,7 +19,7 @@ Every process has an animated 2D drawing. The main ones also have a 3D view, san
 
 **In your browser, nothing to install:** https://mertcaylak-glitch.github.io/ManufSim/
 
-Choose a process on the left, change its inputs and press **Run simulation**.
+Choose a process on the left, change its inputs and press **Run simulation**. The **TR** / **EN** button at the top left switches between English and Turkish.
 
 **On your own computer:** you need [Node.js](https://nodejs.org) 22.12 or newer. Download the code with the green **Code** button (Download ZIP) or with git, then open a terminal in the project folder:
 
@@ -38,7 +38,7 @@ Open the address shown in the terminal (usually http://localhost:5173) in your b
 
 ## Türkçe
 
-ManufSim, imalat dersindeki işlemlerin daha kolay anlaşılması için yazıldı. Bir işlemin girdilerini değiştirip nasıl gerçekleştiğini animasyonla izleyebilir, sonuçları, grafikleri ve adım adım çözümü birlikte görebilirsiniz. Uygulamanın arayüzü İngilizcedir.
+ManufSim, imalat dersindeki işlemlerin daha kolay anlaşılması için yazıldı. Bir işlemin girdilerini değiştirip nasıl gerçekleştiğini animasyonla izleyebilir, sonuçları, grafikleri ve adım adım çözümü birlikte görebilirsiniz. Uygulama İngilizce ve Türkçe çalışır; dili sol üstteki **TR** düğmesiyle değiştirebilirsiniz.
 
 **İçindekiler**
 
@@ -57,7 +57,7 @@ Her işlemin animasyonlu bir 2B çizimi var. Başlıca işlemlerde 3B görünüm
 
 **Tarayıcıda, hiçbir şey kurmadan:** https://mertcaylak-glitch.github.io/ManufSim/
 
-Soldan bir işlem seçin, girdilerini değiştirin ve **Run simulation** düğmesine basın.
+Soldan bir işlem seçin, girdilerini değiştirin ve **Başlat** düğmesine basın.
 
 **Kendi bilgisayarınızda:** [Node.js](https://nodejs.org) 22.12 veya daha yeni bir sürüm kurulu olmalı. Kodu yeşil **Code** düğmesinden (Download ZIP) ya da git ile indirin, ardından proje klasöründe bir terminal açın:
 

@@ -3,7 +3,8 @@ import { drawingPalette } from '../../core/colormap';
 import type { Fill, Grad, Paint, Shape } from '../../core/shapes';
 import type { MetalPalette } from '../../materials/materials';
 import { pathD, polyPoints, signedArea, type Pt } from '../../core/geometry2d';
-import { leaderStart } from '../../core/tech';
+import { labelWidth, leaderStart } from '../../core/tech';
+import { tr } from '../../i18n';
 import { GRADIENT_PAINTS, PATTERN_PAINTS } from './TechDefs';
 
 const FLAT: Partial<Record<Paint, string>> = {
@@ -71,6 +72,15 @@ function GradDef({ id, g }: { id: string; g: Grad }) {
   );
 }
 
+/** A label in the language of the app. The drawings are laid out for the English text: a much longer one is set smaller. */
+function word(text: string, size = 10.5): { text: string; k: number; fontSize?: string } {
+  const t = tr(text);
+  if (t === text) return { text, k: 1 };
+  const k = Math.min(1, Math.max(0.84, Math.max(labelWidth(text) * 1.3, labelWidth(text) + 8) / labelWidth(t)));
+  return k > 0.98 ? { text: t, k: 1 } : { text: t, k, fontSize: `${(size * k).toFixed(2)}px` };
+}
+const TONE_SIZE: Record<string, number> = { note: 10, title: 11 };
+
 const unit = (a: Pt, b: Pt) => {
   const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
   return { x: (b.x - a.x) / L, y: (b.y - a.y) / L, L };
@@ -90,14 +100,15 @@ function Vec({ s, pal }: { s: Extract<Shape, { k: 'vec' }>; pal: MetalPalette })
   // label beyond the tail, on the side away from the head
   const tail = { x: s.a.x - u.x * 5, y: s.a.y - u.y * 5 };
   const anchor = Math.abs(u.x) > 0.5 ? (u.x > 0 ? 'end' : 'start') : 'middle';
+  const label = s.text ? word(s.text) : undefined;
   return (
     <g opacity={s.op}>
       <line x1={a0.x} y1={a0.y} x2={s.b.x - u.x * hl * 0.8} y2={s.b.y - u.y * hl * 0.8} stroke={c} strokeWidth={w} />
       <polygon points={head(s.b, u.x, u.y, hl, hl * 0.36)} fill={c} />
       {s.both && <polygon points={head(s.a, -u.x, -u.y, hl, hl * 0.36)} fill={c} />}
-      {s.text && (
-        <text x={tail.x} y={tail.y + (Math.abs(u.x) > 0.5 ? 3.5 : u.y > 0 ? -2 : 10)} textAnchor={anchor} className="tk-text tk-vec" style={{ fill: c }}>
-          {s.text}
+      {label && (
+        <text x={tail.x} y={tail.y + (Math.abs(u.x) > 0.5 ? 3.5 : u.y > 0 ? -2 : 10)} textAnchor={anchor} className="tk-text tk-vec" style={{ fill: c, fontSize: label.fontSize }}>
+          {label.text}
         </text>
       )}
     </g>
@@ -114,6 +125,7 @@ function Dim({ s }: { s: Extract<Shape, { k: 'dim' }> }) {
   const tight = u.L < 22;
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   const vertical = Math.abs(u.x) < 0.35;
+  const label = word(s.text);
   // text sits on the far side of the dimension line
   const t = vertical ? { x: mid.x + sg * n.x * 6, y: mid.y + 3.5, an: sg * n.x > 0 ? ('start' as const) : ('end' as const) } : { x: mid.x, y: mid.y + (sg * n.y > 0 ? 13 : -5), an: 'middle' as const };
   return (
@@ -134,8 +146,8 @@ function Dim({ s }: { s: Extract<Shape, { k: 'dim' }> }) {
           <polygon points={head(b, u.x, u.y, 7, 2.1)} />
         </>
       )}
-      <text x={t.x} y={t.y} textAnchor={t.an} className="tk-text">
-        {s.text}
+      <text x={t.x} y={t.y} textAnchor={t.an} className="tk-text" style={label.fontSize ? { fontSize: label.fontSize } : undefined}>
+        {label.text}
       </text>
     </g>
   );
@@ -143,13 +155,14 @@ function Dim({ s }: { s: Extract<Shape, { k: 'dim' }> }) {
 
 function Leader({ s }: { s: Extract<Shape, { k: 'leader' }> }) {
   const an = s.anchor ?? 'middle';
-  const start = leaderStart(s.at, s.to, s.text, an);
+  const label = word(s.text);
+  const start = leaderStart(s.at, s.to, label.text, an, label.k);
   return (
     <g className="tk-lead">
       <line x1={start.x} y1={start.y} x2={s.to.x} y2={s.to.y} />
       <circle cx={s.to.x} cy={s.to.y} r={1.9} />
-      <text x={s.at.x} y={s.at.y} textAnchor={an} className="tk-text">
-        {s.text}
+      <text x={s.at.x} y={s.at.y} textAnchor={an} className="tk-text" style={label.fontSize ? { fontSize: label.fontSize } : undefined}>
+        {label.text}
       </text>
     </g>
   );
@@ -164,18 +177,21 @@ function One({ s, id, ctx }: { s: Shape; id: string; ctx: Ctx }) {
   const { pal } = ctx;
   const gid = `${ctx.uid}-${id}`;
   switch (s.k) {
-    case 'text':
+    case 'text': {
+      const label = word(s.text, s.size ?? TONE_SIZE[s.tone ?? '']);
+      const size = label.fontSize ?? s.size;
       return (
         <text
           x={s.at.x}
           y={s.at.y}
           textAnchor={s.anchor ?? 'middle'}
           className={`tk-text${s.tone ? ` tk-${s.tone}` : ''}`}
-          style={s.fill || s.size ? { ...(s.fill && !isGrad(s.fill) ? { fill: paint(s.fill, pal) } : {}), ...(s.size ? { fontSize: s.size } : {}) } : undefined}
+          style={s.fill || size ? { ...(s.fill && !isGrad(s.fill) ? { fill: paint(s.fill, pal) } : {}), ...(size ? { fontSize: size } : {}) } : undefined}
         >
-          {s.text}
+          {label.text}
         </text>
       );
+    }
     case 'dim':
       return <Dim s={s} />;
     case 'leader':

@@ -1,20 +1,22 @@
 import type { ReactNode } from 'react';
 import { rect, type Scene, type Shape } from '../../core/shapes';
 import type { MetalPalette } from '../../materials/materials';
+import { getLang, tr } from '../../i18n';
 import { ShapeView } from './ShapeView';
 
 /** Process stages as a segmented bar; the running stage is highlighted and fills with progress. */
 export function StageStrip({ stages, progress }: { stages: [string, number][]; progress: number }) {
   let start = 0;
   return (
-    <ol className="stages" aria-label="Process stages">
-      {stages.map(([name, end], i) => {
+    <ol className="stages" aria-label={tr('Process stages')}>
+      {stages.map(([stage, end], i) => {
+        const name = tr(stage);
         const a = start;
         start = end;
         const u = Math.min(1, Math.max(0, (progress - a) / Math.max(1e-6, end - a)));
         const active = progress >= a && (progress < end || i === stages.length - 1);
         return (
-          <li key={i} style={{ flexGrow: Math.max(0.06, end - a), minWidth: `min(${Math.min(name.length, 16)}ch, ${(100 / stages.length - 1).toFixed(1)}%)` }} className={active ? 'active' : u >= 1 ? 'done' : undefined} aria-current={active ? 'step' : undefined}>
+          <li key={i} style={{ flexGrow: Math.max(0.06, end - a), minWidth: `min(${Math.min(name.length + (name === stage ? 0 : 1), 16)}ch, ${(100 / stages.length - 1).toFixed(1)}%)` }} className={active ? 'active' : u >= 1 ? 'done' : undefined} aria-current={active ? 'step' : undefined}>
             <span className="stage-bar">
               <span style={{ width: `${u * 100}%` }} />
             </span>
@@ -32,8 +34,8 @@ export function Hud({ items }: { items: [string, ReactNode][] }) {
     <div className="view-hud">
       {items.map(([k, v]) => (
         <span key={k}>
-          <strong>{k}</strong>
-          <span>{v}</span>
+          <strong>{tr(k)}</strong>
+          <span>{typeof v === 'string' ? tr(v) : v}</span>
         </span>
       ))}
     </div>
@@ -46,11 +48,11 @@ export function Sheet({ W, H, label, view, scale, pal, shapes, children }: { W: 
     <figure className="sheet">
       {view && (
         <figcaption>
-          <span>{view}</span>
-          <span>{scale ?? 'Schematic, not to scale'}</span>
+          <span>{tr(view)}</span>
+          <span>{tr(scale ?? 'Schematic, not to scale')}</span>
         </figcaption>
       )}
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={getLang() === 'en' ? label : tr(view ?? label)}>
         {shapes && <ShapeView shapes={[{ k: 'group', clip: rect(0, 0, W, H), shapes }]} pal={pal} />}
         {children}
       </svg>

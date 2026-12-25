@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { tr } from '../i18n';
 import { Icon } from './Icon';
 
 function legacyCopy(text: string): boolean {
@@ -50,7 +51,7 @@ export function CopyLinkButton({ getUrl, onSyncHash }: { getUrl: () => string; o
 
     clearTimeout(timerRef.current);
     setState(ok ? 'copied' : 'failed');
-    let msg = ok ? 'Copied' : 'Copy failed';
+    let msg = tr(ok ? 'Copied' : 'Copy failed');
     if (msg === lastAnnounced) msg += '\u00A0';
     lastAnnounced = msg;
     setTip(msg);
@@ -70,7 +71,7 @@ export function CopyLinkButton({ getUrl, onSyncHash }: { getUrl: () => string; o
         onClick={handleCopy}
       >
         <Icon name={state === 'copied' ? 'check' : 'link'} />
-        <span>Copy link</span>
+        <span>{tr('Copy link')}</span>
       </button>
       <span className="copy-tip" role="status">
         {tip}

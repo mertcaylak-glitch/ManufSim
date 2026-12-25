@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { loadJSON, saveJSON } from '../core/persist';
+import { tr } from '../i18n';
 import { Icon } from './Icon';
 
 /** Whether a side column is pushed to the edge; remembered across modules and restarts. */
@@ -20,10 +21,10 @@ export function SideToggle({ name, side, collapsed, controls, onToggle }: { name
     <button
       type="button"
       className={`side-toggle to-${side}`}
-      aria-label={name}
+      aria-label={tr(name)}
       aria-expanded={!collapsed}
       aria-controls={controls}
-      title={collapsed ? `Show ${name}` : `Hide ${name}`}
+      title={tr(`${collapsed ? 'Show' : 'Hide'} ${name}`)}
       onClick={onToggle}
     >
       <Icon name="sides" />

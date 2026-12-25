@@ -1,7 +1,7 @@
 // Contact sheets of the 3D views in headless Chrome: no window ever opens on the screen.
 //   node scripts/dev/render-solids.mjs <outdir> <light|dark> <progressCSV> <cols> <module[:v1+v2[:JSON]]>...
 // env: CW cell width, CH cell height, PER cells per image (max 12, WebGL contexts), FULL=1 no cutaway, STRAIN=1,
-//      NOLABELS=1, PRESET=iso|front|right, FLAT=1 adds the 2D drawing of every state (FLAT=only: just that), TAG file suffix, MAT material id
+//      NOLABELS=1, PRESET=iso|front|right, FLAT=1 adds the 2D drawing of every state (FLAT=only: just that), TAG file suffix, MAT material id, UI_LANG=tr
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -56,7 +56,7 @@ const sheet = async (cells, name) => {
   const per = Math.min(12, Number(E.PER || cols * 3));
   for (let i = 0; i < cells.length; i += per) {
     const part = cells.slice(i, i + per);
-    const hash = Buffer.from(JSON.stringify({ cells: part, cols, width: CW, theme, labels: !E.NOLABELS }), 'utf8').toString('base64');
+    const hash = Buffer.from(JSON.stringify({ cells: part, cols, width: CW, theme, labels: !E.NOLABELS, lang: E.UI_LANG }), 'utf8').toString('base64');
     const file = `${out}/${name}${E.TAG || ''}-${i / per}.png`;
     await shot(hash, file, cols * CW, Math.ceil(part.length / cols) * CH);
     console.log(file);

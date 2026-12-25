@@ -6,6 +6,7 @@ import { SideToggle, useCollapsed } from './components/SideToggle';
 import { TechDefs } from './components/svg/TechDefs';
 import { loadJSON, loadModuleState, saveJSON, type ModuleState } from './core/persist';
 import { parseShareHash, type SharedView } from './core/shareUrl';
+import { setLang, tr, useLang } from './i18n';
 import { menuLabel, operationField } from './processes/menuLabels';
 import { PROCESS_MODULES } from './processes/registry';
 
@@ -29,7 +30,32 @@ interface SharedBoot {
   view?: SharedView;
 }
 
+/** Switches between English and Turkish; the button names the other language, in that language. */
+function LangToggle() {
+  const other = useLang() === 'en' ? 'tr' : 'en';
+  const name = other === 'tr' ? 'Türkçe' : 'English';
+  return (
+    <button type="button" className="theme-toggle lang-toggle" lang={other} title={name} aria-label={name} onClick={() => void setLang(other)}>
+      {other.toUpperCase()}
+    </button>
+  );
+}
+
+function ThemeToggle({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="theme-toggle" title={tr('Light or dark colors')} onClick={onClick}>
+      <span className="theme-opt-to-light">
+        <Icon name="sun" /> {tr('Light')}
+      </span>
+      <span className="theme-opt-to-dark">
+        <Icon name="moon" /> {tr('Dark')}
+      </span>
+    </button>
+  );
+}
+
 export default function App() {
+  useLang(); // every text below is translated while drawing
   const [shared, setShared] = useState<SharedBoot | undefined>(() => {
     if (typeof window === 'undefined' || !window.location.hash) return undefined;
     const parsed = parseShareHash(window.location.hash, PROCESS_MODULES);
@@ -162,23 +188,19 @@ export default function App() {
           ref={openBtnRef}
           type="button"
           className="btn-tool drawer-trigger"
-          aria-label="Processes menu"
+          aria-label={tr('Processes menu')}
           aria-expanded={drawerOpen}
           aria-controls="proc-drawer"
           onClick={() => setDrawerOpen(true)}
         >
           <Icon name="menu" />
-          <span>{menuLabel(active, op)}</span>
+          <span>{tr(menuLabel(active, op), 'menu')}</span>
         </button>
         <span className="mobile-brand">ManufSim</span>
-        <button type="button" className="theme-toggle" onClick={toggleTheme}>
-          <span className="theme-opt-to-light">
-            <Icon name="sun" /> Light
-          </span>
-          <span className="theme-opt-to-dark">
-            <Icon name="moon" /> Dark
-          </span>
-        </button>
+        <span className="bar-actions">
+          <LangToggle />
+          <ThemeToggle onClick={toggleTheme} />
+        </span>
       </header>
 
       {isMobile && drawerOpen && <div className="drawer-backdrop" aria-hidden="true" onClick={closeDrawer} />}
@@ -188,26 +210,20 @@ export default function App() {
         className={drawerOpen ? 'sidebar drawer-open' : 'sidebar'}
         role={isMobile && drawerOpen ? 'dialog' : undefined}
         aria-modal={isMobile && drawerOpen ? 'true' : undefined}
-        aria-label={isMobile && drawerOpen ? 'Manufacturing processes drawer' : undefined}
+        aria-label={isMobile && drawerOpen ? tr('Manufacturing processes drawer') : undefined}
       >
         <div className="brand">
           <h1>ManufSim</h1>
-          <span className="rail-label" aria-hidden="true">Menu</span>
+          <span className="rail-label" aria-hidden="true">{tr('Menu')}</span>
           <div className="brand-actions">
-            <button type="button" className="theme-toggle" onClick={toggleTheme}>
-              <span className="theme-opt-to-light">
-                <Icon name="sun" /> Light
-              </span>
-              <span className="theme-opt-to-dark">
-                <Icon name="moon" /> Dark
-              </span>
-            </button>
+            <LangToggle />
+            <ThemeToggle onClick={toggleTheme} />
             <SideToggle name="Menu" side="left" collapsed={menuAway} controls="proc-nav" onToggle={toggleMenu} />
             <button
               ref={closeBtnRef}
               type="button"
               className="btn-tool drawer-close"
-              aria-label="Close menu"
+              aria-label={tr('Close menu')}
               onClick={closeDrawer}
             >
               <Icon name="close" />

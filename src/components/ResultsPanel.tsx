@@ -1,5 +1,6 @@
 import type { ComputeResult } from '../core/types';
 import { fmt } from '../core/format';
+import { tr, trTex } from '../i18n';
 import { Fold } from './Fold';
 import { Tex } from './Tex';
 
@@ -11,7 +12,7 @@ function Outputs({ list }: { list: ComputeResult['outputs'] }) {
       {list.map((o) => (
         <div key={o.key} className={o.primary ? 'out primary' : 'out'}>
           <dt>
-            {o.label}
+            {tr(o.label)}
             {o.symbol && (
               <>
                 {' '}
@@ -21,7 +22,7 @@ function Outputs({ list }: { list: ComputeResult['outputs'] }) {
           </dt>
           <dd>
             {fmt(o.value, o.digits ?? 4)}
-            {o.unit && <span className="unit"> {o.unit}</span>}
+            {o.unit && <span className="unit"> {tr(o.unit)}</span>}
           </dd>
         </div>
       ))}
@@ -29,7 +30,7 @@ function Outputs({ list }: { list: ComputeResult['outputs'] }) {
   );
 }
 
-const count = (n: number, one: string) => (n === 0 ? '' : `${n} ${one}${n === 1 ? '' : 's'}`);
+const count = (n: number, one: string) => (n === 0 ? '' : tr(`${n} ${one}${n === 1 ? '' : 's'}`));
 
 /** Warnings and main results are open at the start; the remaining results are not. */
 export function ResultsPanel({ result }: { result: ComputeResult }) {
@@ -41,24 +42,24 @@ export function ResultsPanel({ result }: { result: ComputeResult }) {
   return (
     <>
       {result.warnings.length > 0 && (
-        <Fold id="results:notes" title="Notes and warnings" startOpen now={[count(result.warnings.length - notes, 'warning'), count(notes, 'note')].filter(Boolean).join(', ')}>
+        <Fold id="results:notes" title={tr('Notes and warnings')} startOpen now={[count(result.warnings.length - notes, 'warning'), count(notes, 'note')].filter(Boolean).join(', ')}>
         <ul className="warnings">
           {result.warnings.map((w, i) => (
             <li key={i} className={`warn-${w.level}`}>
-              <span className="visually-hidden">{LEVEL[w.level]}: </span>
-              {w.message}
+              <span className="visually-hidden">{tr(LEVEL[w.level])}: </span>
+              {tr(w.message)}
             </li>
           ))}
         </ul>
         </Fold>
       )}
       {main.length > 0 && (
-        <Fold id="results:main" title="Main results" startOpen now={`${main.length} values`}>
+        <Fold id="results:main" title={tr('Main results')} startOpen now={tr(`${main.length} values`)}>
           <Outputs list={main} />
         </Fold>
       )}
       {rest.length > 0 && (
-        <Fold id="results:rest" title="More results" now={`${rest.length} values`}>
+        <Fold id="results:rest" title={tr('More results')} now={tr(`${rest.length} values`)}>
           <Outputs list={rest} />
         </Fold>
       )}
@@ -67,14 +68,14 @@ export function ResultsPanel({ result }: { result: ComputeResult }) {
 }
 
 export function StepsPanel({ result }: { result: ComputeResult }) {
-  if (result.steps.length === 0) return <p className="fine">No steps to show.</p>;
+  if (result.steps.length === 0) return <p className="fine">{tr('No steps to show.')}</p>;
   return (
     <ol className="steps">
       {result.steps.map((s, i) => (
         <li key={i}>
-          <h4>{s.title}</h4>
-          <Tex tex={s.tex} block />
-          {s.note && <p className="fine">{s.note}</p>}
+          <h4>{tr(s.title)}</h4>
+          <Tex tex={trTex(s.tex)} block />
+          {s.note && <p className="fine">{tr(s.note)}</p>}
         </li>
       ))}
     </ol>

@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import { STRAIN_SCALE_MAX, strainBandsCss } from '../../core/colormap';
 
 /** Switch between the material view and the strain field, with the legend of the field. */
@@ -7,7 +8,7 @@ export function ContourBar({ show, onToggle, symbol = 'ε', name = 'true strain'
       {show ? (
         <>
           <span>
-            {name} {symbol}
+            {tr(`${name} ${symbol}`)}
           </span>
           <div className="colorbar-scale">
             <div className="colorbar-track" style={{ background: strainBandsCss() }} />
@@ -19,10 +20,10 @@ export function ContourBar({ show, onToggle, symbol = 'ε', name = 'true strain'
           </div>
         </>
       ) : (
-        <span className="colorbar-note">{current}</span>
+        <span className="colorbar-note">{tr(current)}</span>
       )}
       <button type="button" className="pill-mini" aria-pressed={show} onClick={onToggle}>
-        {show ? 'Hide' : 'Show'} {name} field
+        {tr(`${show ? 'Hide' : 'Show'} ${name} field`)}
       </button>
     </div>
   );

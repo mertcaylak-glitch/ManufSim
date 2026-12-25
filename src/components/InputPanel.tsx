@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { InputField, SelectField, Values } from '../core/types';
 import { isVisible, num, str } from '../core/values';
+import { tr } from '../i18n';
 import { Fold } from './Fold';
 import { NumberInput } from './NumberInput';
 
@@ -10,17 +11,17 @@ function SelectInput({ field, value, onChange }: { field: SelectField; value: st
   return (
     <div className="field">
       <label htmlFor={id}>
-        <span className="field-label">{field.label}</span>
+        <span className="field-label">{tr(field.label)}</span>
       </label>
       {field.help && (
         <span id={hintId} className="hint">
-          {field.help}
+          {tr(field.help)}
         </span>
       )}
       <select id={id} value={value} aria-describedby={field.help ? hintId : undefined} onChange={(e) => onChange(e.currentTarget.value)}>
         {field.options.map((o) => (
           <option key={o.value} value={o.value}>
-            {o.label}
+            {tr(o.label)}
           </option>
         ))}
       </select>
@@ -56,13 +57,13 @@ export function InputPanel({
     f.kind === 'number' ? (
       <NumberInput
         key={f.key}
-        label={f.label}
+        label={tr(f.label)}
         symbol={f.symbol}
-        unit={f.unit}
+        unit={tr(f.unit)}
         min={f.min}
         max={f.max}
         step={f.step}
-        help={f.help}
+        help={tr(f.help)}
         value={num(values, f.key)}
         onChange={(v) => onChange(f.key, v)}
       />
@@ -80,12 +81,12 @@ export function InputPanel({
   return (
     <>
       {groups.map((g) => (
-        <Fold key={g.name} id={`${modId}:${g.name}`} title={g.name} now={choice(g.fields)}>
+        <Fold key={g.name} id={`${modId}:${g.name}`} title={tr(g.name)} now={tr(choice(g.fields))}>
           {g.fields.map(field)}
         </Fold>
       ))}
       {optional.length > 0 && (
-        <Fold id={`${modId}:optional`} title="Optional checks" now={set > 0 ? `${set} of ${optional.length} set` : `${optional.length}, off`}>
+        <Fold id={`${modId}:optional`} title={tr('Optional checks')} now={tr(set > 0 ? `${set} of ${optional.length} set` : `${optional.length}, off`)}>
           {optional.map(field)}
         </Fold>
       )}

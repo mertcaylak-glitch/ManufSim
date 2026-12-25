@@ -14,6 +14,7 @@ import { Hud, Sheet, StageStrip } from '../../components/svg/SceneView';
 import { num, str } from '../../core/values';
 import { W, abrasiveDrawing, type WheelCode } from './draw';
 import { grindProbe, grindValues } from './scene';
+import { tr } from '../../i18n';
 
 /**
  * Abrasive Grinding & Wheel Marking System (Kalpakjian Ch. 9).
@@ -260,7 +261,7 @@ function charts(v: Values): ChartSpec[] {
 /** Grinding views drawn from the solved values; the wheel-marking view explains the code field by field. */
 function AbrasiveView({ values, material, progress, result }: ViewProps) {
   if (!result.ok) {
-    return <div className="view-empty">Adjust inputs to a physically valid configuration to preview the simulation.</div>;
+    return <div className="view-empty">{tr('Adjust inputs to a physically valid configuration to preview the simulation.')}</div>;
   }
   const g = grindValues(values);
   const struct = Math.round(num(values, 'structure'));

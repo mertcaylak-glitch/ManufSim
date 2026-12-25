@@ -14,6 +14,7 @@ import type { Material } from '../../materials/materials';
 import { Hud, Sheet, StageStrip } from '../../components/svg/SceneView';
 import { W, nontradDrawing } from './draw';
 import { ntProbe, ntValues, type NonTradQualMode } from './scene';
+import { tr } from '../../i18n';
 
 /**
  * Non-Traditional / Advanced Machining Processes.
@@ -254,7 +255,7 @@ function charts(v: Values, m: Material): ChartSpec[] {
 
 /** Technical drawing of the selected process; every number comes from compute() (ntValues). */
 function NonTradView({ values, material, progress, result }: ViewProps) {
-  if (!result.ok) return <div className="view-empty">Adjust inputs to a physically valid configuration to preview the simulation.</div>;
+  if (!result.ok) return <div className="view-empty">{tr('Adjust inputs to a physically valid configuration to preview the simulation.')}</div>;
   const g = ntValues(values, material);
   const d = nontradDrawing(g, progress);
   return (

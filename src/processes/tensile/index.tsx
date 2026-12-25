@@ -25,6 +25,7 @@ import { creepDrawing, creepScale, fatigueDrawing } from './drawTime';
 import { W, type TestDrawing } from './plot';
 import { barrelRadius, compressionFrame, creepFrame, fatigueFrame, hardnessFrame, readingFrame, rockwellFrame, tensionFrame, torsionFrame, vickersFrame, type CreepParams, type TensionFrame } from './scene';
 import { testSolid, type TestSpec } from './solid';
+import { tr } from '../../i18n';
 
 /**
  * Mechanical behaviour of materials.
@@ -1232,7 +1233,7 @@ function buildDrawing(v: Values, m: Material, out: (k: string) => number, progre
 
 function TensileView({ values, material, progress, result }: ViewProps) {
   const [strain, setStrain] = useState(false);
-  if (!result.ok) return <div className="view-empty">Adjust the test inputs to a physically valid set to preview the test.</div>;
+  if (!result.ok) return <div className="view-empty">{tr('Adjust the test inputs to a physically valid set to preview the test.')}</div>;
   const out = (k: string) => result.outputs.find((o) => o.key === k)?.value ?? NaN;
   const { d, field } = buildDrawing(values, material, out, progress, strain);
   const t = str(values, 'testType') || 'tensile';

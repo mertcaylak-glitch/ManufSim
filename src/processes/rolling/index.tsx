@@ -20,6 +20,7 @@ import { Hud, Sheet } from '../../components/svg/SceneView';
 import { W as ROLL_W, rollingDrawing } from './draw';
 import { rollingSolid } from './solid';
 import { tandemSchedule, rollingProbe } from './scene';
+import { tr } from '../../i18n';
 
 /**
  * Flat rolling (Kalpakjian Ch. 6).
@@ -754,7 +755,7 @@ function charts(v: Values, m: Material): ChartSpec[] {
 
 function RollingView({ values, material, progress, result }: ViewProps) {
   const [strain, setStrain] = useState(false);
-  if (!result.ok) return <div className="view-empty">Set h_f &lt; h₀ to run the rolling simulation.</div>;
+  if (!result.ok) return <div className="view-empty">{tr('Set h_f < h₀ to run the rolling simulation.')}</div>;
   const p = readRolling(values, material);
   const sol = solveView(p);
   const hot = p.temp === 'hot';

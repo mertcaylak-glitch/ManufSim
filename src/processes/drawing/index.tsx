@@ -20,6 +20,7 @@ import type { Material } from '../../materials/materials';
 import { W, drawingDrawing } from './draw';
 import { drawingSolid } from './solid';
 import { passProbe } from './scene';
+import { tr } from '../../i18n';
 
 /**
  * Wire, rod & tube drawing (Kalpakjian Ch. 6).
@@ -693,7 +694,7 @@ const strainFull = (p: DrawParams, sol: DrawSolution, tan: { passes: PassResult[
 /** Axial sections of the drawing variants with the stress check, the stresses in the die and the live pulling force. */
 function DrawingView({ values, material, progress, result }: ViewProps) {
   const [strain, setStrain] = useState(false);
-  if (!result.ok) return <div className="view-empty">Set D_f &lt; D₀ to run the wire/rod/tube drawing simulation.</div>;
+  if (!result.ok) return <div className="view-empty">{tr('Set D_f < D₀ to run the wire/rod/tube drawing simulation.')}</div>;
   const p = readDraw(values, material);
   const sol = solveDrawing(p);
   const tan = p.drawType === 'wire_tandem' ? solveTandem(p) : null;

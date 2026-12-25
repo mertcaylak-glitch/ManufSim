@@ -18,6 +18,7 @@ import { castingSolid } from './solid';
 import { holeDepth } from './scene';
 import { num, str } from '../../core/values';
 import type { Material } from '../../materials/materials';
+import { tr } from '../../i18n';
 
 /**
  * Metal casting (Kalpakjian Ch. 5).
@@ -838,7 +839,7 @@ function castCtx(values: Values, material: Material, result: ComputeResult, prog
 }
 
 function CastingView({ values, material, progress, result }: ViewProps) {
-  if (!result.ok) return <div className="view-empty">Set h₂ &gt; h₁ to run the casting simulation.</div>;
+  if (!result.ok) return <div className="view-empty">{tr('Set h₂ > h₁ to run the casting simulation.')}</div>;
   const c = castCtx(values, material, result, progress);
   const { p } = c;
   const d = castingDrawing(c);

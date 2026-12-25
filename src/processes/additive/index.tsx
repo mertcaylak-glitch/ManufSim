@@ -14,6 +14,7 @@ import { ALL_MATERIAL_GROUPS} from '../../materials/materials';
 import { Hud, Sheet, StageStrip } from '../../components/svg/SceneView';
 import { W, additiveDrawing } from './draw';
 import { amProbe, amValues } from './scene';
+import { tr } from '../../i18n';
 
 const inputs: InputField[] = [
   {
@@ -105,7 +106,7 @@ function charts(v: Values): ChartSpec[] {
 
 /** Hot end / build chamber drawn from the slicing inputs; two layers at mid-height in real time proportions. */
 function AdditiveView({ values, material, progress, result }: ViewProps) {
-  if (!result.ok) return <div className="view-empty">Adjust inputs to a physically valid configuration to preview the simulation.</div>;
+  if (!result.ok) return <div className="view-empty">{tr('Adjust inputs to a physically valid configuration to preview the simulation.')}</div>;
   const g = amValues(values);
   const d = additiveDrawing(g, !material.polymer && !/Composites|Thermoplastics|Thermosets/.test(material.group), progress);
   return (

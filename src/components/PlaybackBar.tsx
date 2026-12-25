@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { fmt } from '../core/format';
+import { tr } from '../i18n';
 import { Icon } from './Icon';
 
 interface Props {
@@ -25,14 +26,14 @@ export function PlaybackBar({ progress, playing, speed, duration, time, onPlay, 
     <div className="playback">
       <button type="button" className="btn primary" onClick={playing ? onPause : onPlay}>
         <Icon name={playing ? 'pause' : 'play'} />
-        {playing ? 'Pause' : 'Run simulation'}
+        {tr(playing ? 'Pause' : 'Run simulation')}
       </button>
       <button type="button" className="btn" onClick={onRestart}>
         <Icon name="restart" />
-        Restart
+        {tr('Restart')}
       </button>
       <label htmlFor={seekId} className="visually-hidden">
-        Process progress
+        {tr('Process progress')}
       </label>
       <input
         id={seekId}
@@ -41,15 +42,15 @@ export function PlaybackBar({ progress, playing, speed, duration, time, onPlay, 
         max={1000}
         value={Math.round(progress * 1000)}
         onChange={(e) => onSeek(Number(e.currentTarget.value) / 1000)}
-        aria-valuetext={`${Math.round(progress * 100)} percent`}
+        aria-valuetext={tr(`${Math.round(progress * 100)} percent`)}
       />
       <span className="time" aria-live="off">
         {duration !== undefined && Number.isFinite(duration)
           ? `t = ${fmt(time ?? progress * duration, 3)} / ${fmt(duration, 3)} s`
-          : `${Math.round(progress * 100)} %`}
+          : tr(`${Math.round(progress * 100)} %`)}
       </span>
       <label htmlFor={speedId} className="visually-hidden">
-        Playback speed
+        {tr('Playback speed')}
       </label>
       <select id={speedId} value={speed} onChange={(e) => onSpeed(Number(e.currentTarget.value))}>
         {SPEEDS.map((s) => (

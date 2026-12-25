@@ -267,6 +267,11 @@ body {
   gap: 6px;
 }
 
+.bar-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
 .mobile-bar,
 .btn-tool.drawer-close {
   display: none;
@@ -657,6 +662,10 @@ body {
     padding: 0;
     justify-content: center;
     font-size: 0;
+  }
+
+  .sidebar .lang-toggle {
+    font-size: 0.68rem;
   }
 }
 

@@ -11,6 +11,7 @@ import { W, sheetDrawing } from './draw';
 import { hasSheetSolid, sheetSolid } from './solid';
 import { bendAngle, drawability, guillotineArea, ironing, readSheet, springback, type SheetMode } from './model';
 import { nestLayout } from './scene';
+import { tr } from '../../i18n';
 
 /**
  * Sheet-metal forming (Kalpakjian Ch. 7).
@@ -775,7 +776,7 @@ function charts(v: Values, m: Material): ChartSpec[] {
 
 function SheetView({ values, material, progress, result }: ViewProps) {
   const [strain, setStrain] = useState(false);
-  if (!result.ok) return <div className="view-empty">Adjust sheet-metal parameters to preview the simulation.</div>;
+  if (!result.ok) return <div className="view-empty">{tr('Adjust sheet-metal parameters to preview the simulation.')}</div>;
   const p = readSheet(values, material);
   const d = sheetDrawing(p, values, progress, strain, result);
   return (

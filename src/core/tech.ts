@@ -35,8 +35,8 @@ export const labelWidth = (text: string): number => {
 };
 
 /** Where a leader leaves its label: at the edge of the text that faces the target, so the line never strikes the text through. */
-export function leaderStart(at: Pt, to: Pt, text: string, anchor: 'start' | 'middle' | 'end'): Pt {
-  const w = labelWidth(text);
+export function leaderStart(at: Pt, to: Pt, text: string, anchor: 'start' | 'middle' | 'end', scale = 1): Pt {
+  const w = labelWidth(text) * scale;
   const x0 = anchor === 'start' ? at.x : anchor === 'end' ? at.x - w : at.x - w / 2;
   const x1 = x0 + w;
   const side = P(0, at.y + (to.y > at.y - 3.5 ? 4 : -11));

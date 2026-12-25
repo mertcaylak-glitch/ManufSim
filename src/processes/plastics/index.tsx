@@ -14,6 +14,7 @@ import { POLYMER_GROUPS, type Material } from '../../materials/materials';
 import { getMetalPalette } from '../../core/colormap';
 import { Hud, Sheet, StageStrip } from '../../components/svg/SceneView';
 import { W, plasticsDrawing } from './draw';
+import { tr } from '../../i18n';
 
 /**
  * Processes for Plastics & Reinforced Composites (Kalpakjian Ch. 10).
@@ -327,7 +328,7 @@ function charts(v: Values, m: Material): ChartSpec[] {
 }
 
 function PlasticsView({ values, material, progress, result }: ViewProps) {
-  if (!result.ok) return <div className="view-empty">Adjust inputs to a physically valid configuration to preview the simulation.</div>;
+  if (!result.ok) return <div className="view-empty">{tr('Adjust inputs to a physically valid configuration to preview the simulation.')}</div>;
   const d = plasticsDrawing(values, material, progress);
   return (
     <div className="proc-view">

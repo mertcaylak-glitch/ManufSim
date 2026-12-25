@@ -12,6 +12,7 @@ import {
 } from "../materials/materials";
 import { menuLabel, operationField } from "../processes/menuLabels";
 import { NAV_LABELS } from "../processes/registry";
+import { setScope, tr } from "../i18n";
 import { CopyLinkButton } from "./CopyLinkButton";
 import { Icon } from "./Icon";
 import { InputPanel } from "./InputPanel";
@@ -47,7 +48,7 @@ function safeCompute(
       warnings: [
         {
           level: "error",
-          message: `Calculation failed: ${(e as Error).message}`,
+          message: `${tr("Calculation failed:")} ${(e as Error).message}`,
         },
       ],
     };
@@ -64,6 +65,7 @@ export function ProcessShell({
   op?: string;
   initialShared?: { state: ModuleState; view?: ViewMode };
 }) {
+  setScope(mod.id);
   const defaultMaterial = mod.defaultMaterial ?? "al1100o";
   const [initial] = useState(() =>
     initialShared?.state ?? loadModuleState(mod.id, mod.inputs, defaultMaterial),
@@ -199,7 +201,7 @@ export function ProcessShell({
       {hasInputs && (
         <section className={inputsAway ? "panel inputs collapsed" : "panel inputs"} aria-labelledby="inputs-h">
           <div className="side-head">
-            <h2 id="inputs-h">Inputs</h2>
+            <h2 id="inputs-h">{tr("Inputs")}</h2>
             <SideToggle name="Inputs" side="left" collapsed={inputsAway} controls="inputs-body" onToggle={toggleInputs} />
           </div>
           <form id="inputs-body" className="side-body" onSubmit={(e) => e.preventDefault()} noValidate>
@@ -232,7 +234,7 @@ export function ProcessShell({
                 setOverrides({});
               }}
             >
-              Reset to defaults
+              {tr("Reset to defaults")}
             </button>
           </form>
         </section>
@@ -241,19 +243,19 @@ export function ProcessShell({
       <section className="panel stage" aria-labelledby="stage-h">
         <div className="stage-head">
           <h2 id="stage-h">
-            <span className="stage-module">{[...new Set([CATEGORY_LABELS[mod.category], NAV_LABELS[mod.id] ?? mod.name])].join(" · ")}</span>
-            {menuLabel(mod, String(values[opField.key]))}
+            <span className="stage-module">{[...new Set([CATEGORY_LABELS[mod.category], NAV_LABELS[mod.id] ?? mod.name].map((s) => tr(s)))].join(" · ")}</span>
+            {tr(menuLabel(mod, String(values[opField.key])), "menu")}
           </h2>
           <div className="stage-actions">
             {(has3d || filmId) && (
-              <div className="seg-switch" role="group" aria-label="View mode">
+              <div className="seg-switch" role="group" aria-label={tr("View mode")}>
                 <button
                   type="button"
                   className={effectiveView === "2d" ? "seg-btn active" : "seg-btn"}
                   aria-pressed={effectiveView === "2d"}
                   onClick={() => setViewMode("2d")}
                 >
-                  2D Section
+                  {tr("2D Section")}
                 </button>
                 {has3d && (
                   <button
@@ -263,7 +265,7 @@ export function ProcessShell({
                     onClick={() => setViewMode("3d")}
                   >
                     <Icon name="cube" />
-                    3D View
+                    {tr("3D View")}
                   </button>
                 )}
                 {filmId && (
@@ -277,7 +279,7 @@ export function ProcessShell({
                     }}
                   >
                     <Icon name="film" />
-                    Film
+                    {tr("Film")}
                   </button>
                 )}
               </div>
@@ -286,11 +288,11 @@ export function ProcessShell({
               type="button"
               className="btn-tool labels-btn"
               aria-pressed={labels}
-              title={labels ? "Hide the text on the drawing" : "Show the text on the drawing"}
+              title={tr(labels ? "Hide the text on the drawing" : "Show the text on the drawing")}
               onClick={toggleLabels}
             >
               <Icon name={labels ? "eye" : "eyeOff"} />
-              <span>Labels</span>
+              <span>{tr("Labels")}</span>
             </button>
             <CopyLinkButton
               getUrl={() => buildShareUrl(mod, currentModuleState(), effectiveView)}
@@ -305,7 +307,7 @@ export function ProcessShell({
         </div>
         <div className={labels ? "view" : "view labels-off"}>
           {effectiveView === "film" && filmId ? (
-            <Suspense fallback={<div className="view-empty">Loading the film…</div>}>
+            <Suspense fallback={<div className="view-empty">{tr("Loading the film…")}</div>}>
               <LazyFilmView key={filmId} filmId={filmId} labels={labels} />
             </Suspense>
           ) : !result.ok && result.warnings.some((w) => w.level === 'error') ? (
@@ -314,11 +316,11 @@ export function ProcessShell({
               {result.warnings
                 .filter((w) => w.level === 'error')
                 .map((w, i) => (
-                  <p key={i}>{w.message}</p>
+                  <p key={i}>{tr(w.message)}</p>
                 ))}
             </div>
           ) : effectiveView === "3d" && solidScene ? (
-            <Suspense fallback={<div className="view-empty">Loading 3D viewport…</div>}>
+            <Suspense fallback={<div className="view-empty">{tr("Loading 3D viewport…")}</div>}>
               <LazySolidView
                 sceneKey={sceneKey}
                 scene={solidScene}
@@ -354,9 +356,9 @@ export function ProcessShell({
 
       <section
         className="panel details"
-        aria-label="Charts, solution and notes"
+        aria-label={tr("Charts, solution and notes")}
       >
-        <div className="tabs" role="tablist" aria-label="Details">
+        <div className="tabs" role="tablist" aria-label={tr("Details")}>
           {charts.length > 0 && (
             <button
               type="button"
@@ -364,7 +366,7 @@ export function ProcessShell({
               aria-selected={tab === "charts"}
               onClick={() => setTab("charts")}
             >
-              Charts
+              {tr("Charts")}
             </button>
           )}
           <button
@@ -375,7 +377,7 @@ export function ProcessShell({
             }
             onClick={() => setTab("steps")}
           >
-            Step-by-step solution
+            {tr("Step-by-step solution")}
           </button>
           <button
             type="button"
@@ -383,7 +385,7 @@ export function ProcessShell({
             aria-selected={tab === "about"}
             onClick={() => setTab("about")}
           >
-            About this process
+            {tr("About this process")}
           </button>
         </div>
         <div role="tabpanel">
@@ -405,7 +407,7 @@ export function ProcessShell({
 
       <section className={resultsAway ? "panel results collapsed" : "panel results"} aria-labelledby="results-h">
         <div className="side-head">
-          <h2 id="results-h">Results</h2>
+          <h2 id="results-h">{tr("Results")}</h2>
           <SideToggle name="Results" side="right" collapsed={resultsAway} controls="results-body" onToggle={toggleResults} />
         </div>
         <div id="results-body" className="side-body">

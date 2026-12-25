@@ -4,7 +4,11 @@ import { clamp } from '../../core/numeric';
 import { FILMS } from '../../film/films';
 import { loadAssets, Studio } from '../../film/studio';
 import type { FilmActor, FilmLabel } from '../../film/types';
+import { tr, useLang } from '../../i18n';
 import { Icon } from '../Icon';
+
+/** Film words have their own meaning: a pattern is what the mold is made from. */
+const say = (s: string) => tr(s, 'film');
 
 /** Width : height of the picture. */
 const ASPECT = 1.9;
@@ -35,13 +39,14 @@ class LabelLayer {
       const ys = rows.map((r) => (y = Math.max(y + gap, clamp(r.y, 22, h - 22))));
       const over = ys.length ? Math.max(0, ys[ys.length - 1] - (h - 18)) : 0;
       rows.forEach((r, i) => {
-        const id = `${side}${r.l.text}`;
+        const name = say(r.l.text);
+        const id = `${side}${name}`;
         seen.add(id);
         let e = this.pool.get(id);
         if (!e) {
           const box = document.createElement('span');
           box.className = `film-label ${side}`;
-          box.textContent = r.l.text;
+          box.textContent = name;
           const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
           const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
           dot.setAttribute('r', '2.6');
@@ -69,6 +74,7 @@ class LabelLayer {
 
 export default function FilmView({ filmId, labels }: { filmId: string; labels: boolean }) {
   const film = FILMS[filmId];
+  const lang = useLang();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -86,7 +92,7 @@ export default function FilmView({ filmId, labels }: { filmId: string; labels: b
 
   useEffect(() => {
     Object.assign(s.current, { playing, speed, labels, dirty: true });
-  }, [playing, speed, labels]);
+  }, [playing, speed, labels, lang]);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -228,7 +234,7 @@ export default function FilmView({ filmId, labels }: { filmId: string; labels: b
       <div className="film-frame" style={{ aspectRatio: ASPECT }}>
         <canvas
           ref={canvasRef}
-          aria-label={`${film.title}. Drag to look around.`}
+          aria-label={`${say(film.title)}. ${tr('Drag to look around.')}`}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             Object.assign(s.current, { drag: { x: e.clientX, y: e.clientY }, back: false });
@@ -250,62 +256,62 @@ export default function FilmView({ filmId, labels }: { filmId: string; labels: b
         {ready === 1 && !playing && !started && (
           <button type="button" className="film-play" onClick={toggle}>
             <Icon name="play" />
-            <span>Play the film<small>{clock(film.duration)} min · {film.chapters.length} chapters</small></span>
+            <span>{tr('Play the film')}<small>{clock(film.duration)} {tr(`min · ${film.chapters.length} chapters`)}</small></span>
           </button>
         )}
         {ready < 1 && !failed && (
           <div className="film-wait" role="status">
-            <span>Preparing the film…</span>
+            <span>{tr('Preparing the film…')}</span>
             <progress value={ready} max={1} />
           </div>
         )}
-        {failed && <div className="film-wait" role="alert">The film cannot be shown on this computer: {failed}</div>}
+        {failed && <div className="film-wait" role="alert">{tr('The film cannot be shown on this computer:')} {failed}</div>}
       </div>
       <div
         ref={barRef}
         className="film-bar"
         role="slider"
         tabIndex={0}
-        aria-label="Film position"
+        aria-label={tr('Film position')}
         aria-valuemin={0}
         aria-valuemax={film.duration}
         aria-valuenow={0}
-        aria-valuetext={now.title}
+        aria-valuetext={say(now.title)}
         onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); barSeek(e); }}
         onPointerMove={(e) => { if (e.buttons) barSeek(e); }}
       >
         {film.chapters.map((c, i) => (
-          <span key={c.at} className="film-seg" title={c.title} style={{ flexGrow: (film.chapters[i + 1]?.at ?? film.duration) - c.at }}><i /></span>
+          <span key={c.at} className="film-seg" title={say(c.title)} style={{ flexGrow: (film.chapters[i + 1]?.at ?? film.duration) - c.at }}><i /></span>
         ))}
       </div>
       <div className="film-caption" aria-live="polite">
-        <h3><b>{chapter + 1}</b> {now.title}{now.ref && <small>{now.ref}</small>}</h3>
-        <p>{now.text}</p>
+        <h3><b>{chapter + 1}</b> {say(now.title)}{now.ref && <small>{say(now.ref)}</small>}</h3>
+        <p>{say(now.text)}</p>
       </div>
       <div className="film-tools">
         <button type="button" className="btn primary" onClick={toggle} disabled={ready < 1}>
           <Icon name={playing ? 'pause' : 'play'} />
-          {playing ? 'Pause' : 'Play'}
+          {tr(playing ? 'Pause' : 'Play')}
         </button>
         <button type="button" className="btn" onClick={() => { seek(0); setPlaying(true); }} disabled={ready < 1}>
           <Icon name="restart" />
-          Restart
+          {tr('Restart')}
         </button>
         <span className="time" ref={clockRef} />
-        <span className="film-hint">{turned ? <button type="button" className="btn subtle" onClick={recenter}>Film camera</button> : 'Drag the picture to look around'}</span>
-        <label className="visually-hidden" htmlFor="film-speed">Playback speed</label>
+        <span className="film-hint">{turned ? <button type="button" className="btn subtle" onClick={recenter}>{tr('Film camera')}</button> : tr('Drag the picture to look around')}</span>
+        <label className="visually-hidden" htmlFor="film-speed">{tr('Playback speed')}</label>
         <select id="film-speed" value={speed} onChange={(e) => setSpeed(Number(e.currentTarget.value))}>
           {SPEEDS.map((v) => <option key={v} value={v}>{v}×</option>)}
         </select>
         <button type="button" className="btn" aria-pressed={wide} onClick={() => setWide(!wide)}>
           <Icon name={wide ? 'close' : 'expand'} />
-          {wide ? 'Close' : 'Large'}
+          {tr(wide ? 'Close' : 'Large', 'ui')}
         </button>
       </div>
       <ol className="film-chapters">
         {film.chapters.map((c, i) => (
           <li key={c.at}>
-            <button type="button" className={i === chapter ? 'active' : ''} aria-current={i === chapter} onClick={() => seek(c.at + 0.4)}><b>{i + 1}</b> {c.title}</button>
+            <button type="button" className={i === chapter ? 'active' : ''} aria-current={i === chapter} onClick={() => seek(c.at + 0.4)}><b>{i + 1}</b> {say(c.title)}</button>
           </li>
         ))}
       </ol>

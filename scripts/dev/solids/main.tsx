@@ -7,11 +7,12 @@ import { TechDefs } from '../../../src/components/svg/TechDefs';
 import { extentPoints } from '../../../src/core/solidView';
 import type { Values } from '../../../src/core/types';
 import { defaultValues } from '../../../src/core/values';
+import { setLang } from '../../../src/i18n';
 import { getMaterial } from '../../../src/materials/materials';
 import { PROCESS_MODULES } from '../../../src/processes/registry';
 
 interface Cell { mod: string; values: Values; progress: number; cutaway: boolean; strain: boolean; preset: CamPreset; flat?: boolean; mat?: string }
-interface Spec { cells: Cell[]; cols: number; width: number; theme: string; labels?: boolean }
+interface Spec { cells: Cell[]; cols: number; width: number; theme: string; labels?: boolean; lang?: 'tr' }
 
 const spec = JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(1))))) as Spec;
 document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')!.content = spec.theme;
@@ -52,6 +53,7 @@ function One({ c, i }: { c: Cell; i: number }) {
   );
 }
 
+if (spec.lang) await setLang(spec.lang);
 createRoot(document.getElementById('root')!).render(
   <>
     <TechDefs />

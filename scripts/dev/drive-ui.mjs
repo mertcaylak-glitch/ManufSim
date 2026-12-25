@@ -1,7 +1,8 @@
 // Uses the built app like a person would, in headless Chrome (no window opens): picks options, types numbers, reads results.
 //   node scripts/dev/drive-ui.mjs <webdir> <outdir> <script.json>
 // script: [{ "open": "#m=machining" }, { "op": ["machining", "passes"] }, { "select": ["Speed given as", "V"] }, { "type": ["Final diameter", 60] },
-//          { "click": "Step-by-step solution" }, { "read": ".outputs" }, { "shot": "name", "size": [1440, 900], "full": true }]
+//          { "click": "Step-by-step solution" }, { "read": ".outputs" }, { "shot": "name", "size": [1440, 900], "full": true },
+//          { "file": "scripts/dev/check-turkish.js", "set": "globalThis.PART = [0, 4]", "to": "result.json" }]
 // GPU=1 uses the real graphics card (needed for the films).
 // Labels are matched by their beginning. The web folder can be dist/ or the one inside ManufSim.app.
 import { createServer } from 'node:http';
@@ -65,6 +66,7 @@ for (const step of JSON.parse(readFileSync(file, 'utf8'))) {
     if (step.seek !== undefined) await evaluate(`(() => { const el = document.querySelector('input[type=range]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(${step.seek} * Number(el.max || 1))); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await sleep(step.wait ?? 120);
     if (step.eval) console.log(step.eval.slice(0, 60), '→', await evaluate(step.eval));
+    if (step.file) { const r = await evaluate(`(async () => { ${step.set ?? ''}; ${readFileSync(step.file, 'utf8')} })()`); if (step.to) writeFileSync(join(out, step.to), r); else console.log(r); }
     if (step.read) console.log(`── ${step.read}\n${await evaluate(`[...document.querySelectorAll(${JSON.stringify(step.read)})].map((e) => e.innerText).join('\\n')`)}`);
     if (step.shot) {
       const [w, h] = step.size ?? [1440, 900];

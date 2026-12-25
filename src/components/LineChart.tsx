@@ -1,5 +1,6 @@
 import type { ChartSpec } from '../core/types';
 import { fmt } from '../core/format';
+import { tr } from '../i18n';
 import { niceTicks } from '../core/numeric';
 
 const W = 500;
@@ -41,12 +42,12 @@ export function LineChart({ spec, progress }: { spec: ChartSpec; progress: numbe
   const cursorY = cursorX !== undefined ? interpY(spec.series[0]?.points ?? [], cursorX) : undefined;
 
   const summary =
-    `${spec.title}. ${spec.yLabel} versus ${spec.xLabel}.` +
-    (spec.marker ? ` Operating point: ${fmt(spec.marker[0], 3)}, ${fmt(spec.marker[1], 3)}.` : '');
+    tr('{title}. {y} versus {x}.').replace('{title}', tr(spec.title)).replace('{y}', tr(spec.yLabel)).replace('{x}', tr(spec.xLabel)) +
+    (spec.marker ? ` ${tr('Operating point:')} ${fmt(spec.marker[0], 3)}, ${fmt(spec.marker[1], 3)}.` : '');
 
   return (
     <figure className="chart">
-      <div className="chart-header">{spec.title}</div>
+      <div className="chart-header">{tr(spec.title)}</div>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={summary}>
         {yTicks.map((t) => (
           <g key={`y${t}`}>
@@ -67,10 +68,10 @@ export function LineChart({ spec, progress }: { spec: ChartSpec; progress: numbe
         <line x1={M.l} x2={W - M.r} y1={H - M.b} y2={H - M.b} className="axis" />
         <line x1={M.l} x2={M.l} y1={M.t} y2={H - M.b} className="axis" />
         <text x={(M.l + W - M.r) / 2} y={H - 8} textAnchor="middle" className="axis-label">
-          {spec.xLabel}
+          {tr(spec.xLabel)}
         </text>
         <text transform={`translate(15 ${(M.t + H - M.b) / 2}) rotate(-90)`} textAnchor="middle" className="axis-label">
-          {spec.yLabel}
+          {tr(spec.yLabel)}
         </text>
         {spec.series.map((s, i) => (
           <polyline
@@ -107,7 +108,7 @@ export function LineChart({ spec, progress }: { spec: ChartSpec; progress: numbe
           {spec.series.map((s, i) => (
             <span key={s.label}>
               <i style={{ background: COLORS[i % COLORS.length] }} className={s.dashed ? 'dashed' : ''} />
-              {s.label}
+              {tr(s.label)}
             </span>
           ))}
         </figcaption>

@@ -13,6 +13,8 @@ const ps = pcsv.split(',').map(Number);
 const strainPlugin = { name: 'strain', enforce: 'pre', transform: (code, id) => (process.env.STRAIN && /processes\/.*\.tsx$/.test(id) ? code.replace(/useState\(false\)/g, 'useState(true)') : undefined) };
 const server = await createServer({ plugins: [strainPlugin], server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true }, cacheDir: `node_modules/.vite-dev/${process.pid}` });
 const load = (p) => server.ssrLoadModule(p);
+const { setLang, setScope } = await load('/src/i18n/index.ts');
+if (process.env.UI_LANG) await setLang(process.env.UI_LANG);
 const { getMaterial } = await load('/src/materials/materials.ts');
 const { defaultValues } = await load('/src/core/values.ts');
 const { renderToStaticMarkup } = (await import(pathToFileURL(ROOT + '/node_modules/react-dom/server.node.js').href)).default;
@@ -25,6 +27,7 @@ for (const spec of specs) {
   const [id, only, extra] = spec.split(':');
   const { existsSync } = await import('node:fs');
   const f = ['index.tsx', 'index.ts'].map((x) => `/src/processes/${id.endsWith("defects") ? "defects" : id}/${x}`).find((x) => existsSync(ROOT + x));
+  setScope(id);
   const mod = Object.values(await load(f)).find((m) => m && m.id === id && m.View);
   const sel = mod.inputs.find((f) => f.kind === 'select');
   const opts = sel ? sel.options.map((o) => o.value).filter((o) => !only || only.split('+').includes(o)) : [''];

@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type KeyboardEvent } from 'react';
+import { tr } from '../i18n';
 import { Tex } from './Tex';
 
 interface Props {
@@ -134,7 +135,7 @@ export function NumberInput({ label, symbol, unit, value, min, max, step, help, 
         {unit && <span className="unit">{unit}</span>}
       </div>
       <div id={errId} className="error-msg" role="alert" hidden={!showError}>
-        <span aria-hidden="true">⚠</span> {error}
+        <span aria-hidden="true">⚠</span> {error && tr(error)}
       </div>
     </div>
   );

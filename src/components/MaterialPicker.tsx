@@ -6,6 +6,7 @@ import {
   type MaterialGroup,
   type MaterialPropKey,
 } from '../materials/materials';
+import { tr } from '../i18n';
 import { Fold } from './Fold';
 import { NumberInput } from './NumberInput';
 
@@ -30,19 +31,19 @@ export function MaterialPicker({
   const available = allowedGroups ? MATERIALS.filter((m) => allowedGroups.includes(m.group)) : MATERIALS;
   const groups = [...new Set(available.map((m) => m.group))];
   return (
-    <Fold id={`${modId}:material`} title="Material Properties" now={material.name}>
+    <Fold id={`${modId}:material`} title={tr('Material Properties')} now={tr(material.name)}>
       <div className="field">
         <label htmlFor={id}>
-          <span className="field-label">Material library</span>
+          <span className="field-label">{tr('Material library')}</span>
         </label>
         <select id={id} value={materialId} onChange={(e) => onSelect(e.currentTarget.value)}>
           {groups.map((g) => (
-            <optgroup key={g} label={g}>
+            <optgroup key={g} label={tr(g)}>
               {available
                 .filter((m) => m.group === g)
                 .map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name}
+                    {tr(m.name)}
                   </option>
                 ))}
             </optgroup>
@@ -54,9 +55,9 @@ export function MaterialPicker({
         return (
           <NumberInput
             key={k}
-            label={meta.label}
+            label={tr(meta.label)}
             symbol={meta.symbol}
-            unit={meta.unit}
+            unit={tr(meta.unit)}
             min={meta.min}
             max={meta.max}
             value={material[k]}

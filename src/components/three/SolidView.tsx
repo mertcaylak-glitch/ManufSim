@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Material } from '../../materials/materials';
 import { creaseEdges, sameMesh, type SolidPart, type SolidScene, type TriangleMesh, type Vec3 } from '../../core/solid3d';
 import { arrowTag, extentPoints, fitCamera, layoutTags, occupancy, type PlacedTag, type Tag } from '../../core/solidView';
+import { tr, useLang } from '../../i18n';
 import { ContourBar } from '../svg/ContourBar';
 import { Hud, StageStrip } from '../svg/SceneView';
 import { roleMaterial, ViewStudio } from './look';
@@ -89,6 +90,7 @@ export default function SolidView({
   onToggleStrain,
   labels = true,
 }: SolidViewProps) {
+  const lang = useLang();
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [dark, setDark] = useState(isDarkRendered);
@@ -145,12 +147,12 @@ export default function SolidView({
 
     s.labels?.forEach((l, i) => {
       const q = project(l.at);
-      if (inside(q)) next.push({ key: `l-${i}`, x: q.x, y: q.y, text: l.text, tone: l.tone ?? 'part' });
+      if (inside(q)) next.push({ key: `l-${i}`, x: q.x, y: q.y, text: tr(l.text), tone: l.tone ?? 'part' });
     });
     s.vectors?.forEach((vec, i) => {
       if (!vec.label) return;
       const [a, b] = [project(vec.from), project(vec.to)];
-      if (inside(a) || inside(b)) next.push(arrowTag(`v-${i}`, vec.label, vec.kind, a, b));
+      if (inside(a) || inside(b)) next.push(arrowTag(`v-${i}`, tr(vec.label), vec.kind, a, b));
     });
     const viewProj = new THREE.Matrix4().multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse);
     const placed = layoutTags(next, rect.width, rect.height, { occupied: occupancy(s, viewProj.elements, rect.width, rect.height), previous: placesRef.current });
@@ -278,7 +280,10 @@ export default function SolidView({
     placesRef.current = new Map();
     applyPreset(firstPreset);
   }, [sceneKey, firstPreset, applyPreset]);
-  useEffect(projectLabels, [labels, projectLabels]);
+  useEffect(() => {
+    placesRef.current = new Map();
+    projectLabels();
+  }, [labels, lang, projectLabels]);
   useEffect(() => {
     if (!movedRef.current) applyPreset(presetRef.current);
   }, [extent, applyPreset]);
@@ -379,17 +384,17 @@ export default function SolidView({
     renderOnce();
   }, [scene, material, dark, renderOnce]);
 
-  const ariaLabel = useMemo(() => `${scene.view} (${material.name})`, [scene.view, material.name]);
+  const ariaLabel = useMemo(() => `${tr(scene.view)} (${tr(material.name)})`, [scene.view, material.name, lang]);
 
   if (webglError) {
-    return <div className="view-empty">{webglError}</div>;
+    return <div className="view-empty">{tr(webglError)}</div>;
   }
 
   return (
     <div className="proc-view">
       <figure className="sheet solid-sheet">
         <figcaption>
-          <span>{scene.view}</span>
+          <span>{tr(scene.view)}</span>
           <span className="solid-tools">
             {!scene.uncut && (
               <button
@@ -398,19 +403,19 @@ export default function SolidView({
                 aria-pressed={cutaway}
                 onClick={onToggleCutaway}
               >
-                Cutaway
+                {tr('Cutaway')}
               </button>
             )}
             <button type="button" className="pill-mini" onClick={() => applyPreset('iso')}>
-              Iso
+              {tr('Iso')}
             </button>
             <button type="button" className="pill-mini" onClick={() => applyPreset('front')}>
-              Front
+              {tr('Front')}
             </button>
             <button type="button" className="pill-mini" onClick={() => applyPreset('right')}>
-              Side
+              {tr('Side')}
             </button>
-            <span className="solid-scale">{scene.scale ?? 'Drag to orbit · Scroll to zoom'}</span>
+            <span className="solid-scale">{tr(scene.scale ?? 'Drag to orbit · Scroll to zoom')}</span>
           </span>
         </figcaption>
         <div ref={wrapRef} className="solid-canvas-wrap">

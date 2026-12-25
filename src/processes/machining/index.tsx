@@ -19,6 +19,7 @@ import { W as MACH_W, machiningDrawing, type EconInputs } from './draw';
 import { machiningSolid } from './solid';
 import { passFrame, passTime } from './scene';
 import { isMilling, readMach, solveMachining, speedDiameter, usesDavg, type MachMode, type MachParams, type PassPlan } from './model';
+import { tr } from '../../i18n';
 
 /**
  * Machining (Kalpakjian Ch. 8).
@@ -689,7 +690,7 @@ function charts(v: Values, m: Material): ChartSpec[] {
 const econInputs = (v: Values): EconInputs => ({ tl: num(v, 'tLoad'), tc: num(v, 'tChange'), Co: num(v, 'CoRate'), Ct: num(v, 'CtEdge'), rNose: num(v, 'rNose') });
 
 function MachiningView({ values, material, progress, result }: ViewProps) {
-  if (!result.ok) return <div className="view-empty">Adjust cutting parameters to preview the machining simulation.</div>;
+  if (!result.ok) return <div className="view-empty">{tr('Adjust cutting parameters to preview the machining simulation.')}</div>;
   const p = readMach(values, material);
   const sol = solveMachining(p);
   const d = machiningDrawing(p, sol, progress, econInputs(values));

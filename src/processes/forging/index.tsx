@@ -21,6 +21,7 @@ import { EASE, cycles } from '../../core/kinematics';
 import { H as FORGE_H, W as FORGE_W, forgingDrawing, forgingScale, type ForgeDrawInput } from './draw';
 import { forgingSolid } from './solid';
 import { forgingFrame, forgingProbe, forgingScene } from './scene';
+import { tr } from '../../i18n';
 
 /**
  * Forging (Kalpakjian Ch. 6).
@@ -908,7 +909,7 @@ function ForgingView({ values, material, progress, result }: ViewProps) {
     const q = readForging(values, material);
     return linspace(0, 1, 61).map((u): [number, number] => [u, stateAtHeight(q, lerp(q.h0, q.hf, u)).F]);
   }, [values, material, result.ok]);
-  if (!result.ok) return <div className="view-empty">Set h_f &lt; h₀ to run the forging simulation.</div>;
+  if (!result.ok) return <div className="view-empty">{tr('Set h_f < h₀ to run the forging simulation.')}</div>;
   const input = forgeInput(p, material, progress, curve, strain);
   const { kin, st, hot } = input;
   const d = forgingDrawing(input);

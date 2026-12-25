@@ -6,11 +6,12 @@ import { ContourBar } from '../../components/svg/ContourBar';
 import { Hud, Sheet, StageStrip } from '../../components/svg/SceneView';
 import { W, extrusionDrawing, extrusionScale } from './draw';
 import { readParams, solve } from './physics';
+import { tr } from '../../i18n';
 
 /** Longitudinal sections of the six extrusion variants with live force and pressure. */
 export function ExtrusionView({ values, material, progress, result }: ViewProps) {
   const [strain, setStrain] = useState(false);
-  if (!result.ok) return <div className="view-empty">Adjust inputs to a physically valid configuration to preview the simulation.</div>;
+  if (!result.ok) return <div className="view-empty">{tr('Adjust inputs to a physically valid configuration to preview the simulation.')}</div>;
   const p = readParams(values, material);
   const sol = solve(p);
   const hot = p.temp === 'hot' && material.Tm > 750;
