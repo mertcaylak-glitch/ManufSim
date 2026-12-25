@@ -15,6 +15,21 @@ ManufSim was written to make the processes of a manufacturing course easier to u
 
 Every process has an animated 2D drawing. The main ones also have a 3D view, sand casting has a short film, and two galleries show how casting and bulk forming defects occur.
 
+## How to use it
+
+You need [Node.js](https://nodejs.org) 22.12 or newer. Download the code with the green **Code** button (Download ZIP) or with git, then open a terminal in the project folder:
+
+```bash
+git clone https://github.com/mertcaylak-glitch/ManufSim.git
+cd ManufSim
+npm install
+npm run dev
+```
+
+Open the address shown in the terminal (usually http://localhost:5173) in your browser. Choose a process on the left, change its inputs and press play.
+
+**As a Mac app (optional):** install Apple's command line tools once with `xcode-select --install`, then run `npm run build`. It takes a minute or two and puts `ManufSim.app` next to the project folder.
+
 ---
 
 ## Türkçe
@@ -33,3 +48,18 @@ ManufSim, imalat dersindeki işlemlerin daha kolay anlaşılması için yazıld�
 - Eklemeli imalat
 
 Her işlemin animasyonlu bir 2B çizimi var. Başlıca işlemlerde 3B görünüm, kum dökümde kısa bir film, ayrıca döküm ve kütle şekillendirme hatalarının nasıl oluştuğunu gösteren iki galeri bulunuyor.
+
+### Nasıl kullanılır
+
+Bilgisayarınızda [Node.js](https://nodejs.org) 22.12 veya daha yeni bir sürüm kurulu olmalı. Kodu yeşil **Code** düğmesinden (Download ZIP) ya da git ile indirin, ardından proje klasöründe bir terminal açın:
+
+```bash
+git clone https://github.com/mertcaylak-glitch/ManufSim.git
+cd ManufSim
+npm install
+npm run dev
+```
+
+Terminalde görünen adresi (genellikle http://localhost:5173) tarayıcınızda açın. Soldan bir işlem seçin, girdilerini değiştirin ve oynat düğmesine basın.
+
+**Mac uygulaması olarak (isteğe bağlı):** Apple'ın komut satırı araçlarını bir kez `xcode-select --install` ile kurun, sonra `npm run build` komutunu çalıştırın. İşlem bir iki dakika sürer ve `ManufSim.app` proje klasörünün yanında oluşur.
