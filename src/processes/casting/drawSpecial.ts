@@ -4,7 +4,7 @@ import { fmt } from '../../core/format';
 import { clamp, lerp } from '../../core/numeric';
 import { rect, type Fill, type Shape } from '../../core/shapes';
 import { DEG, P, TAU, axis, box, circ, clipTo, dim, flow, group, inset, lead, line, mod, poly, roll, rotArrow, scaleBar, txt, vec } from '../../core/tech';
-import { H, PW, PX, bar, freezeDisc, freezeRect, growthPanel, ladle, melt, mushWidth, partArea, pct, plot, ramp, stream, type CastCtx, type CastDrawing } from './parts';
+import { H, PW, PX, bar, freezeDisc, freezeRect, growthPanel, ladle, melt, mushWidth, partArea, pct, plot, ramp, smooth, stream, type CastCtx, type CastDrawing } from './parts';
 import slushFlow from '../flow/liquid/slush.json';
 import { liquid } from '../flow/liquid';
 import { vacuumPool, wetRuns } from './pour';
@@ -29,7 +29,9 @@ export function vacuumDrawing(c: CastCtx): CastDrawing {
   const pool = vacuumPool(c, L);
   const { s, Dp, Dr, k, w, h, hole, cp, dp, dr, cx, yCB, yCT, yMB, yBath0, bathW, u, solid, cavU, zTop, yL, bathA, release, drainU, yBath, yChan } = L;
   const rhoGz = (z: number) => (p.density * G * z) / 1e6; // kPa for z in mm
-  const zNow = solid ? (drainU < 1 ? (yBath - yCB) / k : 0) : (yBath - Math.min(yChan, yL)) / k;
+  // height of the melt surface: in the channel, then in the cavity; the vacuum holds it until it is released
+  const ySurf = solid ? yCT : cavU > 0 ? yL : yChan;
+  const zNow = ((yBath - ySurf) / k) * (1 - drainU);
   const cavity = s.round ? arcPts(cp, yCT + h / 2, w / 2, 0, TAU, 48) : rect(cp - w / 2, yCT, w, h);
   const shapes: Shape[] = [
     // crucible and bath
@@ -81,7 +83,7 @@ export function vacuumDrawing(c: CastCtx): CastDrawing {
     lead(P(cx + bathW / 2 - 20, 344), P(cx + bathW / 2 + 24, 350), 'Melt', 'start'),
     txt(120, 52, 'Gas-permeable sand mould in the vacuum chamber', 'start', 'note'),
   );
-  if (!(drainU > 0)) shapes.push(dim(P(400, yBath), P(400, Math.min(yChan, yL)), -18, `z = ${fmt(Math.max(0, zNow), 3)} mm`));
+  if (!(drainU > 0) && zNow > 8) shapes.push(dim(P(400, yBath), P(400, ySurf), -18, `z = ${fmt(Math.max(0, zNow), 3)} mm`));
   const tf = out('tFill');
   const us = Array.from({ length: 41 }, (_, i) => i / 40);
   const zAt = (q: number) => {
@@ -97,7 +99,7 @@ export function vacuumDrawing(c: CastCtx): CastDrawing {
       xl: `t_pour = ${fmt(tf, 3)} s`,
       yl: 'kPa',
       curves: [{ pts: us.map((q) => [q * tf, rhoGz(zAt(q))]), c: 'velocity', area: true }],
-      extra: (m) => [circ(m(clamp(u, 0, 1) * tf, dpNow), 3.6, 'force'), txt(m(tf, 0).x, m(0, dpMax * 0.9).y, `${fmt(rhoGz(zAt(1)), 3)} kPa below p_atm`, 'end')],
+      extra: (m) => [circ(m(clamp(u, 0, 1) * tf, dpNow), 3.6, 'force'), txt(m(tf, 0).x - 4, m(0, dpMax * 0.4).y, `${fmt(rhoGz(zAt(1)), 3)} kPa below p_atm`, 'end')],
     }),
     ...inset(PX, 134, PW, 116, 'Bernoulli: channel (1) to runner (2)', [
       ...bar(PX + 12, 168, PW - 24, out('vPour') / Math.max(out('vRun'), out('vPour')), 'v₁ in the channel', `${fmt(out('vPour'), 3)} m/s`, 'velocity'),
@@ -172,6 +174,7 @@ export function slushDrawing(c: CastCtx): CastDrawing {
   const t = dwell * fd * ts;
   const us = Array.from({ length: 61 }, (_, i) => i / 60);
   const shellArea = (q: number) => 1 - (1 - q) ** 2;
+  const full = smooth(ramp(fillU, 0.3, 0.6)) * (1 - smooth(ramp(tilt, 0.3, 0.7))); // melt at the height of the section
   const panels: Shape[] = [
     ...plot(PX, 8, PW, 168, 'Skin x/R = (t/tₛ)^(1/n), poured out at t_d', {
       X: ts,
@@ -192,7 +195,8 @@ export function slushDrawing(c: CastCtx): CastDrawing {
         const xr = i === 0 ? x : Math.pow(fd, 1 / p.nChv);
         return group([
           circ(cc, R, 'work', { stroke: 'edge', w: 1 }),
-          circ(cc, Math.max(0.5, R * (1 - xr)), i === 0 && tilt < 0.5 ? 'melt' : 'bg', { stroke: 'edge', w: 0.8 }),
+          circ(cc, Math.max(0.5, R * (1 - xr)), 'bg', { stroke: 'edge', w: 0.8 }),
+          ...(i === 0 && full > 0 ? [circ(cc, Math.max(0.5, R * (1 - xr)), 'melt', { stroke: 'edge', w: 0.8, op: full })] : []),
           axis(P(cc.x - R - 6, cc.y), P(cc.x + R + 6, cc.y)),
           txt(cc.x, cc.y + R + 16, i === 0 ? 'now' : 'final', 'middle', 'note'),
         ]);

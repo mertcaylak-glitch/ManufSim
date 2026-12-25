@@ -156,7 +156,8 @@ function ceramicMoldScene(p: number): Scene {
   const pour = ramp(p, 0, 0.26);
   const strip = smooth(ramp(p, 0.38, 0.5)) * 46;
   const fire = ramp(p, 0.5, 0.66);
-  const slurry = settle(region, polygonArea(region) * 0.96 * pour);
+  const slurry = settle(region, polygonArea(region) * 0.96);
+  const run = runSection(region, { x: 214, v: 520, T: 1.3 }, 0.96 * pour);
   const gel = ramp(p, 0.26, 0.38);
   const dy = (pts: Pt[]) => pts.map((q) => P(q.x, q.y - strip));
   const ax = 560;
@@ -172,16 +173,17 @@ function ceramicMoldScene(p: number): Scene {
     poly([P(x0 - 6, yB + 18), P(x0 - 6, yB), ...pat, P(x0 + w + 6, yB), P(x0 + w + 6, yB + 18)], 'tool', { stroke: 'edge', w: 1.2 }),
     poly(dy(rect(x0, 96, 12, yB - 96)), 'die', { stroke: 'edge', w: 1 }),
     poly(dy(rect(x0 + w - 12, 96, 12, yB - 96)), 'die2', { stroke: 'edge', w: 1 }),
-    poly(dy(slurry.pts), gel > 0.02 ? 'ceramic' : 'slurry', { stroke: 'edge', w: 0.8 }),
+    ...(pour < 1 ? [...run.metal.map((q) => poly(q, 'slurry', { stroke: 'edge', w: 0.8 })), ...run.drops.map((q) => circ(P(q.x, q.y), q.r, 'slurry'))] : [poly(dy(slurry.pts), gel > 0.02 ? 'ceramic' : 'slurry', { stroke: 'edge', w: 0.8 })]),
     ...(gel > 0 && gel < 1 ? [poly(dy(slurry.pts), 'slurry', { op: 1 - gel })] : []),
     ...(fire > 0 && fire < 1 ? [poly(dy(slurry.pts), 'heat', { op: 0.32 * Math.sin(Math.PI * fire) }), ...[0, 1, 2, 3, 4].map((i) => {
       const x = x0 + 34 + i * 38;
       const f = 12 + 8 * hash(i + Math.floor(fire * 14));
       return poly([P(x - 5, 112 - strip), P(x, 112 - strip - f), P(x + 5, 112 - strip)], '#e08a34', { op: 0.7 });
     })] : []),
-    ...(pour > 0 && pour < 1 ? [poly([P(212, 66), P(217, 66), P(216, slurry.level), P(213, slurry.level)], 'slurry'), poly(rotate([P(214, 64), P(220, 100), P(264, 100), P(270, 64)], P(214, 64), (-48 - 20 * pour) * DEG), 'steel', { stroke: 'edge' })] : []),
+    ...(pour > 0 && pour < 1 ? [poly([P(212, 66), P(217, 66), P(216, run.top(214) + 1), P(213, run.top(214) + 1)], 'slurry')] : []),
+    ...(p < 0.32 ? [poly(rotate([P(214, 64), P(220, 100), P(264, 100), P(270, 64)], P(214, 64), (-48 - 20 * pour) * DEG).map((q) => P(q.x + 150 * smooth(ramp(p, 0.26, 0.32)), q.y - 160 * smooth(ramp(p, 0.26, 0.32)))), 'steel', { stroke: 'edge' })] : []),
     lead(P(x0 + 110, yB - 30), P(x0 + 110, 290), 'Pattern and plate', 'middle'),
-    ...(pour > 0.4 ? [lead(P(x0 + 34, yB - 40 - strip), P(x0 + 14, 40), 'Zircon / silica slurry + gelling agent', 'start')] : []),
+    ...(pour >= 1 ? [lead(P(x0 + 34, yB - 40 - strip), P(x0 + 14, 40), 'Zircon / silica slurry + gelling agent', 'start')] : []),
     group(
       [
         box(ax - 96, 92, 192, ay - 92, 'ceramic', { stroke: 'edge', w: 1.1 }),
@@ -193,7 +195,7 @@ function ceramicMoldScene(p: number): Scene {
         box(ax + 96, 92, 10, 146, 'die2', { stroke: 'edge' }),
         ...(sol > 0 ? frozenMetal(c1, sol, { cold }) : poured(cav, m, fillU)),
         ...(fillU > 0 && fillU < 1 ? [stream(ax, 48, m.top(ax) + 1, 8), ...ladle(P(ax + 3, 46), -54 - 8 * fillU, 0.7 - 0.35 * fillU, 0.85)] : []),
-        lead(P(ax + 70, ay), P(ax + 130, ay - 40), 'Parting line', 'middle'),
+        lead(P(ax + 70, ay), P(ax + 112, ay - 44), 'Parting line', 'start'),
         txt(ax, 262, 'Fired halves assembled', 'middle', 'note'),
       ],
       { op: 0.12 + 0.88 * show },
@@ -875,8 +877,8 @@ function singleCrystalScene(p: number): Scene {
     box(cx - 9, yb + 15, 18, 150, 'steel', { cyl: 'y', stroke: 'edge' }),
     line([P(cx - 122, yF), P(cx + 122, yF)], 'force', 1, { dash: '5 3' }),
     txt(cx - 128, yF + 4, 'Solidification front', 'end'),
-    vec(P(cx + 96, yF + 30), P(cx + 96, yF + 66), 'velocity'),
-    txt(cx + 104, yF + 52, 'withdrawal 2–5 mm/min', 'start'),
+    vec(P(cx - 96, yF + 30), P(cx - 96, yF + 66), 'velocity'),
+    txt(cx - 104, yF + 52, 'withdrawal 2–5 mm/min', 'end'),
     ...(z(44) > 20 && z(44) < 312 ? [lead(P(cx + 10, z(44)), P(cx + 124, clamp(z(44) - 4, 40, 300)), 'Helical grain selector', 'start')] : []),
     lead(P(cx - 72, 52), P(64, 40), 'Heater', 'middle'),
   ];
@@ -969,9 +971,9 @@ function czochralskiScene(p: number): Scene {
     if (Math.sin(a) > 0.1) shapes.push(line([P(cx + rB * Math.cos(a), Math.max(yOf(54), -5)), P(cx + rB * Math.cos(a), lvl - 4)], 'shade', 1, { op: 0.6 }));
   }
   shapes.push(
-    { k: 'line', pts: Array.from({ length: 14 }, (_, i) => P(cx + 24 * Math.cos(0.2 + i * 0.2), 64 + 6 * Math.sin(0.2 + i * 0.2))), stroke: 'velocity', w: 1.4 },
-    poly([P(cx + 24, 60), P(cx + 27, 68), P(cx + 19, 67)], 'velocity'),
-    txt(cx - 34, 68, 'ω crystal', 'end', 'note'),
+    { k: 'line', pts: Array.from({ length: 14 }, (_, i) => P(cx + (rB + 8) * Math.cos(0.2 + i * 0.2), 64 + 9 * Math.sin(0.2 + i * 0.2))), stroke: 'velocity', w: 1.4 },
+    poly([P(cx + rB + 8, 60), P(cx + rB + 11, 68), P(cx + rB + 3, 67)], 'velocity'),
+    txt(cx - rB - 16, 68, 'ω crystal', 'end', 'note'),
     txt(cx + 22, 312, 'ω crucible (opposite)', 'start', 'note'),
   );
   return {
@@ -1079,6 +1081,8 @@ function fluiditySpiralScene(p: number): Scene {
   const s = Lf * (1 - (1 - tFill) ** 1.6);
   const freeze = ramp(p, 0.3, 0.85);
   const run = partial(pts, Math.max(0.1, s));
+  const wet = ramp(p, 0.06, 0.1);
+  const set = smooth(ramp(p, 0.72, 0.98)); // basin and sprue freeze last
   const ticks: Shape[] = [];
   const mmPx = 900 / L; // the standard spiral is drawn at about 900 mm
   for (let mm = 50; mm * (1 / mmPx) < L; mm += 50) {
@@ -1098,12 +1102,15 @@ function fluiditySpiralScene(p: number): Scene {
     ...(s > 1 ? [line(run, 'fresh', 10.5, { cap: 'round' })] : []),
     ...(s > 1 && liquidS > 4 ? [line(partial(pts, liquidS), '#f0913c', 10.5 * (1 - 0.75 * freeze), { cap: 'round' })] : []),
     ...ticks,
-    circ(P(c.x, c.y), 15, p > 0.04 ? 'melt' : 'bg', { stroke: 'edge', w: 1.1 }),
+    circ(P(c.x, c.y), 15, 'bg', { stroke: 'edge', w: 1.1 }),
+    ...(wet > 0 ? [circ(P(c.x, c.y), 15, 'melt', { stroke: 'edge', w: 1.1, op: wet })] : []),
+    ...(set > 0 ? [circ(P(c.x, c.y), 15, 'fresh', { stroke: 'edge', w: 1.1, op: set })] : []),
     ...(s > 4 ? [circ(tipA.p, 5.2, undefined, { stroke: 'force', w: 1.6 })] : []),
     box(sx - 110, 120, 220, 94, 'sand', { stroke: 'edge' }),
     box(sx - 110, 214, 220, 50, 'sand', { stroke: 'edge' }),
     poly(cup, 'bg', { stroke: 'edge' }),
-    ...(p > 0.04 ? [melt(clipBelow(cup, lerp(212, lvl, ramp(p, 0.02, 0.14))))] : []),
+    ...(p > 0.02 ? [melt(clipBelow(cup, lerp(212, lvl, ramp(p, 0.02, 0.14))))] : []),
+    ...(set > 0 ? [poly(clipBelow(cup, lvl), 'fresh', { op: set })] : []),
     ...[-92, -56, 38, 74].map((dx, i) => box(sx + dx, 214, 18, 12, s > [400, 150, 260, 520][i] ? (freeze > 0.8 ? 'fresh' : '#f0913c') : 'bg', { stroke: 'edge' })),
     ...(p > 0.02 && p < 0.6 ? [stream(sx, 62, lvl, 9), ...ladle(P(sx + 3, 60), -56, 0.6, 0.9)] : []),
     dim(P(sx + 110, lvl), P(sx + 110, 220), -16, 'h'),

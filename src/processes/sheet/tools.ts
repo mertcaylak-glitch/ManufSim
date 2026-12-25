@@ -33,13 +33,16 @@ export function vTools(sc: VBendScene, f: VBendFrame) {
 }
 
 /** U-die: left die block (the right one mirrors it), punch, half-width of the pressure pad. */
+/** Height of the punch body: the finished legs must fit beside it, below its mounting plate. */
+export const uPunchH = (sc: UScene) => Math.max(92, sc.sEnd - sc.rd - sc.tPx - 4 + 10);
+
 export function uTools(sc: UScene, f: UFrame) {
   const { wp, c, rp, rd, tPx: t, y0 } = sc;
   const xw = cx - wp / 2 - c;
   const yB = y0 + sc.sEnd + t + 30;
   const left: Pt[] = [P(cx - 226, y0), ...arcPts(xw - rd, y0 + rd, rd, -Math.PI / 2, 0, 8), P(xw, yB), P(cx - 226, yB)];
   const yP = f.yPunch;
-  const pr = [P(cx + wp / 2, yP - 92), ...arcPts(cx + wp / 2 - rp, yP - rp, rp, 0, Math.PI / 2, 12)];
+  const pr = [P(cx + wp / 2, yP - uPunchH(sc)), ...arcPts(cx + wp / 2 - rp, yP - rp, rp, 0, Math.PI / 2, 12)];
   return { left, punch: [...pr, ...mirrorX(pr, cx).reverse()], xw, yB, padW: wp / 2 - 3 };
 }
 

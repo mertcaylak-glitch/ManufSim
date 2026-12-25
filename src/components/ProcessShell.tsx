@@ -15,6 +15,7 @@ import { Icon } from "./Icon";
 import { InputPanel } from "./InputPanel";
 import { LineChart } from "./LineChart";
 import { MaterialPicker } from "./MaterialPicker";
+import { SideToggle, useCollapsed } from "./SideToggle";
 import { PlaybackBar } from "./PlaybackBar";
 import { ResultsPanel, StepsPanel } from "./ResultsPanel";
 import { usePlayback } from "./usePlayback";
@@ -97,6 +98,8 @@ export function ProcessShell({
     saveJSON("detailTab", t);
   };
   const pb = usePlayback(8);
+  const [inputsAway, toggleInputs] = useCollapsed("inputs");
+  const [resultsAway, toggleResults] = useCollapsed("results");
 
   // Remember the inputs of every module across tab switches and app restarts.
   useEffect(() => {
@@ -181,11 +184,15 @@ export function ProcessShell({
 
   return (
     <div className="shell">
-      <section className="panel inputs" aria-labelledby="inputs-h">
-        <h2 id="inputs-h">Inputs</h2>
-        <form onSubmit={(e) => e.preventDefault()} noValidate>
+      <section className={inputsAway ? "panel inputs collapsed" : "panel inputs"} aria-labelledby="inputs-h">
+        <div className="side-head">
+          <h2 id="inputs-h">Inputs</h2>
+          <SideToggle name="Inputs" side="left" collapsed={inputsAway} controls="inputs-body" onToggle={toggleInputs} />
+        </div>
+        <form id="inputs-body" className="side-body" onSubmit={(e) => e.preventDefault()} noValidate>
           {matProps.length > 0 && (
             <MaterialPicker
+              modId={mod.id}
               materialId={activeMaterialId}
               material={material}
               props={matProps}
@@ -198,6 +205,7 @@ export function ProcessShell({
             />
           )}
           <InputPanel
+            modId={mod.id}
             fields={mod.inputs}
             values={values}
             onChange={(k, v) => setValues((old) => ({ ...old, [k]: v }))}
@@ -376,9 +384,14 @@ export function ProcessShell({
         </div>
       </section>
 
-      <section className="panel results" aria-labelledby="results-h">
-        <h2 id="results-h">Results</h2>
-        <ResultsPanel result={result} />
+      <section className={resultsAway ? "panel results collapsed" : "panel results"} aria-labelledby="results-h">
+        <div className="side-head">
+          <h2 id="results-h">Results</h2>
+          <SideToggle name="Results" side="right" collapsed={resultsAway} controls="results-body" onToggle={toggleResults} />
+        </div>
+        <div id="results-body" className="side-body">
+          <ResultsPanel result={result} />
+        </div>
       </section>
     </div>
   );

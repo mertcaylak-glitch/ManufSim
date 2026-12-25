@@ -5,7 +5,7 @@
 import { arcPts, offsetPath, polylineLength, type Pt } from '../../core/geometry2d';
 import { EASE } from '../../core/kinematics';
 import { DEG, clamp, lerp } from '../../core/numeric';
-import { gearPts, mirrorX, mirrorY, rect, rotate, shift, type Scene, type Shape } from '../../core/shapes';
+import { gearPts, mirrorX, mirrorY, rect, rotate, shift, type Fill, type Scene, type Shape } from '../../core/shapes';
 import { P, TAU, along, axis, box, circ, clipTo, dim, flow, hash, inset, lead, line, mod, pathLen, place, poly, roll, rotArrow, sheetBody, spring, txt, vec } from '../../core/tech';
 import * as F from './frames';
 
@@ -99,14 +99,17 @@ function compoundDieScene(p: number): Scene {
   const c = 1.6;
   const down = smooth(ramp(p, 0.04, 0.4));
   const up = smooth(ramp(p, 0.52, 0.8));
-  const eject = smooth(ramp(p, 0.8, 0.95));
+  const eject = smooth(ramp(p, 0.78, 0.88));
   const yU = yS - 34 + 34 * down + 22 * down - 70 * up; // face of the upper die and the piercing punch
-  const cut = clamp((yU - yS) / t, 0, 1);
-  const strain = clamp((yU - yS) / (0.4 * t), 0, 1);
-  const done = p > 0.3 && (cut >= 0.45 || up > 0);
-  const slug = done ? 14 + 90 * smooth(ramp(p, 0.36, 0.7)) : 0;
-  const washerY = up > 0 ? yU - t - 6 + 26 * eject + 0 : yS;
-  const sY = yS + (done ? Math.min(t + 6, Math.max(0, yU - yS)) * (1 - up) : 0);
+  const strain = clamp((yU - yS) / (0.45 * t), 0, 1);
+  const done = yU - yS >= 0.45 * t || p > 0.4;
+  // the die pushes the strip down, the piercing punch pushes the slug down; the washer stays on the blanking punch
+  const sY = Math.max(yS, yU);
+  const deep = 22;
+  const slugY = yS + (up > 0 ? deep : Math.max(0, yU - yS)) + 150 * ramp(p, 0.36, 0.62) ** 2;
+  const blow = 330 * ramp(p, 0.88, 1) ** 1.5; // an air jet takes the finished washer away
+  const washerY = up > 0 ? yU - deep + (deep + 5) * eject : yS;
+  const knock = up > 0 ? washerY : Math.min(yU, yS);
   const shapes: Shape[] = [
     // lower die: blanking punch with the piercing hole, spring stripper
     poly([P(x0 - Ro + c, yS + t), P(x0 + Ro - c, yS + t), P(x0 + Ro - c, 262), P(x0 - Ro + c, 262)], 'tool', { holes: [[P(x0 - Ri - c, yS + t), P(x0 + Ri + c, yS + t), P(x0 + Ri + c + 5, 262), P(x0 - Ri - c - 5, 262)]], stroke: 'edge', w: 1.1 }),
@@ -115,15 +118,16 @@ function compoundDieScene(p: number): Scene {
     // strip skeleton
     ...both((s) => [poly(rect(s > 0 ? x0 + Ro : x0 - 210, sY, 210 - Ro, t), 'work', { stroke: 'edge' })]),
   ];
-  if (!done) {
-    const dz = strain * 2.4;
-    shapes.push(poly(rect(x0 - Ro, yS, 2 * Ro, t), 'work', { stroke: 'edge' }), ...both((s) => [line([P(x0 + s * Ro, yS), P(x0 + s * (Ro - dz), yS + t)], 'force', 1.2 + strain), line([P(x0 + s * Ri, yS + t), P(x0 + s * (Ri + dz * 0.5), yS)], 'force', 1.2 + strain)]));
-  } else {
-    shapes.push(...both((s) => [poly(rect(s > 0 ? x0 + Ri : x0 - Ro, washerY, Ro - Ri, t), 'fresh', { stroke: 'edge' })]), poly(rect(x0 - Ri, yS + slug, 2 * Ri, t), 'work', { stroke: 'edge' }));
+  shapes.push(poly(rect(x0 - Ri, slugY, 2 * Ri, t), 'work', { stroke: 'edge' }));
+  if (done) shapes.push(...both((s) => [poly(rect((s > 0 ? x0 + Ri : x0 - Ro) - blow, washerY, Ro - Ri, t), 'fresh', { stroke: 'edge' })]));
+  else {
+    // sheared bands grow from the cutting edges until the sheet breaks through
+    shapes.push(poly(rect(x0 - Ro, yS, Ro - Ri, t), 'work', { stroke: 'edge' }), poly(rect(x0 + Ri, yS, Ro - Ri, t), 'work', { stroke: 'edge' }));
+    if (strain > 0) shapes.push(...both((s) => [line([P(x0 + s * Ro, sY), P(x0 + s * (Ro - strain * 2.4), yS + t)], 'force', 1.2 * strain + 1), line([P(x0 + s * Ri, slugY), P(x0 + s * (Ri + strain * 1.6), yS + t)], 'force', 1.2 * strain + 1)]));
   }
   // upper die: blanking ring, piercing punch, knock-out
   shapes.push(
-    ...both((s) => [poly([P(x0 + s * (Ro + 0.5), yU), P(x0 + s * 170, yU), P(x0 + s * 170, yU - 62), P(x0 + s * (Ro + 0.5), yU - 62)], s > 0 ? 'tool2' : 'tool', { stroke: 'edge', w: 1.1 }), box(s > 0 ? x0 + Ri + 2 : x0 - Ro + 2, up > 0 ? washerY - 16 : Math.min(yU - 18, yS - 18), Ro - Ri - 4, 16, 'frame', { stroke: 'edge' }), line([P(x0 + s * 58, (up > 0 ? washerY : Math.min(yU, yS)) - 18), P(x0 + s * 58, yU - 66)], 'edge', 3.4)]),
+    ...both((s) => [poly([P(x0 + s * (Ro + 0.5), yU), P(x0 + s * 170, yU), P(x0 + s * 170, yU - 62), P(x0 + s * (Ro + 0.5), yU - 62)], s > 0 ? 'tool2' : 'tool', { stroke: 'edge', w: 1.1 }), box(s > 0 ? x0 + Ri + 2 : x0 - Ro + 2, knock - 16, Ro - Ri - 4, 16, 'frame', { stroke: 'edge' }), line([P(x0 + s * 58, knock - 16), P(x0 + s * 58, yU - 66)], 'edge', 3.4)]),
     box(x0 - Ri, yU - 62, 2 * Ri, 62, 'brass', { stroke: 'edge', w: 1.1 }),
     box(x0 - 180, yU - 88, 360, 26, 'die', { stroke: 'edge' }),
     box(x0 - 34, yU - 190, 68, 102, 'steel', { cyl: 'y', stroke: 'edge' }),
@@ -131,18 +135,18 @@ function compoundDieScene(p: number): Scene {
     ...(down > 0 && up === 0 ? [vec(P(x0 + 60, yU - 130), P(x0 + 60, yU - 94), 'force', undefined, 2.2)] : []),
     lead(P(x0 + 150, yU - 30), P(560, 70), 'Blanking die (outer edge)', 'start'),
     lead(P(x0 + Ri - 4, yU - 40), P(560, 102), 'Piercing punch (hole)', 'start'),
-    lead(P(x0 + 70, (up > 0 ? washerY : yS) - 9), P(560, 134), 'Knock-out', 'start'),
+    lead(P(x0 + 70, knock - 8), P(560, 134), 'Knock-out', 'start'),
     lead(P(x0 + 70, 222), P(560, 222), 'Blanking punch, also the piercing die', 'start'),
     lead(P(x0 + 134, 246), P(560, 254), 'Spring stripper', 'start'),
   );
   return {
     shapes,
     view: 'Axial section, inverted compound die',
-    phase: !done ? (down < 0.4 ? 'ram descends' : 'both edges shear at the same moment') : up < 1 ? 'washer carried up in the die' : 'knock-out ejects the washer',
+    phase: !done ? (down < 0.4 ? 'ram descends' : 'both edges shear at the same moment') : up < 1 && eject <= 0 ? 'washer carried up in the die' : eject < 1 ? 'knock-out ejects the washer' : 'air jet takes the washer away',
     stages: [
-      ['Descend', 0.22],
+      ['Descend', 0.24],
       ['Blank + pierce', 0.5],
-      ['Return', 0.8],
+      ['Return', 0.78],
       ['Knock out', 1],
     ],
     hud: [
@@ -328,8 +332,8 @@ function shavingScene(p: number): Scene {
   const yD = 168; // die top
   const xd = 330; // die opening edge (right side of the part)
   const allow = 13;
-  const z = smooth(ramp(p, 0.12, 0.86)) * (t + 16);
-  const app = 1 - ramp(p, 0, 0.12);
+  const z = smooth(ramp(p, 0.12, 0.8)) * (t + 16);
+  const app = 1 - smooth(ramp(p, 0, 0.12)) + 1.6 * smooth(ramp(p, 0.84, 1)); // punch comes down, and goes up again
   const yT = yD - t - 2 + z; // part top
   const prof = edgeProfile(xd + allow, yT, t, 1, false);
   const cutY = clamp(yD, yT, yT + t);
@@ -350,7 +354,7 @@ function shavingScene(p: number): Scene {
     ...(L > 2 ? [line([P(xd, yD), P(xd, yT + t)], 'velocity', 2.2), line(chip, 'edge', 8.4, { cap: 'round' }), line(chip, 'chip', 6.6, { cap: 'round' })] : []),
     box(60, yT - 110 - app * 40, xd - 60 - 3, 110, 'tool2', { stroke: 'edge', w: 1.1 }),
     box(120, yT - 190 - app * 40, 130, 80, 'steel', { stroke: 'edge' }),
-    ...(z > 0 && p < 0.86 ? [vec(P(186, yT - 60), P(186, yT - 16), 'force', undefined, 2.4)] : []),
+    ...(z > 0 && p < 0.8 ? [vec(P(186, yT - 60), P(186, yT - 16), 'force', undefined, 2.4)] : []),
     dim(P(xd, yD - t - 44), P(xd + allow, yD - t - 44), 8, ''),
     txt(xd + allow + 22, yD - t - 48, 'allowance', 'start'),
     lead(P(xd + 2, yD + 2), P(xd + 130, 144), 'Cutting edge of the shaving die', 'middle'),
@@ -370,10 +374,10 @@ function shavingScene(p: number): Scene {
   return {
     shapes,
     view: 'Section at one edge of the part (enlarged)',
-    phase: z <= 0 ? 'blank placed on the shaving die' : p < 0.86 ? 'die edge peels off the rough layer' : 'finished edge',
+    phase: z <= 0 ? 'blank placed on the shaving die' : p < 0.8 ? 'die edge peels off the rough layer' : 'punch goes up, the edge is finished',
     stages: [
       ['Load', 0.12],
-      ['Shave', 0.86],
+      ['Shave', 0.8],
       ['Done', 1],
     ],
     hud: [
@@ -411,9 +415,10 @@ function slittingScene(p: number): Scene {
   shapes.push(box(xK - 6, yT - 22, 12, w + 44, 'steel', { cyl: 'y', stroke: 'edge' }));
   for (const [i, y] of knives.entries()) shapes.push(box(xK - r * 0.82, y - (i % 2 ? 0 : 4), r * 1.64, 4, 'tool', { stroke: 'edge' }));
   for (const [a, b] of [[yT - 14, knives[0] - 5], [knives[0] + 5, knives[1] - 5], [knives[1] + 5, knives[2] - 5], [knives[2] + 5, yT + w + 14]]) shapes.push(box(xK - 11, a, 22, b - a, 'rubber', { stroke: 'edge', w: 0.8 }));
-  if (head > xe) {
-    const rc = Math.sqrt(14 ** 2 + ((head - xe) * 5) / Math.PI);
-    shapes.push(box(xe - rc, yT - 6, 2 * rc, w + 12, 'fresh', { cyl: 'y', stroke: 'edge' }), ...[1, 2, 3].map((k) => line([P(xe - rc, yT - 6 + (k * (w + 12)) / 4), P(xe + rc, yT - 6 + (k * (w + 12)) / 4)], 'edge', 1.4)));
+  // the recoiler waits for the strips; the coils grow by the length wound up
+  {
+    const rc = Math.sqrt(14 ** 2 + (Math.max(0, head - xe) * 5) / Math.PI);
+    shapes.push(box(xe - 8, yT - 20, 16, w + 40, 'steel', { cyl: 'y', stroke: 'edge' }), box(xe - rc, yT - 6, 2 * rc, w + 12, head > xe ? 'fresh' : 'steel', { cyl: 'y', stroke: 'edge' }), lead(P(xe + 8, yT + 20), P(xe + 48, yT + 4), 'Recoiler', 'start'), ...[1, 2, 3].map((k) => line([P(xe - rc, yT - 6 + (k * (w + 12)) / 4), P(xe + rc, yT - 6 + (k * (w + 12)) / 4)], 'edge', 1.4)));
   }
   // side view: knives overlap, strip speed = rim speed
   const yc = 238;
@@ -518,13 +523,14 @@ function flangingScene(p: number): Scene {
   const a1 = -30 * DEG;
   const eS = F.flangeEdgeStrain(R1, h, phi, true);
   const eT = F.flangeEdgeStrain(R2, h, phi, false);
+  const pct = (e: number) => (Math.round(e * 1000) / 10 || 0).toFixed(1).replace('-', '−');
   const amp = 24 * Math.sqrt(Math.max(0, -eS));
   const outer = Array.from({ length: 181 }, (_, i) => {
     const a = lerp(a0, a1, i / 180);
     const r = R1 + h * Math.cos(phi) + amp * Math.sin(i * 0.63) * 0.32;
     return P(C1.x + r * Math.cos(a), C1.y + r * Math.sin(a));
   });
-  const shadeC = (e: number) => (e < 0 ? `rgb(${Math.round(205 + e * 600)} ${Math.round(213 + e * 320)} 226)` : `rgb(226 ${Math.round(213 - e * 420)} ${Math.round(206 - e * 620)})`) as `rgb${string}`;
+  const shadeC = (e: number) => (e < 0 ? `rgb(${Math.round(205 + e * 600)} ${Math.round(213 + e * 320)} 226)` : `rgb(${Math.round(205 + 25 * Math.min(1, e / 0.12))} ${Math.round(213 - e * 420)} ${Math.round(226 - e * 700)})`) as `rgb${string}`;
   shapes.push(
     poly([C1, ...arcPts(C1.x, C1.y, R1, a0, a1, 40)], 'work', { stroke: 'edge', w: 1.1 }),
     poly([...arcPts(C1.x, C1.y, R1, a0, a1, 40), ...[...outer].reverse()], { g: 'rad', c: C1, r: R1 + h, stops: [[R1 / (R1 + h), shadeC(0)], [1, shadeC(eS * 3)]] }, { stroke: 'edge', w: 1.1 }),
@@ -551,8 +557,8 @@ function flangingScene(p: number): Scene {
   };
   if (phi > 0.1) shapes.push(...hoop(C1, R1 + h * Math.cos(phi) + 12, -Math.PI / 2, -1), ...hoop(C2, ri - 12, Math.PI / 2, 1));
   // radial sections
-  const sec = (x: number, y: number, s: 1 | -1): Shape[] => [sheetBody([P(x - s * 52, y), P(x - s * 5, y), P(x, y - 0), ...(phi > 0.02 ? [P(x + s * 5 * Math.cos(phi / 2), y - 5 * Math.sin(phi / 2))] : []), P(x + s * h * Math.cos(phi), y - h * Math.sin(phi))], 6, 'work')];
-  shapes.push(...sec(82, 76, 1), txt(70, 100, 'radial section', 'middle', 'note'), ...sec(700, 250, -1), txt(712, 274, 'radial section', 'middle', 'note'), txt(190, 286, `Shrink flange: edge strain ${r3(eS * 100)} %`, 'middle'), txt(190, 301, 'compression, may wrinkle', 'middle', 'note'), txt(560, 286, `Stretch flange: edge strain +${r3(eT * 100)} %`, 'middle'), txt(560, 301, 'tension, may split', 'middle', 'note'));
+  const sec = (x: number, y: number, s: 1 | -1): Shape[] => [sheetBody([P(x - s * 52, y), P(x - s * 5, y), P(x, y - 0), ...(phi > 0.02 ? [P(x + s * 5 * Math.cos(phi / 2), y - 5 * Math.sin(phi / 2))] : []), P(x + s * (5 * Math.cos(phi / 2) + (h - 5) * Math.cos(phi)), y - 5 * Math.sin(phi / 2) - (h - 5) * Math.sin(phi))], 6, 'work')];
+  shapes.push(...sec(82, 76, 1), txt(70, 100, 'radial section', 'middle', 'note'), ...sec(700, 250, -1), txt(712, 274, 'radial section', 'middle', 'note'), txt(190, 286, `Shrink flange: edge strain ${pct(eS)} %`, 'middle'), txt(190, 301, 'compression, may wrinkle', 'middle', 'note'), txt(560, 286, `Stretch flange: edge strain ${eT > 5e-4 ? '+' : ''}${pct(eT)} %`, 'middle'), txt(560, 301, 'tension, may split', 'middle', 'note'));
   return {
     shapes,
     view: 'Plan views: convex edge (left), concave edge (right)',
@@ -721,6 +727,10 @@ function dimplingScene(p: number): Scene {
     axis(P(cx, -30), P(cx, 260)),
     ...(th > 0.02 && p < 0.97 ? [vec(P(cx + 26, N.y - 70), P(cx + 26, N.y - 30), 'force', undefined, 2.2)] : []),
     dim(P(cx - rEdge, 252), P(cx + rEdge, 252), -4, `Ø ${r3(rEdge / r0)} d₀`),
+    lead(P(cx + Rp - 8, N.y - 34), P(cx + 150, 12), 'Punch', 'start'),
+    lead(P(cx + 230, y0 - t / 2 - 8), P(cx + 262, 52), 'Blank holder', 'middle'),
+    lead(P(cx + 270, 200), P(cx + 322, 200), 'Die', 'start'),
+    lead(P(80, y0 + 1), P(44, 60), 'Pierced sheet', 'middle'),
   ];
   return {
     shapes: [place(g, 20, 36)],
@@ -747,7 +757,7 @@ function flaringScene(p: number): Scene {
   const { Rt, t, alpha } = F.FLARE;
   const f = F.flareFrame(p);
   const right = [P(cx + Rt, 250), P(cx + Rt, f.yh + 4), P(cx + Rt + Math.min(3, f.Lfl) * Math.sin(alpha), f.yh - Math.min(3, f.Lfl) * Math.cos(alpha)), f.tip];
-  const big = 140;
+  const big = 108;
   const tw = Math.tan(alpha);
   const rTip = f.tip.x - cx;
   const g: Shape[] = [
@@ -757,7 +767,7 @@ function flaringScene(p: number): Scene {
     poly([P(cx, f.ya), P(cx + big * tw, f.ya - big), P(cx - big * tw, f.ya - big)], 'tool', { stroke: 'edge', w: 1.1 }),
     box(cx - 24, f.ya - big - 120, 48, 120, 'steel', { cyl: 'y', stroke: 'edge' }),
     axis(P(cx, -30), P(cx, 270)),
-    ...(p > 0.02 && p < 0.98 ? [vec(P(cx + 70, f.ya - big - 46), P(cx + 70, f.ya - big - 8), 'force', undefined, 2.2)] : []),
+    ...(p > 0.02 && p < 0.98 ? [vec(P(cx + 36, f.ya - big + 8), P(cx + 36, f.ya - big + 42), 'force', undefined, 2.2)] : []),
     lead(P(cx + 150, 190), P(cx + 290, 120), 'Split clamping die', 'middle'),
     dim(P(cx - rTip, f.tip.y), P(cx + rTip, f.tip.y), f.tip.y - f.ya + big + 14, ''),
     txt(cx - rTip - 8, f.ya - big - 10, 'flare Ø', 'end'),
@@ -784,21 +794,20 @@ function hemmingScene(p: number): Scene {
   const at = F.hemTl.at(p);
   const f = F.hemFrame(p);
   const yIn = y0 - t / 2 - ti / 2;
-  const n = P(f.dir.y, -f.dir.x);
+  const tools = F.hemTools(p);
   const g: Shape[] = [
     box(80, y0 + t / 2, 530, 66, 'die', { stroke: 'edge', w: 1.1 }),
     sheetBody([P(130, yIn), P(xb - 2, yIn)], ti, 'fresh'),
     sheetBody(f.outer, t),
   ];
-  if (at.name === 'pre-hem') {
-    const a = P(f.tip.x + (n.x * t) / 2, f.tip.y + (n.y * t) / 2);
-    const tool = [a, P(a.x + n.x * 30, a.y + n.y * 30), P(a.x + n.x * 44 - f.dir.x * 26, a.y + n.y * 44 - f.dir.y * 26), P(a.x + n.x * 44 - f.dir.x * 62, a.y + n.y * 44 - f.dir.y * 62), P(a.x - f.dir.x * 62, a.y - f.dir.y * 62)];
-    g.push(poly(tool, 'tool', { stroke: 'edge', w: 1.1, rot: (f.psi - Math.PI / 2) / DEG * -1 }), vec(P(a.x + n.x * 96 - f.dir.x * 40, a.y + n.y * 96 - f.dir.y * 40), P(a.x + n.x * 52 - f.dir.x * 40, a.y + n.y * 52 - f.dir.y * 40), 'force', undefined, 2.2));
-  } else {
-    const yTool = Math.min(...f.outer.slice(-6).map((q) => q.y)) - t / 2 - 60 * F.hemTl.e(p, 'release');
-    g.push(box(xb - 140, yTool - 52, 180, 52, 'tool', { stroke: 'edge', w: 1.1 }), box(xb - 80, yTool - 200, 60, 148, 'steel', { cyl: 'y', stroke: 'edge' }));
-    if (at.name === 'hem') g.push(vec(P(xb + 66, yTool - 60), P(xb + 66, yTool - 14), 'force', undefined, 2.4));
-  }
+  // pre-hem steel: 45° face, pushes the flange inwards from outside
+  const b = tools.pre * Math.SQRT1_2;
+  const steel = [P(535.3, 149.2), P(586, 149.2), P(600, 135), P(600, 58), P(510, 58), P(472.3, 86.3)].map((q) => P(q.x + b, q.y - b));
+  g.push(box(600 + b, 76 - b, 150, 44, 'steel', { cyl: 'x', stroke: 'edge' }), poly(steel, 'tool', { stroke: 'edge', w: 1.1 }));
+  if (at.name === 'pre-hem') g.push(vec(P(592 + b, 18 - b), P(562 + b, 48 - b), 'force', undefined, 2.2));
+  // hem punch: flat face, presses the flange onto the inner panel
+  g.push(box(xb - 80, tools.yPunch - 200, 60, 148, 'steel', { cyl: 'y', stroke: 'edge' }), box(xb - 140, tools.yPunch - 52, 180, 52, 'tool', { stroke: 'edge', w: 1.1 }));
+  if (at.name === 'hem') g.push(vec(P(xb + 66, tools.yPunch - 60), P(xb + 66, tools.yPunch - 14), 'force', undefined, 2.4));
   g.push(lead(P(230, yIn), P(230, yIn - 40), 'Inner panel', 'middle'), lead(P(150, y0), P(110, y0 + 92), 'Outer panel', 'middle'), lead(P(330, y0 + 40), P(330, y0 + 92), 'Anvil', 'middle'));
   // hem types
   const ins: Shape[] = [];
@@ -812,10 +821,11 @@ function hemmingScene(p: number): Scene {
   return {
     shapes: [place(g, 10, 62), ...inset(14, 10, 244, 88, 'Hem types', ins)],
     view: 'Section at the panel edge',
-    phase: at.name === 'pre-hem' ? 'pre-hemming to 135°' : at.name === 'hem' ? 'final hemming to 180°' : 'tool released',
+    phase: at.name === 'approach' ? 'pre-hem steel comes in from outside' : at.name === 'pre-hem' ? 'pre-hemming to 135°' : at.name === 'change' ? 'steel goes back, flat punch comes down' : at.name === 'hem' ? 'final hemming to 180°' : 'punch goes up',
     stages: [
-      ['Pre-hem 90 → 135°', 0.4],
-      ['Hem 135 → 180°', 0.85],
+      ['Pre-hem 90 → 135°', 0.38],
+      ['Change tool', 0.51],
+      ['Hem 135 → 180°', 0.86],
       ['Release', 1],
     ],
     hud: [
@@ -924,7 +934,7 @@ function convSpinScene(p: number): Scene {
   return {
     shapes: [place(g, 30, 46)],
     view: 'Axial section, sheet rotating with the mandrel',
-    phase: `pass ${Math.min(passes, Math.floor(p * passes) + 1)} of ${passes}`,
+    phase: f.back > 0 ? (f.i === passes - 1 ? 'roller moves away' : 'roller lifts off and returns') : `pass ${f.i + 1} of ${passes}`,
     stages: Array.from({ length: passes }, (_, i) => [`Pass ${i + 1}`, (i + 1) / passes] as [string, number]),
     hud: [
       ['Blank diameter', `${Math.round((f.rEdge / Rb) * 100)} % of D₀`],
@@ -1135,8 +1145,9 @@ function superplasticScene(p: number): Scene {
 // ───────────────────────────── SPF / diffusion bonding ─────────────────────────────
 
 function spfDbScene(p: number): Scene {
-  const bond = ramp(p, 0.04, 0.3);
-  const e = smooth(ramp(p, 0.36, 0.96));
+  const heat = smooth(ramp(p, 0.02, 0.2));
+  const bond = ramp(p, 0.1, 0.32);
+  const e = smooth(ramp(p, 0.34, 0.96));
   const x0 = 90;
   const L = 540;
   const n = 6; // bonds along the panel
@@ -1157,8 +1168,9 @@ function spfDbScene(p: number): Scene {
   const L0 = L + bw;
   const Lc = polylineLength(core);
   const tc = (t * L0) / Lc;
-  const hot = p < 0.3 ? lerp(0.3, 1, bond) : 1;
-  const fill = hot > 0.6 ? ('#cf6a33' as const) : ('work' as const);
+  const hot = 0.2 + 0.8 * heat;
+  /** The sheet, glowing more and more while the press heats up. */
+  const warm = (f: (fill: Fill, op: number) => Shape, glow: `#${string}`): Shape[] => [f('work', 1), ...(heat > 0 ? [f(glow, heat)] : [])];
   const gasA: Pt[] = [P(x0, yB - 2 * t), ...core, P(x0 + L, yB - 2 * t)];
   const shapes: Shape[] = [
     box(x0 - 46, 66, L + 92, yB - 2.5 * t - 96 - t / 2 - 66, 'die', { stroke: 'edge', w: 1.1 }),
@@ -1166,10 +1178,10 @@ function spfDbScene(p: number): Scene {
     ...Array.from({ length: 10 }, (_, i) => circ(P(x0 + 10 + i * 58, 80), 5, 'heat', { stroke: 'edge', op: 0.4 + 0.6 * hot })),
     ...Array.from({ length: 10 }, (_, i) => circ(P(x0 + 10 + i * 58, yB + 30), 5, 'heat', { stroke: 'edge', op: 0.4 + 0.6 * hot })),
     ...(e > 0 ? [poly([...gasA, P(x0 + L, yTop + t / 2), P(x0, yTop + t / 2)], 'gas', { op: 0.18 }), poly([...gasA, P(x0 + L, yB - t), P(x0, yB - t)], 'gas', { op: 0.18 })] : []),
-    box(x0 - 30, yBot - t / 2, L + 60, t, fill, { stroke: 'edge' }),
-    sheetBody(core, tc, '#e08b4a'),
+    ...warm((fill, op) => box(x0 - 30, yBot - t / 2, L + 60, t, fill, { stroke: 'edge', op }), '#cf6a33'),
+    ...warm((fill, op) => sheetBody(core, tc, fill, { op }), '#e08b4a'),
     poly([P(x0 - 30, yB - 2 * t), P(x0 - 8, yB - 2 * t), P(x0, yTop - t / 2 + (H > 1 ? 0 : 0)), P(x0 + L, yTop - t / 2), P(x0 + L + 8, yB - 2 * t), P(x0 + L + 30, yB - 2 * t), P(x0 + L + 30, yB - 3 * t), P(x0 + L + 6, yB - 3 * t), P(x0 + L - 2, yTop + t / 2), P(x0 + 2, yTop + t / 2), P(x0 - 6, yB - 3 * t), P(x0 - 30, yB - 3 * t)].map((q) => q), 'none'),
-    sheetBody([P(x0 - 30, yB - 2.5 * t), P(x0 - 4, yB - 2.5 * t), P(x0 + 4, yTop), P(x0 + L - 4, yTop), P(x0 + L + 4, yB - 2.5 * t), P(x0 + L + 30, yB - 2.5 * t)], t, fill),
+    ...warm((fill, op) => sheetBody([P(x0 - 30, yB - 2.5 * t), P(x0 - 4, yB - 2.5 * t), P(x0 + 4, yTop), P(x0 + L - 4, yTop), P(x0 + L + 4, yB - 2.5 * t), P(x0 + L + 30, yB - 2.5 * t)], t, fill, { op }), '#cf6a33'),
     // diffusion bonds
     ...Array.from({ length: n + 1 }, (_, i) => line([P(x0 + i * pitch - bw / 2, i % 2 === 0 ? yB - t : yTop + t / 2), P(x0 + i * pitch + bw / 2, i % 2 === 0 ? yB - t : yTop + t / 2)], 'velocity', 1 + 2 * bond)),
   ];
@@ -1183,10 +1195,10 @@ function spfDbScene(p: number): Scene {
   return {
     shapes,
     view: 'Section, three-sheet panel',
-    phase: p < 0.04 ? 'stack loaded, stop-off applied' : p < 0.36 ? 'diffusion bonding under heat and pressure' : e < 1 ? 'gas inflates the unbonded cells' : 'stiffened panel finished',
+    phase: p < 0.02 ? 'stack loaded, stop-off applied' : bond <= 0 ? 'press heats the stack' : p < 0.34 ? 'diffusion bonding under heat and pressure' : e < 1 ? 'gas inflates the unbonded cells' : 'stiffened panel finished',
     stages: [
-      ['Load', 0.04],
-      ['Diffusion bond', 0.36],
+      ['Heat up', 0.1],
+      ['Diffusion bond', 0.34],
       ['Superplastic expansion', 0.96],
       ['Done', 1],
     ],
@@ -1226,26 +1238,31 @@ function explosiveScene(p: number, spark: boolean): Scene {
     const fade = at.name === 'form' ? 1 - F.expTl.u(p, 'form') : 1;
     g.push(clipTo([P(93, 14), P(627, 14), P(627, 250), P(93, 250)], [circ(charge, r, undefined, { stroke: 'force', w: 2.4, op: 0.85 * fade }), circ(charge, r * 0.9, undefined, { stroke: 'force', w: 1.2, op: 0.5 * fade }), circ(charge, r * 0.8, undefined, { stroke: 'force', w: 0.7, op: 0.3 * fade })]));
   }
+  // the charge (or the pair of electrodes) is lowered into the water first
+  const low = 74 * (1 - smooth(ramp(F.expTl.u(p, 'set-up'), 0, 0.8)));
   // gas bubble grows, then collapses
   const bub = at.name === 'shock' ? 18 * F.expTl.u(p, 'shock') : at.name === 'form' ? 18 + 12 * F.expTl.u(p, 'form') : at.name === 'settle' ? 30 * (1 - F.expTl.u(p, 'settle')) : 0;
   if (bub > 0.5) g.push(circ(charge, bub, { g: 'rad', c: charge, r: bub, stops: [[0, '#fff3d6'], [0.6, '#f3c27a'], [1, '#d98a3c', 0.5]] }, { stroke: 'edge', w: 0.7 }));
-  if (spark) g.push(line([P(charge.x - 60, -20), P(charge.x - 60, 22), P(charge.x - 7, charge.y)], 'edge', 4), line([P(charge.x + 60, -20), P(charge.x + 60, 22), P(charge.x + 7, charge.y)], 'edge', 4), ...(at.name === 'shock' && F.expTl.u(p, 'shock') < 0.5 ? [line([P(charge.x - 7, charge.y), P(charge.x - 2, charge.y - 4), P(charge.x + 2, charge.y + 3), P(charge.x + 7, charge.y)], '#f7d56b', 2)] : []));
-  else if (at.name === 'set-up') g.push(line([P(charge.x, -20), P(charge.x, charge.y - 8)], 'edge', 1.6), box(charge.x - 9, charge.y - 9, 18, 18, 'brass', { stroke: 'edge' }));
-  if (at.name !== 'set-up') g.push(dim(P(228, charge.y), P(228, yd - t), 60, 'stand-off'));
-  // pressure history
+  if (spark) g.push(line([P(charge.x - 60, -44 - low), P(charge.x - 60, 22 - low), P(charge.x - 7, charge.y - low)], 'edge', 4), line([P(charge.x + 60, -44 - low), P(charge.x + 60, 22 - low), P(charge.x + 7, charge.y - low)], 'edge', 4), ...(at.name === 'shock' && F.expTl.u(p, 'shock') < 0.5 ? [line([P(charge.x - 7, charge.y), P(charge.x - 2, charge.y - 4), P(charge.x + 2, charge.y + 3), P(charge.x + 7, charge.y)], '#f7d56b', 2)] : []));
+  else if (at.name === 'set-up') g.push(line([P(charge.x, -44 - low), P(charge.x, charge.y - 8 - low)], 'edge', 1.6), box(charge.x - 9, charge.y - 9 - low, 18, 18, 'brass', { stroke: 'edge' }));
+  if (low < 0.5) g.push(dim(P(228, charge.y), P(228, yd - t), 60, 'stand-off'));
+  // pressure history on the blank: the shock wave, then the smaller push of the collapsing bubble
+  const press = (u: number) => (u < 0.12 ? 0 : 48 * Math.exp(-(u - 0.12) * 9)) + (u > 0.55 ? 12 * Math.exp(-(((u - 0.74) / 0.06) ** 2)) : 0);
+  const now = at.name === 'set-up' ? 0 : at.name === 'shock' ? 0.12 * F.expTl.u(p, 'shock') : at.name === 'form' ? 0.12 + 0.5 * F.expTl.u(p, 'form') : 0.62 + 0.38 * F.expTl.u(p, 'settle');
   const ins: Shape[] = [
     line([P(604, 44), P(604, 98), P(738, 98)], 'ink', 1),
-    line(Array.from({ length: 41 }, (_, i) => { const u = i / 40; return P(604 + 130 * u, 98 - (u < 0.12 ? 0 : 48 * Math.exp(-(u - 0.12) * 9)) - (u > 0.62 ? 12 * Math.exp(-(((u - 0.74) / 0.06) ** 2)) : 0)); }), 'force', 1.5),
+    line([0, 0.119, ...Array.from({ length: 56 }, (_, i) => 0.12 + (0.88 * i) / 55)].map((u) => P(604 + 130 * u, 98 - press(u))), 'force', 1.5),
+    ...(at.name === 'set-up' ? [] : [circ(P(604 + 130 * now, 98 - press(now)), 3.2, 'accent', { stroke: 'bg', w: 1 })]),
     txt(738, 92, 't', 'end', 'note'),
   ];
   return {
     shapes: [place(g, 10, 46), ...inset(596, 12, 152, 98, 'Pressure on the blank', ins), lead(P(670, 276), P(700, 306), 'Vacuum line', 'middle')],
     view: 'Section of the tank',
-    phase: at.name === 'set-up' ? (spark ? 'capacitors charged, gap under water' : 'charge at the stand-off distance') : at.name === 'shock' ? 'shock wave travels through the water' : at.name === 'form' ? 'blank driven into the evacuated die' : 'bubble collapses, part formed',
+    phase: at.name === 'set-up' ? (low > 0.5 ? (spark ? 'electrodes lowered into the water' : 'charge lowered into the water') : spark ? 'capacitors charged, gap under water' : 'charge at the stand-off distance') : at.name === 'shock' ? 'shock wave travels through the water' : at.name === 'form' ? 'blank driven into the evacuated die' : 'bubble collapses, part formed',
     stages: [
-      ['Set up', 0.15],
-      [spark ? 'Discharge' : 'Detonation', 0.35],
-      ['Form', 0.65],
+      ['Set up', 0.2],
+      [spark ? 'Discharge' : 'Detonation', 0.4],
+      ['Form', 0.75],
       ['Bubble collapse', 1],
     ],
     hud: [
@@ -1294,9 +1311,12 @@ function empScene(p: number): Scene {
   // circuit
   g.push(lead(P(xb - 8, cy - 84), P(520, 2), 'Coil', 'middle'), lead(P(600, cy - 62), P(660, 40), 'Tube (good conductor)', 'middle'));
   const s0 = 92;
+  const ring = (u: number) => 82 - 28 * Math.exp(-u * 4) * Math.sin(u * 19);
+  const now = 0.12 * F.empTl.u(p, 'discharge') + 0.5 * F.empTl.u(p, 'form') + 0.38 * F.empTl.u(p, 'hold');
   const plot: Shape[] = [
     line([P(s0, 52), P(s0, 112), P(s0 + 130, 112)], 'ink', 1),
-    line(Array.from({ length: 61 }, (_, i) => { const u = i / 60; return P(s0 + 126 * u, 82 - 28 * Math.exp(-u * 4) * Math.sin(u * 19)); }), 'force', 1.5),
+    line(Array.from({ length: 61 }, (_, i) => { const u = i / 60; return P(s0 + 126 * u, ring(u)); }), 'force', 1.5),
+    circ(P(s0 + 126 * now, ring(now)), 3.2, 'accent', { stroke: 'bg', w: 1 }),
     line([P(s0, 82), P(s0 + 128, 82)], 'muted', 0.7, { dash: '3 3' }),
     txt(s0 + 126, 108, 't (µs)', 'end', 'note'),
   ];
@@ -1305,9 +1325,9 @@ function empScene(p: number): Scene {
     view: 'Axial section, tube swaged onto a grooved fitting',
     phase: at.name === 'charge' ? 'capacitor bank charging' : at.name === 'discharge' ? 'coil current induces eddy currents in the tube' : at.name === 'form' ? 'magnetic pressure collapses the tube' : 'tube locked in the grooves',
     stages: [
-      ['Charge', 0.35],
-      ['Discharge', 0.45],
-      ['Collapse', 0.65],
+      ['Charge', 0.25],
+      ['Discharge', 0.4],
+      ['Collapse', 0.8],
       ['Joint', 1],
     ],
     hud: [
@@ -1453,8 +1473,9 @@ function redrawScene(p: number): Scene {
   const { yd, D1, D2, t, H1 } = F.REDRAW;
   const f = F.redrawFrame(p);
   const r2 = D2 / 2 + t / 2;
+  const yb = yd + f.h - (t / 2) * (1 - clamp(f.h / 8, 0, 1)); // mid-plane of the cup bottom: flat on the die at first
   const half = (s: number): Pt[] => {
-    const pts: Pt[] = [P(cx + s * (r2 - 6), yd + f.h), P(cx + s * r2, yd + f.h - Math.min(6, f.h * 0.5)), P(cx + s * r2, yd - t / 2 + 5), P(cx + s * (r2 + 5), yd - t / 2), P(cx + s * Math.max(r2 + 6, f.Ro - (f.Hold > 0 ? 8 : 0)), yd - t / 2)];
+    const pts: Pt[] = [P(cx + s * (r2 - 6), yb), P(cx + s * r2, yb - Math.min(6, f.h * 0.5)), P(cx + s * r2, yd - t / 2 + Math.min(5, f.h * 0.4)), P(cx + s * (r2 + 5), yd - t / 2), P(cx + s * Math.max(r2 + 6, f.Ro - (f.Hold > 0 ? 8 : 0)), yd - t / 2)];
     if (f.Hold > 2) pts.push(P(cx + s * (D1 / 2 - t / 2), yd - t / 2 - 5), P(cx + s * (D1 / 2 - t / 2), yd - t / 2 - f.Hold));
     return pts;
   };
@@ -1464,7 +1485,7 @@ function redrawScene(p: number): Scene {
     ...both((s) => [poly([P(cx + s * (D2 / 2 + t), yd + 8), P(cx + s * (D2 / 2 + t + 8), yd), P(cx + s * 230, yd), P(cx + s * 230, 246), P(cx + s * (D2 / 2 + t), 246)], s > 0 ? 'die' : 'die2', { stroke: 'edge', w: 1.1 })]),
     sheetBody([...half(-1).reverse(), ...half(1)], t),
     ...both((s) => [box(s > 0 ? cx + sIn : cx - sOut, yd - t - 130, sOut - sIn, 130, s > 0 ? 'tool2' : 'tool', { stroke: 'edge' })]),
-    poly([P(cx - D2 / 2 + 1, yd + f.h - t / 2 - 230), P(cx + D2 / 2 - 1, yd + f.h - t / 2 - 230), P(cx + D2 / 2 - 1, yd + f.h - t / 2 - 6), P(cx + D2 / 2 - 7, yd + f.h - t / 2), P(cx - D2 / 2 + 7, yd + f.h - t / 2), P(cx - D2 / 2 + 1, yd + f.h - t / 2 - 6)], 'steel', { cyl: 'y', stroke: 'edge', w: 1.1 }),
+    poly([P(cx - D2 / 2 + 1, yb - t / 2 - 230), P(cx + D2 / 2 - 1, yb - t / 2 - 230), P(cx + D2 / 2 - 1, yb - t / 2 - 6), P(cx + D2 / 2 - 7, yb - t / 2), P(cx - D2 / 2 + 7, yb - t / 2), P(cx - D2 / 2 + 1, yb - t / 2 - 6)], 'steel', { cyl: 'y', stroke: 'edge', w: 1.1 }),
     axis(P(cx, -30), P(cx, 262)),
     ...(p > 0.06 && p < 0.94 ? [vec(P(cx + 18, yd + f.h - 140), P(cx + 18, yd + f.h - 96), 'force', undefined, 2.4)] : []),
     lead(P(cx + (sIn + sOut) / 2, yd - 80), P(cx + 190, 30), 'Holding sleeve', 'middle'),
@@ -1474,7 +1495,7 @@ function redrawScene(p: number): Scene {
   const bar = (x: number, v: number, name: string, fill: 'work' | 'velocity'): Shape[] => [box(x, 250 - 130 * v, 30, 130 * v, fill, { stroke: 'edge', op: 0.85 }), txt(x + 15, 266, name, 'middle', 'note')];
   const A2 = (Math.PI * D2 * D2) / 4 + Math.PI * D2 * f.h;
   return {
-    shapes: [place(g, 20, 42), line([P(560 + 46, 250), P(740, 250)], 'ink', 1), ...bar(624, 1 - A2 / f.Atot, 'old cup', 'work'), ...bar(684, A2 / f.Atot, 'new cup', 'velocity'), txt(670, 108, 'Share of the', 'middle', 'note'), txt(670, 120, 'surface area', 'middle', 'note')],
+    shapes: [place(g, 20, 42), line([P(560 + 46, 250), P(740, 250)], 'ink', 1), ...bar(624, 1 - A2 / f.Atot, 'old cup', 'work'), ...bar(684, A2 / f.Atot, 'new cup', 'velocity'), txt(670, 92, 'Share of the', 'middle', 'note'), txt(670, 104, 'surface area', 'middle', 'note')],
     view: 'Axial section, direct redrawing',
     phase: f.h <= 0 ? 'first-draw cup placed over the sleeve' : f.Hold > 0 ? 'wall is drawn in over the die radius' : f.h < f.H2 ? 'last of the flange drawn in' : 'redrawn cup',
     stages: [
@@ -1540,21 +1561,36 @@ function honeycombScene(p: number): Scene {
 // ───────────────────────────── honeycomb: corrugation ─────────────────────────────
 
 function honeycombCorrugationScene(p: number): Scene {
-  const n = 12;
+  // the rolls make the profile, the strip runs on over the table, is cut to length and laid on the stack
+  const n = 8;
   const rp = 46;
-  const h = 11;
   const pitch = (TAU * rp) / n;
-  const travel = p * 560;
-  const c1 = P(176, 118 - rp);
-  const c2 = P(176, 118 + rp);
+  const A = pitch / 3; // cell wall
+  const h = A * 0.866;
+  const W = 7 * pitch; // length of one sheet
+  const sheets = 6;
+  const sx = 482;
+  const first = sx + W - 176; // travel until the first sheet is complete
+  const fall = 0.62 * W;
+  const total = first + (sheets - 1) * W + fall + 0.3 * W;
+  const travel = p * total;
+  const cuts = Math.max(0, Math.floor((travel - first) / W) + 1);
+  const y0 = 118;
+  const c1 = P(176, y0 - rp);
+  const c2 = P(176, y0 + rp);
   const a = travel / rp;
-  // trapezoidal corrugation carried by the strip
-  const wave = (x: number) => {
-    const u = mod((x - 176 - travel) / pitch, 1);
-    return h * 0.5 * clamp((Math.abs(u - 0.5) * 4 - 1) * 1.6, -1, 1) * 2 * 0.5;
+  /** Trapezoidal profile between two stations; `lead` is the position of a trough. */
+  const profile = (xa: number, xb: number, lead: number, y: number, grow = false): Pt[] => {
+    const at = (x: number) => {
+      const u = mod((x - lead) / pitch, 1);
+      return (h / 2) * clamp((Math.abs(u - 0.5) * 4 - 1) * 3, -1, 1);
+    };
+    const xs = [xa, xb];
+    for (let k = Math.floor((xa - lead) / pitch) - 1; lead + k * pitch < xb; k++) for (const u of [1 / 6, 1 / 3, 2 / 3, 5 / 6]) { const x = lead + (k + u) * pitch; if (x > xa && x < xb) xs.push(x); }
+    return xs.sort((q, r) => q - r).map((x) => P(x, y + at(x) * (grow ? clamp((x - 160) / 16, 0, 1) : 1)));
   };
-  const xEnd = Math.min(430, 176 + travel);
-  const foil = [P(40, 118), P(176 - 14, 118), ...Array.from({ length: 80 }, (_, i) => 176 + ((xEnd - 176) * i) / 79).map((x) => P(x, 118 + wave(x) * Math.min(1, (x - 160) / 16)))];
+  const xEnd = 176 + travel - cuts * W;
+  const foil = [P(40, y0), P(161, y0), ...(xEnd > 162 ? profile(162, xEnd, 176 + travel, y0, true) : [])];
   const shapes: Shape[] = [
     poly(gearPts(c1, rp - h * 0.62, h * 1.1, n, a * -1 + Math.PI / 2 - Math.PI / n / 2, 0.46).map((q) => q), 'steel', { stroke: 'edge', w: 1.1 }),
     poly(gearPts(c2, rp - h * 0.62, h * 1.1, n, a - Math.PI / 2 + Math.PI / n / 2, 0.46), 'steel', { stroke: 'edge', w: 1.1 }),
@@ -1562,51 +1598,42 @@ function honeycombCorrugationScene(p: number): Scene {
     ...roll(c2, 15, (a / DEG) % 360, { neck: 5 }),
     ...rotArrow(c1, 28, -0.6, -2.4),
     ...rotArrow(c2, 28, 0.6, 2.4),
-    line(foil, 'edge', 3.4),
-    line(foil, 'work', 2),
+    line(foil, 'edge', 3.4, { join: 'miter' }),
+    line(foil, 'work', 2, { join: 'miter' }),
     circ(P(40, 118 + 30), 30, 'work', { stroke: 'edge', ball: true }),
     circ(P(40, 118 + 30), 9, 'frame', { stroke: 'edge' }),
     vec(P(74, 100), P(110, 100), 'velocity'),
     lead(P(66, 118), P(66, 60), 'Foil', 'middle'),
     lead(P(c2.x + 34, c2.y + 20), P(258, 252), 'Corrugating rolls in mesh', 'middle'),
+    vec(P(sx, 60), P(sx, 96), 'force'),
+    txt(sx, 50, 'Cut to length', 'middle'),
   ];
   // stacking with adhesive at the nodes
-  const A = 22;
-  const dx = A * 0.5;
-  const dy = A * 0.866;
-  const per = 4;
-  const sheets = 6;
-  const q = p * (sheets + 0.6);
-  const sx = 470;
-  const yb = 296;
-  const prof = (flip: boolean): Pt[] => {
-    const pts: Pt[] = [];
-    let x = 0;
-    for (let i = 0; i < per; i++) {
-      const lo = flip ? -dy : 0;
-      const hi = flip ? 0 : -dy;
-      pts.push(P(x, lo), P(x + A, lo), P(x + A + dx, hi), P(x + 2 * A + dx, hi));
-      x += 2 * A + 2 * dx;
-    }
-    return pts;
-  };
-  for (let i = 0; i < sheets; i++) {
-    const u = clamp(q - i, 0, 1);
-    if (u <= 0) continue;
-    const y = yb - i * (dy + 2.2) - (1 - smooth(u)) * 70;
-    const pts = prof(i % 2 === 1).map((v) => P(sx + v.x, y + v.y));
+  const table = 292;
+  const yOf = (i: number) => table - 2 - h / 2 - i * (h + 2.4);
+  let laid = 0;
+  for (let i = 0; i < cuts && i < sheets; i++) {
+    const u = clamp((travel - first - i * W) / fall, 0, 1);
+    if (u >= 1) laid++;
+    const y = lerp(y0, yOf(i), smooth(u));
+    // every second sheet is laid half a pitch further, so that crest meets trough
+    const slip = (i % 2) * (pitch / 2) * smooth(clamp(u * 1.6, 0, 1));
+    const pts = profile(sx + slip, sx + W + slip, sx + slip, y);
     shapes.push(line(pts, 'edge', 3.4, { join: 'miter' }), line(pts, i % 2 ? 'fresh' : 'work', 2, { join: 'miter' }));
-    if (u >= 1 && i > 0) for (let k = 0; k < per; k++) {
-      const x = sx + k * (2 * A + 2 * dx) + (i % 2 === 1 ? A + dx : 0);
-      shapes.push(line([P(x, y + 1.6 + 0), P(x + A, y + 1.6)], 'glue', 3.4));
+    if (u >= 1 && i > 0) for (let k = 0; k <= 7; k++) {
+      const xm = sx + slip + k * pitch;
+      const xa = Math.max(sx + pitch / 2, xm - A / 2);
+      const xb = Math.min(sx + W, xm + A / 2);
+      if (xb > xa) shapes.push(line([P(xa, y + h / 2 + 1.2), P(xb, y + h / 2 + 1.2)], 'glue', 2.6));
     }
   }
-  shapes.push(txt(606, 130, 'Corrugated sheets stacked and bonded at the nodes', 'middle', 'note'));
+  shapes.push(box(sx - 24, table, W + 62, 10, 'steel', { stroke: 'edge' }));
+  shapes.push(txt(618, 316, 'stacked and bonded at the nodes', 'middle', 'note'));
   return {
     shapes,
     view: 'Corrugating rolls (left) and core build-up (right)',
-    phase: q < sheets ? `sheet ${Math.min(sheets, Math.floor(q) + 1)} placed on the stack` : 'bonded core',
-    stages: Array.from({ length: sheets }, (_, i) => [`Sheet ${i + 1}`, Math.min(1, (i + 1) / (sheets + 0.6))] as [string, number]).concat([['Cure', 1]]),
+    phase: cuts === 0 ? 'foil runs through the corrugating rolls' : laid < sheets ? `sheet ${Math.min(sheets, laid + 1)} ${cuts > laid ? 'laid on the stack' : 'corrugated'}` : 'bonded core',
+    stages: Array.from({ length: sheets }, (_, i) => [`Sheet ${i + 1}`, (first + i * W + fall) / total] as [string, number]).concat([['Cure', 1]]),
     hud: [
       ['Roll pitch', 'p = 2πR/N fits the hexagon geometry'],
       ['Process', 'corrugate first, then bond: for thick or stiff foils'],

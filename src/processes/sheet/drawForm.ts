@@ -11,7 +11,7 @@ import { outN, stagesOf } from './draw';
 import type { SheetParams } from './model';
 import { PW, PX, W, bar, chart, crossMarks, rows, type Drawing } from './panels';
 import { cupState } from './tools';
-import { ERICHSEN, HYDRO_DEPTH, VIEW, capRadius, drawTimeline, erichsenFrame, hydroFrame, hydroTimeline, ironFrame, ironScene, mandrelR, spinFrame, spinScene, stretchFrame } from './scene';
+import { ERICHSEN, HYDRO_DEPTH, VIEW, capRadius, drawTimeline, erichsenFrame, hydroFrame, hydroTimeline, ironFrame, ironScene, mandrelR, spinFrame, spinScene, stretchFrame, stretchShare } from './scene';
 
 const { cx } = VIEW;
 
@@ -286,7 +286,7 @@ export function drawIron(p: SheetParams, result: ComputeResult, progress: number
 export function drawStretch(p: SheetParams, result: ComputeResult, progress: number, strain: boolean): Drawing {
   const tPx = clamp(5 + Math.sqrt(p.t) * 3, 6, 14);
   const f = stretchFrame(p.wS, p.l0s, p.l1s, tPx, progress);
-  const ratio = 1 + progress * (p.l1s / p.l0s - 1);
+  const ratio = 1 + stretchShare(progress) * (p.l1s / p.l0s - 1);
   const eps = Math.log(ratio);
   const epsEnd = Math.log(p.l1s / p.l0s);
   const eMax = strainScale(epsEnd);
@@ -308,14 +308,15 @@ export function drawStretch(p: SheetParams, result: ComputeResult, progress: num
     const ang = sg < 0 ? a : a - Math.PI;
     const jaw = rotate(rect(end.x - (sg < 0 ? 36 : 0), end.y - 16, 36, 32), end, ang);
     const rod = rotate(rect(end.x - (sg < 0 ? 140 : -36), end.y - 7, 104, 14), end, ang);
-    const out = rotate([P(end.x - sg * 60, end.y)], end, ang)[0];
-    const tip = rotate([P(end.x - sg * 100, end.y)], end, ang)[0];
+    // the jaws pull the sheet outwards, along the rods
+    const out = rotate([P(end.x + sg * 58, end.y)], end, ang)[0];
+    const tip = rotate([P(end.x + sg * 100, end.y)], end, ang)[0];
     g.push(poly(rod, 'steel', { stroke: 'edge' }), poly(jaw, 'tool', { stroke: 'edge', w: 1.1, at: end, rot: (ang * 180) / Math.PI }), ...(F > 0 ? [vec(out, tip, 'force', undefined, 2.2)] : []));
   }
   g.push(
     axis(P(cx, f.blockBase - 110), P(cx, f.blockBase + 60)),
     vec(P(cx + 52, f.blockBase + 80), P(cx + 52, f.blockBase + 40), 'velocity'),
-    lead(P(cx - 80, f.blockBase - 20), P(cx - 160, f.blockBase + 30), 'Form block', 'end'),
+    lead(P(cx - 62, f.blockBase + 16), P(cx - 72, f.blockBase + 66), 'Form block', 'end'),
     lead(P(f.sheet[0].x - 14, f.sheet[0].y), P(f.sheet[0].x - 2, f.sheet[0].y - 54), 'Gripping jaw', 'middle'),
   );
   // the power law rises steeply at the start: points crowd there
@@ -387,9 +388,9 @@ export function drawHydro(p: SheetParams, result: ComputeResult, progress: numbe
   const g: Shape[] = [
     box(cx - outer - 12, yBot, 2 * outer + 24, 60, 'steel', { stroke: 'edge' }),
     poly(die, 'die', { stroke: 'edge', w: 1.2 }),
-    poly([P(cx - chamberIn, yRoof + 16), P(cx + chamberIn, yRoof + 16), ...[...diaTop].reverse().filter((q) => Math.abs(q.x - cx) <= chamberIn)], 'fluid', { op: 0.85 }),
+    poly([P(cx - chamberIn, yRoof + 16), P(cx + chamberIn, yRoof + 16), ...[...diaTop].reverse().map((q) => P(clamp(q.x, cx - chamberIn, cx + chamberIn), q.y))], 'fluid', { op: 0.85 }),
     sheetBody(sheet, tPx, fill),
-    { k: 'poly', pts: [...offsetPath(dia.map((q) => P(q.x, q.y - f.lift)), 3), ...offsetPath(dia.map((q) => P(q.x, q.y - f.lift)), -3).reverse()].filter((q) => Math.abs(q.x - cx) <= chamberIn + 0.5), fill: 'rubber', stroke: 'edge', w: 0.8 },
+    { k: 'poly', pts: [...offsetPath(dia.map((q) => P(q.x, q.y - f.lift)), 3), ...offsetPath(dia.map((q) => P(q.x, q.y - f.lift)), -3).reverse()].map((q) => P(clamp(q.x, cx - chamberIn, cx + chamberIn), q.y)), fill: 'rubber', stroke: 'edge', w: 0.8 },
     poly([P(cx - outer, top - 6), P(cx - chamberIn, top - 6), P(cx - chamberIn, yRoof + 16), P(cx + chamberIn, yRoof + 16), P(cx + chamberIn, top - 6), P(cx + outer, top - 6), P(cx + outer, yRoof), P(cx - outer, yRoof)], 'die2', { stroke: 'edge', w: 1.2 }),
     box(cx - 30, yRoof - 300, 60, 300, 'steel', { cyl: 'y', stroke: 'edge' }),
     box(cx + chamberIn - 40, yRoof - 2, 10, 18, 'bg', { stroke: 'edge', w: 0.8 }),
@@ -418,7 +419,7 @@ export function drawHydro(p: SheetParams, result: ComputeResult, progress: numbe
     shapes: [
       clipTo(rect(0, 0, 498, 388), [place(g, -110, 76)]),
       ...scaleBar(94, 24, k, 70),
-      ...chart(PX, 12, PW, 132, 'Pressure against dome height', { xMax: 1, yMax: p.pForm * 1.15, curves: [{ pts: uu.map((q): [number, number] => [q, pOf(q)]) }], now: [f.u, pNow], area: false, nowText: `p = ${fmt(pNow, 3)} MPa`, x0Text: 'membrane p ∝ σt/ρ', xText: 'dome height', h: [{ y: p.pForm, text: `set ${fmt(p.pForm, 3)} MPa`, left: true, below: true }] }),
+      ...chart(PX, 12, PW, 132, 'Pressure against dome height', { xMax: 1, yMax: p.pForm * 1.15, curves: [{ pts: uu.map((q): [number, number] => [q, pOf(q)]) }], now: [f.u, pNow], area: false, nowText: `${fmt(pNow, 3)} MPa`, x0Text: 'membrane p ∝ σt/ρ', xText: 'dome height', h: [{ y: p.pForm, text: `set ${fmt(p.pForm, 3)} MPa`, left: true, below: true }] }),
       ...inset(PX, 152, PW, 104, 'Press force F = p·πD_b²/4', [...bar(PX + 12, 196, PW - 24, pNow / p.pForm, 'force', 'now', fmtScaled(scaleForce(pNow * A))), txt(PX + 12, 236, `full pressure: ${fmtScaled(scaleForce(outN(result, 'F')))}`, 'start'), txt(PX + 12, 250, `A = ${fmt(A, 4)} mm²`, 'start', 'note')]),
       ...rows(PX, 264, PW, 112, 'Dome now (constant volume)', [
         ['height h', `${fmt(f.h / k, 3)} mm`],
@@ -487,7 +488,7 @@ export function drawSpin(p: SheetParams, result: ComputeResult, progress: number
     vec(P(c.x + n.x * (Dr + 26) - 30, c.y + n.y * (Dr + 26) - 12), P(c.x + n.x * (Dr + 26) - 30 + tg.x * 34, c.y + n.y * (Dr + 26) - 12 + tg.y * 34), 'velocity', undefined, 1.6),
     lead(P(sc.xTip - 30, cyS + mandrelR(sc, sc.xTip - 30) * 0.4), P(sc.xTip - 40, cyS + sc.rb + 20), 'Mandrel', 'middle'),
     lead(P(sc.xTip + sc.tPx + 60, cyS + 13), P(sc.xTip + sc.tPx + 90, cyS + 40), 'Tailstock', 'start'),
-    lead(P(far.x, far.y - 6), P(far.x + 40, far.y - 18), 'Roller', 'start'),
+    lead(P(far.x, far.y - 6), P(far.x + 40, Math.max(far.y - 18, -58)), 'Roller', 'start'),
   );
   // sine law at the true angle
   const dx = PX;

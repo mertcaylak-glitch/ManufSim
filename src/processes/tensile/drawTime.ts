@@ -251,7 +251,7 @@ export function creepDrawing(q: CreepData, progress: number, o: TestDrawOpts, ho
       ...sh(t2, q.t3, 'II', 0.04),
       ...sh(q.t3, q.tr, 'III', 0.1),
       line([to(ta, creepStrain(q, tb) - q.rate * (tb - ta)), to(tb, creepStrain(q, tb))], 'ink', 1, { dash: '5 3' }),
-      txt(to((ta + tb) / 2, 0).x, to(0, creepStrain(q, (ta + tb) / 2) - q.rate * 0).y + 26, `slope ε̇_s = ${fmt(q.rate, 3)} h⁻¹`, 'middle'),
+      txt(to((ta + tb) / 2, 0).x, to(0, creepStrain(q, (ta + tb) / 2) - q.rate * 0).y + 20, `slope ε̇_s = ${fmt(q.rate, 3)} h⁻¹`, 'start'),
       ...trace(to, ts.map((t) => [t, creepStrain(q, t)]), progress, TRUE),
       ...(f.broken ? cross(to(q.tr, eR)) : [dot(to(f.t, f.strain))]),
       ...(f.broken ? [txt(to(q.tr, 0).x - 8, to(0, eR).y + 4, `rupture, ε_r = ${fmt(eR, 3)}`, 'end', 'title')] : []),

@@ -812,7 +812,7 @@ function blownFilm(v: Values, _m: Material, p: number): PlasticDrawing {
     curves: [{ pts: zs.map((z) => [zMm(z), td * 1000 * b.t(z)]), color: 'velocity', w: 1.9 }],
     hRef: [[tf * 1000, `t_f = ${fmt(tf * 1000, 3)} µm`]],
     vRef: [[zMm(zf), 'frost line']],
-    live: [{ at: [zMm(zE), td * 1000 * b.t(zE)], text: `${fmt(td * 1000 * b.t(zE), 3)} µm`, dy: -8 }],
+    live: [{ at: [zMm(zE), td * 1000 * b.t(zE)], text: td * b.t(zE) > 1.5 * tf ? `${fmt(td * 1000 * b.t(zE), 3)} µm` : '', dy: -8 }],
   });
   // stretch of one film element: hoop (TD) by r/r_d, machine direction (MD) by v/v_die, t by 1/(both)
   const sq = 16;
@@ -897,9 +897,17 @@ function compression(v: Values, m: Material, p: number): PlasticDrawing {
   if (!f.touching) {
     const h = f.h0;
     // the loader slides the charge in above the land, then it drops onto the cavity floor
-    const lift = (c.gb + c.hr + 10) * (1 - clamp((f.load - 0.6) / 0.4, 0, 1) ** 2);
-    const dx = -(1 - smooth(clamp(f.load / 0.6, 0, 1))) * 320;
+    const lift0 = c.gb + c.hr + 10;
+    const lift = lift0 * (1 - clamp((f.load - 0.6) / 0.3, 0, 1) ** 2);
+    const away = cx + c.r0 + 40;
+    const dx = -(1 - smooth(clamp(f.load / 0.6, 0, 1))) * away;
     const r0 = c.r0;
+    // gripper arm of the loader: brings the charge in, lets it go and moves out again
+    if (f.load > 0 && f.load < 1) {
+      const xa = cx + dx - away * smooth(clamp((f.load - 0.68) / 0.32, 0, 1));
+      const ya = yF - h - lift0;
+      g.push(box(xa - r0 - away, ya - 13, 2 * r0 + away, 8, 'frame', { stroke: 'edge', w: 0.9 }), ...[-0.6, 0.6].map((q) => box(xa + q * r0 - 9, ya - 5, 18, 5, 'rubber', { stroke: 'edge', w: 0.7 })));
+    }
     mat = [P(cx - r0 + dx, yF - lift), P(cx - r0 + dx, yF - h - lift), P(cx + r0 + dx, yF - h - lift), P(cx + r0 + dx, yF - lift)];
     matProbe = [P(cx - r0, yF), P(cx - r0, yF - h), P(cx + r0, yF - h), P(cx + r0, yF)];
   } else {
@@ -938,7 +946,7 @@ function compression(v: Values, m: Material, p: number): PlasticDrawing {
     lead(P(cx + 4, yF + 30), P(cx + 60, yF + 76), 'Ejector pin', 'start'),
   );
   if (f.charge.flash > 0.3 && f.touching) g.push(lead(P(cx + c.Rc + f.charge.flash - 2, yF - f.gap - c.hr + dy), P(cx + c.Rc + 60, yF - f.gap - c.hr - 30 + dy), 'Flash', 'start'));
-  if (!f.touching && f.load > 0.5) g.push(lead(P(cx + c.r0, yF - f.h0 / 2), P(cx + c.Rc + 30, yF - f.h0 / 2 - 20), 'Charge, 3 % excess', 'start'));
+  if (!f.touching && f.load > 0.6 && f.punch - c.gb > 60) g.push(lead(P(mat[2].x - 6, (mat[2].y + mat[3].y) / 2), P(cx + c.Rc + 4, yLand - 30), 'Charge, 3 % excess', 'start'));
   g.push(dim(P(cx - c.Rc, yF + 4), P(cx + c.Rc, yF + 4), -0.1, ''), txt(cx - 40, yF + 74, `Ø ${fmt((2 * c.Rc) / k, 3)} mm`, 'end', 'note'));
 
   // panels: press force during closing (squeeze flow) and the dwell

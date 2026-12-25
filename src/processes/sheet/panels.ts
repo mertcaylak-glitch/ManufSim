@@ -97,10 +97,10 @@ export function bar(x: number, y: number, w: number, frac: number, c: Fill, name
 export function bendZone(x: number, y: number, w: number, h: number, o: { R: number; T: number; k: number; eOut: number; on: number }): Shape[] {
   const T = Math.min(40, h * 0.34);
   const R = (o.R / o.T) * T;
-  const xc = x + w * 0.32;
+  const xc = x + w * 0.29;
   const yb = y + h - 14; // outer fibre at the symmetry line
   const c = P(xc, yb - R - T);
-  const half = Math.min(0.72, Math.asin(Math.min(1, (w * 0.25) / (R + T))));
+  const half = Math.min(0.72, Math.asin(Math.min(1, (w * 0.235) / (R + T))));
   const ring = (r: number, n = 24) => arcPts(c.x, c.y, r, Math.PI / 2 + half, Math.PI / 2 - half, n);
   const out: Shape[] = [poly([...ring(R), ...ring(R + T).reverse()], 'work', { stroke: 'edge', w: 1.1 })];
   for (let i = -3; i <= 3; i++) {

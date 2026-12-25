@@ -117,6 +117,7 @@ export default function SolidView({
   const labelsRef = useRef(labels);
   labelsRef.current = labels;
   const placesRef = useRef<ReadonlyMap<string, PlacedTag>>(new Map());
+  const hopsRef = useRef(new Map<string, number>());
   const extentRef = useRef(extent);
   extentRef.current = extent;
   /** Direction of the last preset; `moved` = the user has turned or zoomed the view since then. */
@@ -153,6 +154,11 @@ export default function SolidView({
     });
     const viewProj = new THREE.Matrix4().multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse);
     const placed = layoutTags(next, rect.width, rect.height, { occupied: occupancy(s, viewProj.elements, rect.width, rect.height), previous: placesRef.current });
+    for (const t of placed) {
+      // a label that had to leave its place appears softly at the new one instead of jumping there
+      const old = placesRef.current.get(t.key);
+      if (old && Math.hypot(t.px - old.px, t.py - old.py) > 24 && Math.hypot(t.px - t.x - old.px + old.x, t.py - t.y - old.py + old.y) > 24) hopsRef.current.set(t.key, (hopsRef.current.get(t.key) ?? 0) + 1);
+    }
     placesRef.current = new Map(placed.map((t) => [t.key, t]));
     setTags(placed);
   }, []);
@@ -413,7 +419,7 @@ export default function SolidView({
             <div className="solid-tags" aria-hidden="true">
               <svg className="solid-leads">
                 {tags.filter((t) => t.led).map((t) => (
-                  <g key={t.key}>
+                  <g key={`${t.key}:${hopsRef.current.get(t.key) ?? 0}`}>
                     <line x1={t.x} y1={t.y} x2={t.lx} y2={t.ly} />
                     <circle cx={t.x} cy={t.y} r={2.2} />
                   </g>
@@ -421,7 +427,7 @@ export default function SolidView({
               </svg>
               {tags.map((t) => (
                 <span
-                  key={t.key}
+                  key={`${t.key}:${hopsRef.current.get(t.key) ?? 0}`}
                   className={`solid-tag tone-${t.tone}`}
                   style={{ left: `${t.px.toFixed(1)}px`, top: `${t.py.toFixed(1)}px`, minWidth: `${t.w.toFixed(0)}px` }}
                 >

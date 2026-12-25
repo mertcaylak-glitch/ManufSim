@@ -3,7 +3,7 @@ import { fmt } from '../../core/format';
 import { arcPts, type Pt } from '../../core/geometry2d';
 import { clamp, linspace } from '../../core/numeric';
 import { rect, type Fill, type Shape } from '../../core/shapes';
-import { P, TAU, axis, box, circ, clipTo, dim, inset, lead, line, poly, scaleBar, txt, vec } from '../../core/tech';
+import { P, TAU, axis, box, circ, clipTo, dim, group, inset, lead, line, poly, scaleBar, txt, vec } from '../../core/tech';
 import { ENG, dot, plot, stress, trace, type TestDrawOpts, type TestDrawing } from './plot';
 import { VICKERS_HALF, brinellSurface, hardnessFrame, rockwellCone, rockwellFrame, vickersFrame } from './scene';
 
@@ -87,7 +87,7 @@ export function brinellDrawing(q: BrinellData, progress: number, o: TestDrawOpts
   const plan: Shape[] = [];
   if (seen) {
     const r = (q.d / 2) * mm;
-    plan.push(
+    plan.push(circ(c, 74, 'frame', { stroke: 'edge', w: 2, op: 0.5 }), group([
       clipTo(arcPts(c.x, c.y, 74, 0, TAU, 48), [
         box(px, 20, 190, 160, o.work === 'hot' ? '#d9773a' : o.work),
         circ(c, r * 1.16, undefined, { stroke: 'bg', w: 3, op: 0.35 }),
@@ -98,7 +98,7 @@ export function brinellDrawing(q: BrinellData, progress: number, o: TestDrawOpts
         line([P(c.x + r, c.y - 66), P(c.x + r, c.y + 66)], 'force', 1.1),
       ]),
       circ(c, 74, undefined, { stroke: 'edge', w: 2 }),
-    );
+    ], { op: clamp((progress - 0.84) / 0.04, 0.02, 1) }));
   } else plan.push(circ(c, 74, 'frame', { stroke: 'edge', w: 2, op: 0.5 }), txt(c.x, c.y - 2, 'indentation hidden', 'middle', 'note'), txt(c.x, c.y + 12, 'under the ball', 'middle', 'note'));
   plan.push(
     txt(px + 180, 52, 'Diameter read after', 'start', 'note'),
@@ -225,7 +225,7 @@ export function vickersDrawing(q: VickersData, progress: number, o: TestDrawOpts
   if (r.force > 0.5) rw.push(vec(P(X2 + Wp - 98, 34), P(X2 + Wp - 98, 70), 'force', undefined, 2.2), txt(X2 + Wp - 88, 48, `${fmt(r.force, 3)} kgf`, 'start', 'title'), txt(X2 + Wp - 88, 62, r.phase === 'minor' || (r.phase === 'reading' && r.force < 11) ? 'minor load' : 'minor + major', 'start', 'note'));
   const ref = yS2 + r.h0 * k2;
   const xl = X2 + Wp - 14;
-  if (r.phase !== 'approach' && r.phase !== 'minor') rw.push(line([P(cx2 + wMax + 4, ref), P(xl, ref)], 'ink', 0.9, { dash: '5 3' }), txt(xl, ref + 13, 'zero set at 10 kgf', 'end', 'note'));
+  if (r.phase !== 'approach' && r.phase !== 'minor') rw.push(line([P(cx2 + wMax + 4, ref), P(xl, ref)], 'ink', 0.9, { dash: '5 3' }), txt(xl, yS2 - 5, 'zero set at 10 kgf', 'end', 'note'));
   if (r.phase === 'reading' && progress > 0.9) {
     const y = yS2 + r.depth * k2;
     rw.push(line([P(cx2 + 2, y), P(xl, y)], 'force', 1, { dash: '5 3' }), dim(P(xl - 82, ref), P(xl - 82, y), 0.1, `Δh = ${fmt(r.dh, 3)} mm`));
@@ -240,7 +240,7 @@ export function vickersDrawing(q: VickersData, progress: number, o: TestDrawOpts
   const plan: Shape[] = [];
   if (seen) {
     const E = [P(c.x - hd, c.y), P(c.x, c.y - hd), P(c.x + hd, c.y), P(c.x, c.y + hd)];
-    plan.push(clipTo(arcPts(c.x, c.y, 64, 0, TAU, 48), [
+    plan.push(circ(c, 64, 'frame', { stroke: 'edge', w: 2, op: 0.5 }), group([clipTo(arcPts(c.x, c.y, 64, 0, TAU, 48), [
       box(c.x - 70, c.y - 70, 140, 140, metal),
       ...[0.16, 0.3, 0.44, 0.24].map((op, i): Shape => poly([c, E[i], E[(i + 1) % 4]], '#000000', { op })),
       poly(E, 'none', { stroke: 'edge', w: 1.2 }),
@@ -248,7 +248,7 @@ export function vickersDrawing(q: VickersData, progress: number, o: TestDrawOpts
       line([E[1], E[3]], 'edge', 0.8),
       line([P(c.x - hd, c.y - 60), P(c.x - hd, c.y + 60)], 'force', 1),
       line([P(c.x + hd, c.y - 60), P(c.x + hd, c.y + 60)], 'force', 1),
-    ]), circ(c, 64, undefined, { stroke: 'edge', w: 2 }));
+    ]), circ(c, 64, undefined, { stroke: 'edge', w: 2 })], { op: clamp((progress - 0.86) / 0.04, 0.02, 1) }));
   } else plan.push(circ(c, 64, 'frame', { stroke: 'edge', w: 2, op: 0.5 }), txt(c.x, c.y + 3, 'under the indenter', 'middle', 'note'));
   const tx = X + 184;
   plan.push(
@@ -262,7 +262,7 @@ export function vickersDrawing(q: VickersData, progress: number, o: TestDrawOpts
   const us = linspace(0.15, 1, 80);
   const rec = us.map((u): [number, number] => [u, -Math.max(0, rockwellFrame(q.HRC, u).depth - r.h0)]);
   const dMax = r.dh + r.spring;
-  const p2 = plot(X2, yP, Wp, hP, 'Depth below zero (mm), recovery qualitative', { x: [0.15, 1.12], y: [-dMax * 1.15, dMax * 0.18], xl: '', yl: '', xt: [[0.22, 'minor'], [0.45, 'major load on'], [0.675, 'dwell'], [0.9, 'major load off']], yt: [[0, '0'], [-r.dh, `${fmt(r.dh, 3)}`]], val: progress > 0.97 ? `HRC = 100 − Δh/0.002 = ${fmt(q.HRC, 3)}` : undefined }, (to) => [
+  const p2 = plot(X2, yP, Wp, hP, progress > 0.97 ? 'Depth below zero (mm)' : 'Depth below zero (mm), recovery qualitative', { x: [0.15, 1.12], y: [-dMax * 1.15, dMax * 0.18], xl: '', yl: '', xt: [[0.22, 'minor'], [0.45, 'major load on'], [0.675, 'dwell'], [0.9, 'major load off']], yt: [[0, '0'], [-r.dh, `${fmt(r.dh, 3)}`]], val: progress > 0.97 ? `HRC = 100 − Δh/0.002 = ${fmt(q.HRC, 3)}` : undefined }, (to) => [
     line([to(0.15, 0), to(1.12, 0)], 'ink', 0.8, { dash: '5 3' }),
     ...(progress > 0.15 ? trace(to, rec, (progress - 0.15) / 0.85, ENG) : []),
     ...(progress > 0.15 ? [dot(to(progress, -Math.max(0, r.depth - r.h0)))] : []),

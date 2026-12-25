@@ -300,8 +300,8 @@ export function layoutTags(tags: readonly Tag[], W: number, H: number, opt: TagO
     };
     const old = opt.previous?.get(t.key);
     if (old) {
-      look(old.px + t.x - old.x, old.py + t.y - old.y, 90);
-      if (!arrow) look(old.px, old.py, 95);
+      look(old.px + t.x - old.x, old.py + t.y - old.y, 150);
+      if (!arrow) look(old.px, old.py, 155);
     }
     look(want.x, want.y);
     for (let k = 1; k <= 2; k++) for (const s of [-1, 1]) look(want.x, want.y + s * k * (TAG_H / 2 + 8));

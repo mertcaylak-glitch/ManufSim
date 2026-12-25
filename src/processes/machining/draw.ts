@@ -325,7 +325,7 @@ function passTurning(p: MachParams, sol: MachSolution, progress: number): MachDr
     axis(P(24, cy), P(530, cy)),
     ...chuck(f.xFace, cy, R + 22, R, turns * 360),
     box(f.xFace, cy - R, f.xEnd - f.xFace, 2 * R, 'work', { cyl: 'x', stroke: 'edge' }),
-    ...(split - f.xEnd > 0.01 ? [box(f.xEnd, cy - rAhead, split - f.xEnd, 2 * rAhead, 'work', { cyl: 'x', stroke: 'edge' })] : []),
+    ...(split - f.xEnd > 0.01 ? [box(f.xEnd, cy - rAhead, split - f.xEnd, 2 * rAhead, f.index === f.shown[0] ? 'work' : 'fresh', { cyl: 'x', stroke: 'edge' })] : []),
     ...(f.xStart - split > 0.01 ? [box(split, cy - rNow, f.xStart - split, 2 * rNow, 'fresh', { cyl: 'x', stroke: 'edge' })] : []),
     ...chalk(f.xFace + 20, f.xEnd, R, turns),
     ...chalk(f.xEnd, split, rAhead, turns),
@@ -765,6 +765,7 @@ function drilling(p: MachParams, sol: MachSolution, progress: number): MachDrawi
   const xl = cx - 112;
   const xr = cx + 112;
   const fin = yTop + f.travel;
+  const yF = Math.min(tipY - coneH, yTop + 70); // the feed label follows the drill but stays above the work
   const g: Shape[] = [
     box(xl - 20, yBot, xr - xl + 40, 16, 'frame', { stroke: 'edge' }),
     box(xl - 16, yBot - 46, 16, 46, 'die', { stroke: 'edge' }),
@@ -776,14 +777,14 @@ function drilling(p: MachParams, sol: MachSolution, progress: number): MachDrawi
     box(cx - hw * 0.8 - 4, tipY - coneH - f.travel - 30 - 50 - 34 - 400, 2 * hw * 0.8 + 8, 400, 'frame', { cyl: 'y', stroke: 'edge' }),
     axis(P(cx, 4), P(cx, yBot + 10)),
     ...(f.shift > 3 && progress < 0.999 ? [...helicalChip(P(cx - hw + 2, yTop - 2), -Math.PI / 2 - 0.9, turns, { len: 40, r: 5, w: clamp(1.4 + p.f * 3, 1.4, 4) }), ...helicalChip(P(cx + hw - 2, yTop - 2), -Math.PI / 2 + 0.9, turns + 0.5, { len: 40, r: 5, w: clamp(1.4 + p.f * 3, 1.4, 4) })] : []),
-    vec(P(cx + hw + 30, tipY - coneH - 120), P(cx + hw + 30, tipY - coneH - 90), 'velocity', undefined, 1.6),
-    txt(cx + hw + 38, tipY - coneH - 101, `f = ${fmt(p.f, 3)}`, 'start'),
-    txt(cx + hw + 38, tipY - coneH - 87, 'mm/rev', 'start', 'note'),
+    vec(P(cx + hw + 30, yF - 120), P(cx + hw + 30, yF - 90), 'velocity', undefined, 1.6),
+    txt(cx + hw + 38, yF - 101, `f = ${fmt(p.f, 3)}`, 'start'),
+    txt(cx + hw + 38, yF - 87, 'mm/rev', 'start', 'note'),
     dim(P(cx + hw, yTop), P(cx + hw, yTop + f.len), 24, `l = ${mm(p.Lcut)}`),
     ...(counted ? [dim(P(cx, fin - coneH), P(cx, fin), hw + 24, ''), txt(cx + hw + 30, fin + 12, `A = ${mm(sol.pointA)}`, 'start')] : []),
     ...(f.gap > 0 ? [line([P(cx - hw - 24, yTop - f.gap), P(cx, yTop - f.gap)], 'muted', 0.8, { dash: '4 3' }), dim(P(cx - hw - 20, yTop), P(cx - hw - 20, yTop - f.gap), 0.01, ''), txt(cx - hw - 27, yTop - f.gap / 2 + 4, `h = ${mm(sol.clear)}`, 'end')] : []),
     lead(P(xl + 20, yBot - 8), P(xl + 10, yBot + 30), 'Vice jaws', 'start'),
-    ...scaleBar(xr + 4, yBot + 30, (2 * hw) / p.D, 60),
+    ...scaleBar(xr + 4, yBot + 34, (2 * hw) / p.D, 60),
   ];
   const A = sol.pointA;
   const path = p.Lcut + sol.approach;
@@ -928,7 +929,7 @@ function milling(p: MachParams, sol: MachSolution, progress: number): MachDrawin
     vec(P(X - 150, yBot + 36), P(X - 190, yBot + 36), 'velocity', `table feed ${fmt(sol.feedRate_mmmin, 4)} mm/min`, 1.6),
     ...(right > X + f.r + 34 ? [{ k: 'dim' as const, a: P(X + f.r + 30, f.ySurfUncut), b: P(X + f.r + 30, f.ySurfCut), off: 0.01, text: '' }, txt(X + f.r + 36, f.ySurfUncut - 8, `d = ${mm(p.d)}`, 'start')] : []),
     lead(P(X - f.r * 0.5, f.yC - f.r * 0.5), P(X - f.r - 60, 22), `Cutter Ø${fmt(p.D, 3)}, ${p.zTeeth} teeth`, 'end'),
-    lead(P(right - 8, f.ySurfCut + 7), P(Math.min(Math.max(right + 28, X + f.r + 30), W - 70), f.ySurfCut + lerp(4, -24, clamp((right - 650) / 38, 0, 1))), 'Workpiece', 'start'),
+    lead(P(Math.min(right - 12, W - 90), yBot - 9), P(clamp(right - 20, X + 60, W - 76), yBot + 40), 'Workpiece', 'start'),
     txt(X + f.r + 36, 26, p.climb ? 'Climb (down) milling' : 'Up (conventional) milling', 'start', 'title'),
     txt(X + f.r + 36, 40, p.climb ? 'teeth enter at the top: chip starts thick' : 'teeth enter at the finished surface: chip starts at zero', 'start', 'note'),
     ...scaleBar(W - 12, 66, f.k, 70),

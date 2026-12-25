@@ -55,6 +55,11 @@ export const POURS = {
     const cavity = [[0, 128], [5, 128], [5, 190], [100, 190], [100, 196], [152, 196], [152, 242], [74, 242], [74, 196], [0, 196]];
     return { ...MELT, cavity, dx: 1.5, inlet: { box: [0, 128, 5, 135], v: [0, 0.4] }, area: area(cavity), frames: 90 };
   },
+  /** Reaction injection moulding of a thin skin: runner, up the left leg, over the top, down the right leg. */
+  rim: () => {
+    const cavity = [[398, 204], [470, 204], [470, 108], [484, 94], [662, 94], [676, 108], [676, 208], [660, 208], [660, 116], [650, 110], [496, 110], [486, 116], [486, 216], [398, 216]];
+    return { g: 0.012, visc: 0.25, stick: 0.12, vMax: 2.4, cavity, dx: 2, inlet: { box: [398, 204, 405, 216], v: [0.6, 0] }, area: area(cavity), frames: 100, settle: 0.06 };
+  },
   /** Potting: resin flows round a coil in its housing. */
   potting: () => {
     const cavity = [[200, 60], [500, 60], [500, 264], [200, 264]];

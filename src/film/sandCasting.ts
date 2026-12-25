@@ -31,7 +31,8 @@ function create(studio: Studio): FilmActor {
   // ───────────── shared uniforms ─────────────
   const clip: Uniforms = { uClipY: { value: 9 }, uClipX: { value: -9 }, uScan: { value: 0 } };
   const CLIP = 'edge = min(edge, min(uClipY - vOP.y, vOP.x - uClipX));';
-  const SCANLINE = 'glowing += vec3(0.25, 0.75, 1.0) * uScan * smoothstep(0.035, 0.0, abs(vOP.y - uClipY));';
+  // the light line fades before the cut reaches the parting plane: the whole flat face would light up there
+  const SCANLINE = 'glowing += vec3(0.25, 0.75, 1.0) * uScan * smoothstep(0.0, 0.07, uClipY - 0.035) * smoothstep(0.035, 0.0, abs(vOP.y - uClipY));';
 
   // ───────────── materials ─────────────
   const sand = (key: string, cut: string, o: TexOpts = {}) =>

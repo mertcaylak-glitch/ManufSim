@@ -152,7 +152,7 @@ function rollForgingScene(p: number): Scene {
   }
   const hn = hAt(s);
   // right of the roll axes the stock lies on the arriving segment surface up to the entry height
-  if (s > 0 && s < S) {
+  if (s > 0) {
     let vBite = 0;
     let x1 = xr;
     let y1 = hn / 2;
@@ -165,10 +165,10 @@ function rollForgingScene(p: number): Scene {
       vBite += (x - x1) * (y + y1);
       x1 = x;
       y1 = y;
-      top.push(P(x, cy - y));
+      top.push(P(x + dx, cy - y));
       if (y >= h0 / 2) break;
     }
-    top.push(P(x1 + Math.max(0, rem - vBite / h0), cy - h0 / 2));
+    top.push(P(x1 + Math.max(0, rem - vBite / h0) + dx, cy - h0 / 2));
   } else if (rem > 0.5) top.push(P(xr + dx, cy - h0 / 2), P(xr + rem + dx, cy - h0 / 2));
   const bar = symmetric(top, cy);
   const r0 = 50;
@@ -191,6 +191,11 @@ function rollForgingScene(p: number): Scene {
     ];
   };
   const rolling = s > 0 && s < S;
+  // the leader stays on one spot of the turning segment as long as it is in view on that side
+  const right = spinS < 97;
+  const qL = clamp(spinS + (right ? 1 : -1) * Rm * (Math.PI / 2 - 0.35), 5, S - 5);
+  const aL = Math.PI / 2 - (qL - spinS) / Rm;
+  const pL = P(xr + (C - hAt(qL) / 2 - 7) * Math.cos(aL), cy - C + (C - hAt(qL) / 2 - 7) * Math.sin(aL));
   const shapes: Shape[] = [
     axis(P(30, cy), P(690, cy)),
     poly(bar, 'hot', { stroke: 'edge', w: 1.1 }),
@@ -198,10 +203,10 @@ function rollForgingScene(p: number): Scene {
     ...segment(-1),
     ...rotArrow(P(xr, cy - C), 34, -2.4, -0.7),
     ...rotArrow(P(xr, cy + C), 34, 2.4, 0.7),
-    ...(rolling ? [vec(P(xJ - 52, cy + 42), P(xJ - 94, cy + 42), 'velocity'), txt(xJ - 62, cy + 59, 'toward the operator', 'middle')] : []),
-    box(xr + 190, cy - 34, 12, 68, 'die', { stroke: 'edge' }),
-    lead(P(xr + 196, cy - 30), P(xr + 220, cy - 62), 'Back gauge (stop)', 'start'),
-    lead(P(xr + 58, cy - C + 40), P(xr + 120, cy - C - 18), 'Grooved die segment', 'start'),
+    ...(rolling ? [vec(P(xJ - 82, cy + 42), P(xJ - 124, cy + 42), 'velocity'), txt(xJ - 103, cy + 59, 'toward the operator', 'middle')] : []),
+    box(xr + total + tail, cy - 34, 12, 68, 'die', { stroke: 'edge' }),
+    lead(P(xr + total + tail + 6, cy - 30), P(xr + total + tail + 30, cy - 62), 'Back gauge (stop)', 'start'),
+    lead(pL, P(xr + (right ? 120 : -120), cy - C - 18), 'Grooved die segment', right ? 'start' : 'end'),
   ];
   return {
     shapes,
@@ -844,8 +849,8 @@ function bundleDrawingScene(p: number): Scene {
   const map = flowMap({ pts });
   const lam = (R0 / R1) ** 2;
   const feed = p * 120;
-  const xT = Math.max(16, 16 + feed * 0);
-  const xN = 660;
+  const xT = 16;
+  const xN = 432 + feed * lam; // the gripper runs with the bundle: exit speed = feed speed · λ
   const xs = [xT, ...pts.map((q) => q.x), xLand, xN];
   const outer = symmetric(xs.map((x) => P(x, cy - R0 * f(x))), cy);
   const fil = [-0.72, -0.36, 0, 0.36, 0.72];
@@ -872,18 +877,18 @@ function bundleDrawingScene(p: number): Scene {
     poly(mirrorY(die, cy), 'tool2', { stroke: 'edge', w: 1.2 }),
     poly(holder, 'die2', { stroke: 'edge' }),
     poly(mirrorY(holder, cy), 'die', { stroke: 'edge' }),
-    box(xN - 12, cy - 46, 30, 92, 'steel', { stroke: 'edge' }),
+    box(xN - 12, cy - 40, 30, 80, 'steel', { stroke: 'edge' }),
     vec(P(xN + 20, cy), P(xN + 66, cy), 'force', undefined, 2.4),
     txt(xN + 42, cy - 10, 'F'),
     dim(P(60, cy - R0), P(60, cy + R0), -14, 'D₀'),
-    dim(P(560, cy - R1), P(560, cy + R1), 18, 'D₁'),
+    ...(xN > 488 ? [dim(P(Math.min(560, xN - 28), cy - R1), P(Math.min(560, xN - 28), cy + R1), 0.1, 'D₁')] : []),
     lead(P(120, cy + R0 - 2), P(120, cy + 84), 'Soluble sheath / matrix (e.g. Cu)', 'middle'),
     lead(P(206, cy - 0.36 * R0), P(190, cy - 82), 'Filaments', 'middle'),
     lead(P(xa + 50, cy - 64), P(xa + 46, 18), 'Conical die', 'middle'),
     ...section(P(508, 60), 36),
     ...section(P(598, 60), 26),
     vec(P(552, 60), P(566, 60), 'ink'),
-    txt(552, 112, 'Bundle section before / after one die', 'middle', 'note'),
+    txt(552, 108, 'Bundle section before / after one die', 'middle', 'note'),
   ];
   return {
     shapes,

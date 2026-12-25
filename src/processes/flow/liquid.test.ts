@@ -12,7 +12,7 @@ const cases = Object.entries(POURS as unknown as Record<string, () => Case>).map
 const pts = (l: number[][]): Pt[] => l.map(([x, y]) => ({ x, y }));
 
 /** Area of the liquid inside the cavity, by counting. */
-function wet(o: Case, loops: Pt[][], n = 90): number {
+function wet(o: Case, loops: Pt[][], n = 160): number {
   const cav = pts(o.cavity);
   const cores = (o.cores ?? []).map(pts);
   const [x0, x1] = [Math.min(...cav.map((q) => q.x)), Math.max(...cav.map((q) => q.x))];

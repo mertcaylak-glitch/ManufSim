@@ -21,6 +21,8 @@ export interface ForgeDrawInput {
   f: ForgingFrame;
   /** Frame at the end of the stroke (positions the crank). */
   fEnd: ForgingFrame;
+  /** Height of the tool face before the stroke. */
+  top0: number;
   kin: ForgingKinematics;
   st: ForgingState;
   stEnd: ForgingState;
@@ -103,15 +105,18 @@ function machine(d: ForgeDrawInput): Shape[] {
     return out;
   }
   // hydraulic: cylinder in the crown, piston rod, guided slide
-  const yPist = top - slideH - 64;
-  const cylB = Math.min(34, top - slideH - 10);
+  const cylB = Math.min(34, d.top0 - slideH - 10);
+  const stroke = fEnd.toolTop - d.top0;
+  const [pMin, pMax] = [-48, cylB - 24];
+  // the piston moves with the slide; a stroke longer than the drawn cylinder is shortened
+  const yPist = stroke <= pMax - pMin ? top - d.top0 + clamp(d.top0 - slideH - 64, pMin, pMax - stroke) : lerp(pMin, pMax, clamp((top - d.top0) / stroke, 0, 1));
   out.push(
     box(cx - 162 - wide, top - slideH, 324 + 2 * wide, slideH, 'steel', { stroke: 'edge', w: 1.2 }),
     poly([P(cx - 52, -62), P(cx + 52, -62), P(cx + 52, cylB), P(cx - 52, cylB)], 'die', { stroke: 'edge', w: 1.1 }),
     box(cx - 36, -52, 72, cylB + 44, 'bg', { stroke: 'edge' }),
-    box(cx - 36, -52, 72, Math.max(0, Math.min(cylB - 10, yPist) + 52), 'oil', { stroke: 'edge', w: 0.7 }),
-    box(cx - 35, Math.min(cylB - 22, yPist), 70, 14, 'steel', { stroke: 'edge' }),
-    box(cx - 21, Math.min(cylB - 22, yPist) + 14, 42, Math.max(0, top - slideH - Math.min(cylB - 22, yPist) - 14), 'steel', { cyl: 'y', stroke: 'edge' }),
+    box(cx - 36, -52, 72, Math.max(0, yPist + 52), 'oil', { stroke: 'edge', w: 0.7 }),
+    box(cx - 35, yPist, 70, 14, 'steel', { stroke: 'edge' }),
+    box(cx - 21, yPist + 14, 42, Math.max(0, top - slideH - yPist - 14), 'steel', { cyl: 'y', stroke: 'edge' }),
     ...[-1, 1].map((q) => box(cx + q * (163 + wide) - 3, 44, 6, 118, 'brass', { stroke: 'edge' })),
   );
   return out;

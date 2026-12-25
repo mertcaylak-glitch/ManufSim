@@ -52,7 +52,7 @@ const evaluate = async (expression) => {
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 await send('Runtime.enable');
 await send('Page.enable');
-const field = (label) => `(() => { const l = [...document.querySelectorAll('.inputs label')].find((x) => x.textContent.trim().startsWith(${JSON.stringify(label)})); if (!l) throw new Error('no field ' + ${JSON.stringify(label)}); const d = l.closest('details'); if (d) d.open = true; return document.getElementById(l.htmlFor) ?? l.parentElement.querySelector('input,select'); })()`;
+const field = (label) => `(() => { const l = [...document.querySelectorAll('.inputs label')].find((x) => x.textContent.trim().startsWith(${JSON.stringify(label)})); if (!l) throw new Error('no field ' + ${JSON.stringify(label)}); const d = l.closest('.fold:not(.open)'); if (d) d.querySelector('.fold-head').click(); return document.getElementById(l.htmlFor) ?? l.parentElement.querySelector('input,select'); })()`;
 const setter = (proto, value) => `Object.getOwnPropertyDescriptor(${proto}.prototype, 'value').set.call(el, ${JSON.stringify(String(value))})`;
 let failed = false;
 for (const step of JSON.parse(readFileSync(file, 'utf8'))) {

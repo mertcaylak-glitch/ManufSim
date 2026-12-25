@@ -232,8 +232,8 @@ function sinkMain(g: NtValues, progress: number, ecm: boolean): { shapes: Shape[
   }
   // annotation
   const fRate = g.MRR / (f.b * f.b);
-  out.push(vec(P(cx + 34, 60), P(cx + 34, 88), 'velocity'), txt(cx + 42, 72, `f = MRR/b² = ${fmt(fRate, 3)} mm/min`, 'start', 'note'));
-  out.push(lead(P(cx + half - 4, eTop + Le * 0.45), P(472, Math.max(108, eTop + 20)), ecm ? `Tool (cathode −), ${mm(f.b)} square` : `Electrode (Cu), ${mm(f.b)} square`, 'end'));
+  out.push(vec(P(cx + half + 12, 60), P(cx + half + 12, 88), 'velocity'), txt(cx + half + 20, 72, `f = MRR/b² = ${fmt(fRate, 3)} mm/min`, 'start', 'note'));
+  out.push(lead(P(cx + half - 4, eTop + Le * 0.45), P(472, clamp(eTop + 20, 108, 140)), ecm ? `Tool (cathode −), ${mm(f.b)} square` : `Electrode (Cu), ${mm(f.b)} square`, 'end'));
   out.push(txt(xL + 8, bot - 10, ecm ? 'Workpiece (anode +)' : 'Workpiece', 'start'));
   if (f.depth > 3) out.push(dim(P(cx + cw, f.top), P(cx + cw, f.floor), 12, `z = ${mm(f.depth / f.k)}`));
   if (ecm) {
@@ -398,11 +398,11 @@ function wireMain(progress: number): Shape[] {
   out.push(lead(P(xw, 78), P(250, 70), 'Wire electrode (brass), runs off the spool', 'start'));
   out.push(lead(P(xw + 22, 120), P(300, 112), 'Upper guide and nozzle', 'start'));
   out.push(lead(P(xw + 4, top - 4), P(300, 150), 'Deionised water', 'start'));
-  out.push(end - f.front > 100 ? txt(end - 32, bot - 10, 'Workpiece', 'end') : txt(Math.max(end - 4, f.front + 70), top - 6, 'Workpiece', 'end'));
-  if (f.front - hole > 150) out.push(txt(hole + 10, (top + bot) / 2 + 4, 'kerf wall beyond the section', 'start', 'note'));
+  out.push(lead(P(end - 36, bot - 8), P(470, 294), 'Workpiece', 'end'));
+  if (f.front - hole > 150) out.push(txt(Math.max(12, hole + 10), (top + bot) / 2 + 4, 'kerf wall beyond the section', 'start', 'note'));
   out.push(txt(60, 90, 'Supply spool', 'start', 'note'), txt(330, 366, 'Take-up', 'end', 'note'));
   out.push(lead(P(hole, bot - 8), P(40, 286), 'Start hole', 'start'));
-  out.push(vec(P(470, 300), P(430, 300), 'velocity'), txt(470, 316, 'table feed', 'end', 'note'));
+  out.push(vec(P(470, 318), P(430, 318), 'velocity'), txt(470, 334, 'table feed', 'end', 'note'));
   return out;
 }
 
@@ -504,9 +504,16 @@ function cmMain(g: NtValues, progress: number): { shapes: Shape[]; f: ReturnType
   const tm = 4 * f.coat * f.demask;
   const D = f.depth * k;
   const U = f.under * k;
-  const out: Shape[] = [box(22, 140, 8, 226, 'die', E()), box(442, 140, 8, 226, 'die', E()), box(22, 356, 428, 10, 'die', E())];
-  const bath = f.stage === 0 || f.stage === 3;
-  if (bath) out.push(box(30, 160, 412, 196, 'fluid', { op: f.stage === 3 ? 0.6 : 0.35 }));
+  const out: Shape[] = [];
+  // the part hangs on two hooks; it is lifted out of the cleaning tank and later lowered into the etchant (seen from the part)
+  const tank = (deep: number, etchant: boolean): Shape[] => {
+    if (deep <= 0) return [];
+    const y = 240 * (1 - deep);
+    return [box(30, 160 + y, 412, 196, 'fluid', { op: etchant ? 0.6 : 0.35 }), line([P(30, 160 + y), P(442, 160 + y)], 'fluid', 1.2), box(22, 140 + y, 8, 226, 'die', E()), box(442, 140 + y, 8, 226, 'die', E()), box(22, 356 + y, 428, 10, 'die', E())];
+  };
+  out.push(...tank(f.clean, false), ...tank(f.dip, true));
+  const hooks = [x0 + 16, x0 + Lp - 16];
+  out.push(box(xc - 7, 0, 14, 62, 'steel', { cyl: 'y', ...E(0.8) }), box(hooks[0] - 8, 60, hooks[1] - hooks[0] + 16, 8, 'steel', E(0.8)), ...hooks.map((x) => line([P(x, 68), P(x, top + 8)], 'edge', 1.6)));
   // plate with the pocket: quarter ellipses centred on the mask edges
   const wallL = arcPts(xc - half, top, 1, Math.PI, Math.PI / 2, 16).map((_, i, a) => {
     const th = (i / (a.length - 1)) * (Math.PI / 2);
@@ -515,7 +522,7 @@ function cmMain(g: NtValues, progress: number): { shapes: Shape[]; f: ReturnType
   const wallR = wallL.map((q) => P(2 * xc - q.x, q.y)).reverse();
   const plate = D > 0.2 ? [P(x0, top), ...wallL, ...wallR, P(x0 + Lp, top), P(x0 + Lp, top + T), P(x0, top + T)] : rect(x0, top, Lp, T);
   out.push(poly(plate, 'work', E(1.2)));
-  out.push(box(x0 + 30, top + T, 16, 356 - top - T, 'die2', E()), box(x0 + Lp - 46, top + T, 16, 356 - top - T, 'die2', E()));
+  for (const x of hooks) out.push(circ(P(x, top + 8), 3.4, 'steel', E(0.8)));
   // maskant: all round except the scribed opening (peeled strip lifts away)
   if (tm > 0.2) {
     const strip = f.stage >= 3 || f.scribe >= 1 ? 0 : 1;
@@ -530,9 +537,9 @@ function cmMain(g: NtValues, progress: number): { shapes: Shape[]; f: ReturnType
       for (const s of [-1, 1]) if ((s < 0 && kx > xc - half) || (s > 0 && kx > xc + half)) out.push(line([P(xc + s * half, top - tm), P(xc + s * half, top)], 'edge', 1));
       out.push(lead(P(kx - 3, top - 14), P(150, 120), 'Scribe knife', 'start'));
     }
-    out.push(lead(P(x0 + 60, top - tm / 2), P(60, 150), 'Maskant (thickness enlarged)', 'start'));
+    out.push(lead(P(x0 + 60, top - tm / 2), P(80, 150), 'Maskant (thickness enlarged)', 'start'));
   }
-  if (f.stage === 3) {
+  if (f.dip > 0.99) {
     const t = progress * 500;
     for (let i = 0; i < 8; i++) {
       const xx = xc - half + (2 * half * (i + 0.5)) / 8;
@@ -540,9 +547,9 @@ function cmMain(g: NtValues, progress: number): { shapes: Shape[]; f: ReturnType
       out.push(circ(P(xx + Math.sin(i + t * 0.02) * 2, yy), 1.8, 'bg', { stroke: 'edge', w: 0.5, op: 0.8 }));
     }
     out.push(...flow([P(40, 330), P(430, 330)], t, { gap: 30, len: 10, w: 1, op: 0.6 }), ...flow([P(430, 175), P(40, 175)], t, { gap: 30, len: 10, w: 1, op: 0.6 }));
-    out.push(lead(P(400, 185), P(470, 128), 'Etchant', 'end'));
+    out.push(lead(P(386, 185), P(406, 128), 'Etchant', 'end'));
   }
-  if (f.stage === 0) out.push(lead(P(400, 185), P(470, 128), 'Cleaning bath', 'end'));
+  if (f.clean > 0.99) out.push(lead(P(386, 185), P(406, 128), 'Cleaning bath', 'end'));
   out.push(txt(x0 + 10, top + T - 8, 'Workpiece', 'start'));
   if (D > 4) {
     out.push(dim(P(xc + half + 8, top), P(xc + half + 8, top + D), -10, ''), txt(xc + half + 22, top + D / 2 + 4, `d = ${mm(f.depth)}`, 'start'));
@@ -631,7 +638,7 @@ function jetMain(g: NtValues, progress: number, abrasive: boolean): Shape[] {
   out.push(lead(P(hx + sd * 7, 40), P(hx + sd * 50, 26), abrasive ? 'High-pressure water' : `High-pressure water, p = ${fmt(g.p, 3)} MPa`, an));
   if (abrasive) {
     out.push(lead(P(hx + sd * 5, 101), P(hx + sd * 62, 150), 'Orifice (jewel)', an));
-    out.push(hx < 250 ? lead(P(hx + 60, 72), P(hx + 104, 92), 'Abrasive (garnet)', 'start') : lead(P(hx + 74, 56), P(hx + 30, 12), 'Abrasive (garnet)', 'end'));
+    out.push(hx < 250 ? lead(P(hx + 60, 72), P(hx + 104, 92), 'Abrasive (garnet)', 'start') : lead(P(hx + 80, 54), P(Math.min(476, hx + 130), 16), 'Abrasive (garnet)', 'end'));
     out.push(lead(P(hx + sd * 10, 170), P(hx + sd * 62, 178), 'Focusing tube', an));
   } else {
     out.push(lead(P(hx + sd * 5, 155), P(hx + sd * 50, 140), 'Sapphire orifice', an));
@@ -761,7 +768,7 @@ function usmMain(progress: number): Shape[] {
   out.push(...nozzle(P(70, 170), P(112, top - 8), progress * 600, 'slurry'));
   // annotation
   out.push(lead(P(cx - 60, hornTop - 30), P(cx - 90, hornTop - 50), 'Transducer, 20 kHz', 'end'));
-  out.push(lead(P(cx + hw(0.3), lerp(hornTop, tipY, 0.3)), P(cx + 62, lerp(hornTop, tipY, 0.3) - 2), 'Horn (concentrator)', 'start'));
+  out.push(lead(P(cx + hw(0.3), lerp(hornTop, tipY, 0.3)), P(cx + 62, Math.min(164, lerp(hornTop, tipY, 0.3) - 2)), 'Horn (concentrator)', 'start'));
   out.push(lead(P(cx + tw / 2 - 6, f.face - 14), P(470, Math.min(206, f.face - 34)), 'Tool (form of the cavity)', 'end'));
   out.push(lead(P(330, top - 4), P(470, 236), 'Abrasive slurry', 'end'));
   out.push(lead(P(62, 176), P(14, 198), 'Slurry feed', 'start'));
@@ -780,7 +787,7 @@ function usmGapPanel(progress: number): Shape[] {
   const A = 12;
   const face = yW - gd - A * (1 - Math.cos(f.th));
   const out: Shape[] = [box(x, face, w, yW - face, 'slurry', { op: 0.9 })];
-  const tool = rect(x - 2, face - 50, w + 4, 50);
+  const tool = rect(x - 2, face - 32, w + 4, 32);
   out.push(...sect(tool, 'die2', P(x, face), -45));
   const pits = (xx: number) => Math.max(0, 3 - Math.abs(xx) * 0.6);
   const xs = Array.from({ length: 101 }, (_, i) => lerp(x - 2, x + w + 2, i / 100));
@@ -794,7 +801,7 @@ function usmGapPanel(progress: number): Shape[] {
     if (hit) for (let j = 0; j < 3; j++) out.push(poly([P(c.x - 9 - j * 3, yW + 1), P(c.x - 12 - j * 4, yW - 3 - j), P(c.x - 8 - j * 3, yW - 2)], 'work', E(0.5)));
   }
   out.push(dim(P(x + w - 16, yW - gd - 2 * A), P(x + w - 16, yW - gd), -6, '2a'));
-  out.push(lead(P(gx(1), yW - gd + 2), P(x + 40, y + 34), 'abrasive grain', 'start'), txt(x + 8, y + P1.h - 6, hit ? 'impact: grains chip the brittle work' : 'tool lifts, fresh slurry flows in', 'start', 'note'));
+  out.push(lead(P(gx(1), yW - gd + 2), P(x + 40, y + 32), 'abrasive grain', 'start'), txt(x + 8, y + P1.h - 6, hit ? 'impact: grains chip the brittle work' : 'tool lifts, fresh slurry flows in', 'start', 'note'));
   return inset(x, y, w, P1.h, 'Tool face, grains and work (enlarged)', out);
 }
 
@@ -847,16 +854,17 @@ function lbmMain(progress: number): Shape[] {
   const nz = (s: 1 | -1) => [P(hx + s * 34, 120), P(hx + s * 16, 120), P(hx + s * 4, 222), P(hx + s * 9, 222)];
   out.push(...sect(nz(-1), 'copper', P(hx, 222)), ...sect(nz(1), 'copper', P(hx, 222)));
   out.push(box(hx - 34, 112, 68, 8, 'frame', E(0.8)));
-  out.push(vec(P(hx + 74, 132), P(hx + 36, 132), 'gas'), ...flow([P(hx, 124), P(hx, 222)], progress * 900, { gap: 16, len: 6, w: 1, stroke: 'gas', op: 0.8 }));
+  const sd = hx < 250 ? 1 : -1; // labels on the side with room, the gas on the other
+  out.push(vec(P(hx - sd * 74, 132), P(hx - sd * 36, 132), 'gas'), ...flow([P(hx, 124), P(hx, 222)], progress * 900, { gap: 16, len: 6, w: 1, stroke: 'gas', op: 0.8 }));
   out.push(glow(P(hx, top), 10));
   // point P for the temperature panel
   out.push(line([P(XP, top - 10), P(XP, top - 2)], 'ink', 1), txt(XP, top - 13, 'P', 'middle', 'title'));
-  out.push(lead(P(hx - 12, 40), P(hx - 70, 30), 'Laser beam', 'end'));
-  out.push(lead(P(hx - 30, lensY), P(hx - 80, 80), 'Focusing lens', 'end'));
-  out.push(lead(P(hx - 20, 170), P(hx - 80, 160), 'Nozzle (Cu)', 'end'));
-  out.push(txt(hx + 78, 136, 'Assist gas', 'start', 'note'));
+  out.push(lead(P(hx + sd * 12, 40), P(hx + sd * 70, 30), 'Laser beam', sd > 0 ? 'start' : 'end'));
+  out.push(lead(P(hx + sd * 30, lensY), P(hx + sd * 80, 80), 'Focusing lens', sd > 0 ? 'start' : 'end'));
+  out.push(lead(P(hx + sd * 20, 170), P(hx + sd * 80, 160), 'Nozzle (Cu)', sd > 0 ? 'start' : 'end'));
+  out.push(txt(hx - sd * 56, 124, 'Assist gas', 'middle', 'note'));
   out.push(txt(436, bot - 8, 'Workpiece', 'end'));
-  if (f.phase === 'cut') out.push(lead(P(front(1) - 2, bot + 8), P(front(1) - 60, 330), 'Melt blown out', 'end'));
+  if (f.phase === 'cut') out.push(lead(P(front(1) - 2, bot + 8), P(Math.max(100, front(1) - 60), 330), 'Melt blown out', 'end'));
   out.push(vec(P(hx + 30, top - 30), P(hx + 60, top - 30), 'velocity'), txt(hx + 64, top - 26, 'v', 'start', 'note'));
   return out;
 }
@@ -884,7 +892,11 @@ function lbmKerfPanel(progress: number): Shape[] {
       out.push(line([P(xc + s * (wt + 1.5), top), P(xc + s * (wb + 1.5), bot)], 'fresh', 3), line([P(xc + s * wt, top), P(xc + s * wb, bot)], 'edge', 1));
       out.push(circ(P(xc + s * (wb + 3), bot + 3), 3.4, 'shade', E(0.6)));
     }
-  } else out.push(box(x - 2, top, w + 4, bot - top, 'work', E(1)));
+  } else {
+    out.push(box(x - 2, top, w + 4, bot - top, 'work', E(1)));
+    const eat = clamp((f.x - XP + 10) / 10, 0, 1); // the front of the kerf arrives
+    if (eat > 0) out.push(poly([P(xc - wt, top), P(xc + wt, top), P(xc + lerp(1, wb, eat), top + eat * (bot - top)), P(xc - lerp(1, wb, eat), top + eat * (bot - top))], 'melt'));
+  }
   if (near || (!cut && f.x > XP - 30)) {
     const op = near ? 0.5 : 0.25;
     out.push(poly([P(xc - 30, y + 22), P(xc + 30, y + 22), P(xc + 2, top), P(xc - 2, top)], LASER, { op }), poly([P(xc - 2, top), P(xc + 2, top), P(xc + 16, bot + 20), P(xc - 16, bot + 20)], LASER, { op: op * 0.6 }));
@@ -892,7 +904,7 @@ function lbmKerfPanel(progress: number): Shape[] {
   out.push(lead(P(xc, top), P(x + w - 8, y + 40), 'focus on the top surface', 'end'));
   if (cut) {
     out.push(lead(P(xc - wt - 12, top + 12), P(x + 8, y + 50), 'HAZ', 'start'), lead(P(xc + wt + 1, top + 20), P(x + w - 8, y + 62), 'recast layer', 'end'), lead(P(xc - wb - 3, bot + 4), P(x + 8, y + 156), 'dross', 'start'), txt(xc, bot + 22, 'kerf', 'middle', 'note'));
-  } else out.push(txt(x + 8, y + 156, 'beam has not reached P yet', 'start', 'note'));
+  } else out.push(txt(x + 8, y + 156, near ? 'the beam arrives at P' : 'beam has not reached P yet', 'start', 'note'));
   return inset(x, y, w, P1.h, 'Section across the kerf at P (enlarged)', out);
 }
 

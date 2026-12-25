@@ -104,7 +104,7 @@ export function passFrame(p: MachParams, progress: number): PassFrame {
   const shown = shownPasses(plan);
   const mean = shown.reduce((s, i) => s + plan.passes[i].t, 0) / shown.length;
   const w = shown.map((i) => plan.passes[i].t / mean);
-  const back = 0.2;
+  const back = 0.34;
   const total = w.reduce((a, b) => a + b, 0) + back * (shown.length - 1);
   const xEnd = LATHE.xFace + 36;
   const xStart = xEnd + sc.len;
@@ -464,7 +464,7 @@ export function threadFrame(p: MachParams, progress: number) {
   const xEnd = LATHE.xFace + 58;
   const xStart = xEnd + sc.len;
   const shown = Math.min(THREAD_PASSES, p.passes);
-  const back = 0.22; // return stroke in units of one cutting stroke
+  const back = 0.38; // return stroke in units of one cutting stroke
   const t = clamp(progress, 0, 1) * (shown + (shown - 1) * back);
   const i = Math.min(shown - 1, Math.floor(t / (1 + back) + 1e-12));
   const u = t - i * (1 + back);

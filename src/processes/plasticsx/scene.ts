@@ -10,6 +10,7 @@ import { inside } from '../../core/contour';
 import { liquid, liquidAt } from '../flow/liquid';
 import insertFlow from '../flow/liquid/insert.json';
 import pottingFlow from '../flow/liquid/potting.json';
+import rimFlow from '../flow/liquid/rim.json';
 import transferFlow from '../flow/liquid/transfer.json';
 import twinFlow from '../flow/liquid/twinMould.json';
 import { DEG, P, TAU, along, axis, box, circ, clipTo, dim, flow, group, hash, heaterBands, hopper, inset, lead, line, mod, panel, pathLen, poly, roll, rotArrow, scatter, screw, txt, vec } from '../../core/tech';
@@ -43,6 +44,8 @@ const MELT_EDGE = '#a5652a' as const;
 /** Colour between two rgb values. */
 const mix = (a: number[], b: number[], u: number) => `rgb(${a.map((v, i) => Math.round(lerp(v, b[i], u))).join(' ')})` as `rgb(${string})`;
 const HOT = [227, 160, 92];
+/** Progress of the cross-linking, for the stretch in which nothing moves. */
+const cureBar = (x: number, y: number, u: number): Shape[] => [txt(x, y - 7, `Cure ${Math.round(u * 100)} %`, 'start'), box(x, y, 120, 8, 'bg', { stroke: 'edge', w: 0.8 }), ...(u > 0 ? [box(x, y, 120 * u, 8, 'heat')] : [])];
 
 // ───────────────────────────── plunger injection, mould types ─────────────────────────────
 
@@ -198,12 +201,13 @@ function insertMoldingScene(p: number): Scene {
     ...[92, 228].flatMap((yy) => [0, 1, 2].map((i) => circ(P(xPl + 30 + i * 34, yy), 4, 'fluid', { stroke: 'edge', w: 0.7 }))),
   ];
   if (run > 0 && run < 1) shapes.push(...liquid(insertFlow, run, [cav, sprue], colour, { stroke: MELT_EDGE }));
-  else if (run >= 1) shapes.push(...(p < 0.98 ? [poly(sprue.map((q) => P(q.x - (p > 0.78 ? gap : 0), q.y)), colour, { stroke: 'edge', w: 0.8 })] : []), poly(cav.map((q) => P(q.x + (p > 0.78 ? px : -gap), q.y)), colour, { stroke: 'edge', w: 1 }));
-  if (p < 0.2) shapes.push(...insertShape(lerp(insX + 70, insX, load)), vec(P(insX + 130, y - 48), P(insX + 84, y - 48), 'velocity', 'load insert'));
+  else if (run >= 1) shapes.push(poly(sprue.map((q) => P(q.x + (p > 0.78 ? px : 0), q.y)), colour, { stroke: 'edge', w: 0.8 }), poly(cav.map((q) => P(q.x + (p > 0.78 ? px : -gap), q.y)), colour, { stroke: 'edge', w: 1 }));
+  const insNow = p > 0.78 ? xPl - 78 + px : p < 0.2 ? lerp(insX + 70, insX, load) : insX;
+  if (p < 0.2) shapes.push(...insertShape(insNow), vec(P(348, y - 48), P(302, y - 48), 'velocity'), txt(325, y - 58, 'load insert', 'middle'));
   else shapes.push(...insertShape(p > 0.78 ? xPl - 78 + px : insX), ...(p <= 0.9 ? [] : []));
   if (p > 0.2) shapes.push(box(xPl - 110 - gap, y - 9.4, Math.max(8, 78), 18.8, 'steel', { cyl: 'x', stroke: 'edge', w: 0.9 }));
   shapes.push(
-    lead(P((p > 0.78 ? xPl - 78 + px : insX) + 26, y - 21), P(250 - gap * 0.4, 40), 'Knurled, threaded brass insert', 'middle'),
+    lead(P(insNow + 14, y - 21), P(250 - gap * 0.4, 40), 'Knurled, threaded brass insert', 'middle'),
     lead(P(xPl - 104 - gap, y + 4), P(230 - gap, 290), 'Locating pin', 'middle'),
     lead(P(xPl + 70, 194), P(xPl + 70, 290), 'Sprue and gate', 'middle'),
   );
@@ -230,7 +234,8 @@ function insertMoldingScene(p: number): Scene {
 // ───────────────────────────── reaction injection moulding ─────────────────────────────
 
 function rimScene(p: number): Scene {
-  const shot = ramp(p, 0.14, 0.5);
+  const run = ramp(p, 0.14, 0.5);
+  const shot = Math.min(1, run / rimFlow.filled);
   const cure = smooth(ramp(p, 0.46, 0.84));
   const open = smooth(ramp(p, 0.88, 1)) * 46;
   const running = p > 0.14 && p < 0.5;
@@ -245,7 +250,8 @@ function rimScene(p: number): Scene {
     txt(x + 10, 142, name, 'start', 'note'),
   ];
   const cav = [P(470, 208), P(470, 108), P(484, 94), P(662, 94), P(676, 108), P(676, 208), P(660, 208), P(660, 116), P(650, 110), P(496, 110), P(486, 116), P(486, 208)];
-  const m = settle(cav, polygonArea(cav) * shot);
+  const runner = [P(398, 204), P(470, 204), P(470, 186), P(486, 186), P(486, 216), P(398, 216)];
+  const space = [P(398, 204), P(470, 204), ...cav.slice(1, 11), P(486, 216), P(398, 216)];
   const col = `rgb(${Math.round(lerp(236, 196, cure))} ${Math.round(lerp(214, 160, cure))} ${Math.round(lerp(160, 92, cure))})` as const;
   const pumpA = P(104, 190);
   const pumpB = P(252, 190);
@@ -269,19 +275,19 @@ function rimScene(p: number): Scene {
     box(head.x - 24, head.y - 40, 48, 64, 'die', { stroke: 'edge', w: 1.2 }),
     box(head.x - 6, head.y - 26, 12, 36, running ? col : 'bg', { stroke: 'edge', w: 0.8 }),
     box(head.x - 6, head.y - 64 + (running ? 0 : 36), 12, 40, 'steel', { cyl: 'y', stroke: 'edge' }),
-    // runner to the mould
-    poly([P(head.x + 6, 226), P(470, 226), P(470, 208), P(486, 208), P(486, 238), P(head.x + 6, 238)].map((q) => P(q.x, q.y - 22)), shot > 0 ? col : 'bg', { stroke: 'edge', w: 0.8 }),
   ];
   shapes.push(
     poly([P(440, 64 - open), P(706, 64 - open), P(706, 208 - open), P(676, 208 - open), P(676, 108 - open), P(662, 94 - open), P(484, 94 - open), P(470, 108 - open), P(470, 208 - open), P(440, 208 - open)], 'die2', { stroke: 'edge', w: 1.2 }),
     poly([P(440, 250), P(440, 216), P(486, 216), P(486, 116), P(496, 110), P(650, 110), P(660, 116), P(660, 208), P(706, 208), P(706, 250)], 'die', { stroke: 'edge', w: 1.2 }),
+    // runner to the mould; the liquid climbs the near leg, runs over the top and falls into the far leg
+    poly(runner, run >= 1 ? col : 'bg', { stroke: 'edge', w: 0.8 }),
     poly(cav.map((q) => P(q.x, q.y - open * 0.4)), open > 0 ? 'none' : 'bg'),
-    poly((shot >= 1 ? cav : m.pts).map((q) => P(q.x, q.y - open * 0.4)), col, { stroke: 'edge', w: 0.9 }),
+    ...(run <= 0 ? [] : run < 1 ? liquid(rimFlow, run, [space], col, { stroke: '#8a6a34' }) : [poly(cav.map((q) => P(q.x, q.y - open * 0.4)), col, { stroke: 'edge', w: 0.9 })]),
   );
   if (cure > 0 && cure < 1) shapes.push(...scatter(474, 96, 200, 12, 16).map((q, i) => circ(q, 0.9 + hash(i), 'bg', { op: 0.8 * Math.sin(Math.PI * cure) })));
   shapes.push(
     lead(P(head.x, head.y - 8), P(head.x - 26, 84), 'Impingement mixing head', 'middle'),
-    lead(P(570, 102 - open * 0.4), P(570, 34), 'Large thin part (bumper skin)', 'middle'),
+    lead(P(570, 102 - open * 0.4), P(570, 12), 'Large thin part (bumper skin)', 'middle'),
   );
   // conversion curve
   const gx = 478;
@@ -374,28 +380,26 @@ function injectionBlowScene(p: number): Scene {
     const pts = [P(17, top), P(17, top + neckH), ...b.out, P(r - 3, b.yB + b.tb), P(0, b.yB + b.tb), P(0, 262), P(w, 262), P(w, top)];
     return poly(pts.map((v) => P(x + s * (v.x + gap), v.y)), s > 0 ? 'die' : 'die2', { stroke: 'edge', w: 1.1 });
   };
-  shapes.push(halfMould(X[0], pre, -1, 62), halfMould(X[0], pre, 1, 62), halfMould(X[1], bot, -1, 72), halfMould(X[1], bot, 1, 72));
+  const moulds = [halfMould(X[0], pre, -1, 62), halfMould(X[0], pre, 1, 62), halfMould(X[1], bot, -1, 72), halfMould(X[1], bot, 1, 72)];
+  // the core rods and what hangs on them; while the head turns they pass behind the open moulds
+  const head: Shape[] = [X[0] - 224, ...X].map((x) => core(x + dx));
   // station 1: melt fills the preform cavity from the bottom gate
-  if (index <= 0 || true) {
-    const f = u < 0.5 ? ramp(u, 0.1, 0.36) : 1;
-    if (f > 0) {
-      const full = partShapes(X[0] + dx, 0, u > 0.55 ? 'polymer' : 'polymelt');
-      const H = top;
-      const yF = lerp(pre.yB + pre.tb, H, f);
-      shapes.push(f < 1 ? clipTo(rect(X[0] - 30, yF, 60, 240), full) : group(full));
-    }
-    shapes.push(core(X[0] + dx));
+  const f = u < 0.5 ? ramp(u, 0.1, 0.36) : 1;
+  if (f > 0) {
+    const full = partShapes(X[0] + dx, 0, u > 0.55 ? 'polymer' : 'polymelt');
+    head.unshift(f < 1 ? clipTo(rect(X[0] - 30, lerp(pre.yB + pre.tb, top, f), 60, 240), full) : group(full));
   }
-  shapes.push(box(X[0] - 8, 262, 16, 34, 'brass', { stroke: 'edge' }), poly([P(X[0] - 2, 262), P(X[0] - 2, pre.yB + pre.tb), P(X[0] + 2, pre.yB + pre.tb), P(X[0] + 2, 262)], u < 0.5 ? MELT : 'polymer'));
   // station 2: the preform made in the previous cycle is inflated
-  shapes.push(...partShapes(X[1] + dx, blowU, 'polymer'), core(X[1] + dx));
+  head.unshift(...partShapes(X[1] + dx, blowU, 'polymer'));
+  shapes.push(...(index > 0 ? [...head, ...moulds] : [...moulds, ...head]));
+  shapes.push(box(X[0] - 8, 262, 16, 34, 'brass', { stroke: 'edge' }), poly([P(X[0] - 2, 262), P(X[0] - 2, pre.yB + pre.tb), P(X[0] + 2, pre.yB + pre.tb), P(X[0] + 2, 262)], u < 0.5 ? MELT : 'polymer'));
   if (blowU > 0.02 && u < 0.62) {
     const b = bottle(blowU);
     for (const s of [-1, 1]) for (const i of [5, 10, 15]) if (b.inn[i].x - rc > 8) shapes.push(vec(P(X[1] + s * (rc + 2), b.inn[i].y), P(X[1] + s * (b.inn[i].x - 1), b.inn[i].y), 'velocity', undefined, 1.2));
   }
   // station 3: stripped bottle
   if (strip < 119) shapes.push(...partShapes(X[2], 1, 'polymer', strip));
-  shapes.push(core(X[2]), box(X[2] - 34, top - 14 + Math.min(strip, 30), 22, 8, 'steel', { stroke: 'edge' }), box(X[2] + 12, top - 14 + Math.min(strip, 30), 22, 8, 'steel', { stroke: 'edge' }));
+  shapes.push(core(X[2] + dx), box(X[2] - 34, top - 14 + Math.min(strip, 30), 22, 8, 'steel', { stroke: 'edge' }), box(X[2] + 12, top - 14 + Math.min(strip, 30), 22, 8, 'steel', { stroke: 'edge' }));
   // indexing head
   const th = index * 120 * DEG;
   const cH = P(700, 262);
@@ -408,7 +412,7 @@ function injectionBlowScene(p: number): Scene {
     ...rotArrow(cH, 40, -2.4, -1.3),
     txt(X[0], 312, '1  Inject the preform', 'middle'),
     txt(X[1], 282, '2  Blow', 'middle'),
-    txt(X[2], 282, '3  Strip', 'middle'),
+    txt(X[2] - 56, 282, '3  Strip', 'end'),
     txt(700, 312, 'Head indexes 120°', 'middle', 'note'),
   );
   return {
@@ -452,16 +456,19 @@ function rotomoldingScene(p: number): Scene {
   const pool = powder > 4 ? settle(rot(lin), powder).pts : [];
   const T = p < 0.08 ? 25 : p < 0.6 ? lerp(25, 205, 1 - (1 - ramp(p, 0.08, 0.6)) ** 1.5) : lerp(205, 50, ramp(p, 0.6, 1) ** 0.8);
   const inOven = p >= 0.06 && p < 0.58;
+  const oven = smooth(ramp(p, 0.03, 0.09)) * (1 - smooth(ramp(p, 0.56, 0.62))); // the mould comes into the oven and leaves it
   const shapes: Shape[] = [
     box(96, 14, 348, 288, 'refractory', { stroke: 'edge', w: 1.2 }),
-    box(112, 30, 316, 256, inOven ? '#f3d9c2' : 'bg', { stroke: 'edge', w: 0.8 }),
+    box(112, 30, 316, 256, 'bg', { stroke: 'edge', w: 0.8 }),
+    ...(oven > 0 ? [box(112, 30, 316, 256, '#f3d9c2', { op: oven })] : []),
   ];
-  if (inOven) for (let i = 0; i < 5; i++) shapes.push(...flow([P(126, 60 + i * 50), P(150, 52 + i * 50), P(176, 60 + i * 50)], p * 300, { stroke: 'heat', gap: 16 }), ...flow([P(364, 60 + i * 50), P(390, 52 + i * 50), P(414, 60 + i * 50)], p * 300, { stroke: 'heat', gap: 16 }));
+  if (oven > 0) for (let i = 0; i < 5; i++) shapes.push(...flow([P(126, 60 + i * 50), P(150, 52 + i * 50), P(176, 60 + i * 50)], p * 300, { stroke: 'heat', gap: 16, op: 0.85 * oven }), ...flow([P(364, 60 + i * 50), P(390, 52 + i * 50), P(414, 60 + i * 50)], p * 300, { stroke: 'heat', gap: 16, op: 0.85 * oven }));
   if (cool > 0 && cool < 1) for (let i = 0; i < 9; i++) shapes.push(...flow([P(140 + i * 33, 32), P(146 + i * 30, 88)], p * 900, { stroke: 'velocity', gap: 14, len: 6 }));
   shapes.push(
     poly(rot(outer), 'die', { holes: [rot(inner)], stroke: 'edge', w: 1.2, at: c, rot: ang }),
-    poly(rot(lin), inOven ? '#f7e6d6' : 'bg'),
-    ...(t > 0.2 ? [poly(rot(inner), cool > 0.4 ? 'polymer' : heat > 0.1 ? 'polymelt' : 'pellet', { holes: [rot(lin)], stroke: 'edge', w: 0.7 })] : []),
+    poly(rot(lin), 'bg'),
+    ...(oven > 0 ? [poly(rot(lin), '#f7e6d6', { op: oven })] : []),
+    ...(t > 0.2 ? [poly(rot(inner), 'polymelt', { holes: [rot(lin)], stroke: 'edge', w: 0.7 }), ...(cool > 0.2 ? [poly(rot(inner), 'polymer', { holes: [rot(lin)], stroke: 'edge', w: 0.7, op: smooth(ramp(cool, 0.2, 0.7)) })] : [])] : []),
     ...(pool.length > 2 ? [poly(pool, 'powder', { stroke: 'edge', w: 0.7 })] : []),
     // arm, secondary axis
     box(428, c.y - 9, 90, 18, 'steel', { cyl: 'x', stroke: 'edge' }),
@@ -593,9 +600,9 @@ function tubeCoextrusionScene(p: number): Scene {
 
 function transferMoldingScene(p: number): Scene {
   const c = 330;
-  const run = ramp(p, 0.14, 0.46);
+  const run = ramp(p, 0.14, 0.56);
   const push = Math.min(1, run / transferFlow.filled);
-  const cure = ramp(p, 0.46, 0.8);
+  const cure = ramp(p, 0.56, 0.8);
   const open = smooth(ramp(p, 0.82, 0.94));
   const potW = 132;
   const potBot = 128;
@@ -648,6 +655,7 @@ function transferMoldingScene(p: number): Scene {
     lead(P(c + 113, 222 + drop * 0.4), P(600, 214), 'Delicate inserts / pins', 'start'),
     lead(P(c + 134, 148 - lift), P(600, 132), 'Heated plates, 150–175 °C', 'start'),
     lead(P(c + 2, 160 - lift), P(600, 172), 'Sprue and runners', 'start'),
+    ...cureBar(600, 270, cure),
   );
   return {
     shapes,
@@ -655,7 +663,7 @@ function transferMoldingScene(p: number): Scene {
     phase: p < 0.14 ? 'charge placed in the pot' : run < 1 ? 'plunger forces resin into the closed mould' : cure < 1 ? 'cross-linking under heat and pressure' : 'mould opens, parts and cull ejected',
     stages: [
       ['Load', 0.14],
-      ['Transfer', 0.46],
+      ['Transfer', 0.56],
       ['Cure', 0.82],
       ['Open, eject', 1],
     ],
@@ -745,9 +753,12 @@ function calenderingScene(p: number): Scene {
 // ───────────────────────────── potting ─────────────────────────────
 
 function pottingScene(p: number): Scene {
-  const pour = Math.min(1, ramp(p, 0.06, 0.46) / pottingFlow.filled);
-  const degas = ramp(p, 0.46, 0.64);
-  const cure = smooth(ramp(p, 0.64, 1));
+  const run = ramp(p, 0.06, 0.48);
+  const pour = Math.min(1, run / pottingFlow.filled);
+  const degas = ramp(p, 0.59, 0.76);
+  const cure = smooth(ramp(p, 0.78, 1));
+  const bell = smooth(ramp(p, 0.5, 0.59)) - smooth(ramp(p, 0.77, 0.87)); // vacuum bell comes down and goes up
+  const ladle = -78 * (1 - smooth(ramp(p, 0, 0.055)) + smooth(ramp(p, 0.46, 0.52)));
   const x0 = 200;
   const x1 = 500;
   const yB = 264;
@@ -767,8 +778,7 @@ function pottingScene(p: number): Scene {
   }
   lvl = (lo + hi) / 2;
   const col = mix([233, 205, 140], [186, 140, 78], cure);
-  const run = ramp(p, 0.06, 0.46);
-  const calm = smooth(ramp(p, 0.46, 0.52)); // the last ripples die away
+  const calm = smooth(ramp(p, 0.48, 0.54)); // the last ripples die away
   // the resin closes over the component; it creeps between the windings up to its level
   const wet = (r: [number, number, number, number]): Shape[] => (lvl < r[1] + r[3] - 0.5 && pour > 0 ? [box(r[0], Math.max(r[1], lvl), r[2], r[1] + r[3] - Math.max(r[1], lvl), col)] : []);
   const shapes: Shape[] = [
@@ -788,11 +798,8 @@ function pottingScene(p: number): Scene {
     box(290, 240, 10, 24, 'frame', { stroke: 'edge' }),
     box(400, 240, 10, 24, 'frame', { stroke: 'edge' }),
   ];
-  if (run > 0 && run < pottingFlow.filled)
-    shapes.push(
-      poly([P(224, 44), P(233, 44), P(232.6, 63), P(224.4, 63)], col),
-      poly([P(210, 14), P(247, 14), P(243, 32), P(234, 44), P(223, 44), P(214, 32)], 'steel', { stroke: 'edge' }),
-    );
+  if (run > 0 && run < pottingFlow.filled) shapes.push(poly([P(224, 44), P(233, 44), P(232.6, 63), P(224.4, 63)], col));
+  if (ladle > -77) shapes.push(poly([P(210, 14), P(247, 14), P(243, 32), P(234, 44), P(223, 44), P(214, 32)].map((q) => P(q.x, q.y + ladle)), 'steel', { stroke: 'edge' }));
   const resin = liquidAt(pottingFlow, run).reduce((a, l) => (l.length > a.length ? l : a), [P(0, 0)]);
   if (pour > 0.2 && degas < 1)
     for (let i = 0; i < 34; i++) {
@@ -802,8 +809,11 @@ function pottingScene(p: number): Scene {
       const free = !(x > 254 && x < 446 && y > 134 && y < 244) && inside(resin, x, y - 4);
       if (free) shapes.push(circ(P(x, y), 1.3 + 1.5 * u, 'bg', { stroke: 'edge', w: 0.5, op: 0.9 * (1 - degas) }));
     }
-  if (degas > 0 && degas < 1)
-    shapes.push(line([P(150, 278), ...arcPts(214, 100, 64, Math.PI, 1.5 * Math.PI, 12), ...arcPts(486, 100, 64, 1.5 * Math.PI, TAU, 12), P(550, 278)], 'edge', 2.4), line([P(136, 279), P(564, 279)], 'edge', 3.4), ...flow([P(530, 120), P(590, 120), P(630, 120)], p * 500, { stroke: 'velocity', gap: 18 }), txt(638, 124, 'vacuum', 'start'));
+  const dy = -300 * (1 - bell);
+  shapes.push(line([P(136, 279), P(564, 279)], 'edge', 3.4));
+  if (bell > 0) shapes.push(line([P(150, 278), ...arcPts(214, 100, 64, Math.PI, 1.5 * Math.PI, 12), ...arcPts(486, 100, 64, 1.5 * Math.PI, TAU, 12), P(550, 278)].map((q) => P(q.x, q.y + dy)), 'edge', 2.4));
+  if (degas > 0 && degas < 1) shapes.push(...flow([P(530, 120), P(590, 120), P(630, 120)], p * 500, { stroke: 'velocity', gap: 18 }), txt(638, 124, 'vacuum', 'start'));
+  shapes.push(...cureBar(610, 276, cure));
   shapes.push(
     lead(P(340, 184), P(610, 196), 'Coil windings', 'start'),
     lead(P(x1 - 20, Math.min(lvl + 14, yB - 8)), P(610, 236), 'Epoxy or silicone resin', 'start'),
@@ -812,11 +822,11 @@ function pottingScene(p: number): Scene {
   return {
     shapes,
     view: 'Section',
-    phase: p < 0.06 ? 'component in the housing' : p < 0.46 ? 'resin runs under and around the coil' : degas < 1 ? 'vacuum draws out air' : cure < 1 ? 'cross-linking' : 'sealed component',
+    phase: p < 0.06 ? 'component in the housing' : p < 0.48 ? 'resin runs under and around the coil' : degas <= 0 ? 'vacuum bell comes down' : degas < 1 ? 'vacuum draws out air' : cure < 1 ? 'cross-linking' : 'sealed component',
     stages: [
       ['Place', 0.06],
-      ['Pour', 0.46],
-      ['Degas', 0.64],
+      ['Pour', 0.48],
+      ['Degas', 0.78],
       ['Cure', 1],
     ],
     hud: [

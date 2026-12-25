@@ -204,9 +204,11 @@ export function flareFrame(p: number) {
 // ───────────────────────────── hemming ─────────────────────────────
 
 export const hemTl = timeline([
-  { name: 'pre-hem', share: 0.4, ease: EASE.inOut },
-  { name: 'hem', share: 0.45, ease: EASE.inOut },
-  { name: 'release', share: 0.15, ease: EASE.inOut },
+  { name: 'approach', share: 0.07, ease: EASE.inOut },
+  { name: 'pre-hem', share: 0.31, ease: EASE.inOut },
+  { name: 'change', share: 0.13 },
+  { name: 'hem', share: 0.35, ease: EASE.inOut },
+  { name: 'release', share: 0.14, ease: EASE.inOut },
 ] as const);
 
 export const HEM = { y0: 160, xb: 520, t: 8, ti: 8, Lf0: 74 };
@@ -225,6 +227,36 @@ export function hemFrame(p: number) {
   return { psi, outer, dir, tip: outer[outer.length - 1], length: polylineLength(outer) };
 }
 
+/**
+ * The two hemming tools. The pre-hem steel has a 45° face, comes from outside and pushes the flange inwards; it is away
+ * before the flat hem punch comes down. `pre` is how far the steel stands back from its end position (along 45°),
+ * `yPunch` the face of the punch. Both touch the flange while they work.
+ */
+export function hemTools(p: number) {
+  const { t } = HEM;
+  const skin = (q: number) => {
+    const { outer, dir } = hemFrame(q);
+    return outer.slice(1).map((c, i) => {
+      // outside normal: turns from straight down (start of the bend) to the flange normal
+      const a = Math.PI / 2 - ((hemFrame(q).psi * i) / Math.max(1, outer.length - 3)) * 1;
+      const n = i >= outer.length - 3 ? P(-dir.y, dir.x) : P(Math.cos(a), Math.sin(a));
+      return P(c.x + (n.x * t) / 2, c.y + (n.y * t) / 2);
+    });
+  };
+  const s = Math.SQRT1_2;
+  const reach = (q: number) => Math.min(...skin(q).map((c) => (c.y - c.x) * s));
+  const top = (q: number) => Math.min(...skin(q).map((c) => c.y));
+  const end = reach(hemTl.end('pre-hem'));
+  const contact = end - reach(Math.min(p, hemTl.end('pre-hem')));
+  const park = 130;
+  const back = EASE.inOut(clamp(hemTl.u(p, 'change') / 0.6, 0, 1));
+  const at = hemTl.at(p).name;
+  const pre = at === 'approach' ? lerp(park, contact, hemTl.e(p, 'approach')) : at === 'pre-hem' ? contact : park * back;
+  const yWait = -12;
+  const yPunch = at === 'approach' || at === 'pre-hem' ? yWait : at === 'change' ? lerp(yWait, top(p), EASE.inOut(clamp((hemTl.u(p, 'change') - 0.35) / 0.65, 0, 1))) : top(p) - 60 * hemTl.e(p, 'release');
+  return { pre, yPunch };
+}
+
 // ───────────────────────────── segmented die ─────────────────────────────
 
 export const SEG = { c: P(360, 120), R0: 72, tr: 12, rIn: 30, n: 8 };
@@ -239,6 +271,7 @@ export function segFrame(p: number) {
 
 // ───────────────────────────── conventional spinning ─────────────────────────────
 
+const CSPIN_WORK = 0.76;
 export const CSPIN = { cy: 120, xb: 430, Rm: 44, Rb: 108, t: 6, passes: 4 };
 
 export function convSpinFrame(p: number) {
@@ -246,8 +279,12 @@ export function convSpinFrame(p: number) {
   const Rm2 = Rm + t / 2;
   const Lw = Rb - Rm2;
   const pp = clamp(p, 0, 1);
-  const sf = Lw * Math.pow(pp, 1.25);
-  const { i, u } = cyc(pp, passes);
+  // each pass: the roller runs outwards along the flange, lifts off and returns to the mandrel
+  const c = cyc(pp, passes);
+  const { i } = c;
+  const u = clamp(c.u / CSPIN_WORK, 0, 1);
+  const back = clamp((c.u - CSPIN_WORK) / (1 - CSPIN_WORK), 0, 1);
+  const sf = Lw * Math.pow((i + u) / passes, 1.25);
   const g0 = 90 * (1 - i / passes);
   const g1 = 90 * (1 - (i + 1) / passes);
   const gamma = lerp(g0, g1, EASE.inOut(u)) * DEG;
@@ -258,8 +295,11 @@ export function convSpinFrame(p: number) {
   const C = mer[2];
   mer.push(P(C.x + d.x * Lr, C.y + d.y * Lr));
   const n = P(Math.sin(gamma), Math.cos(gamma));
-  const tool = P(C.x + d.x * (u * Lr) + n.x * (t / 2 + 10), C.y + d.y * (u * Lr) + n.y * (t / 2 + 10));
-  return { mer, tool, gamma, sf, Lr, length: polylineLength(mer), rEdge: Math.max(...mer.map((q) => q.y)) };
+  const last = i === passes - 1;
+  const along = u * Lr * (last ? 1 : 1 - EASE.inOut(back));
+  const lift = t / 2 + 10 + (last ? 46 * EASE.inOut(back) : 24 * Math.sin(Math.PI * back) ** 2);
+  const tool = P(C.x + d.x * along + n.x * lift, C.y + d.y * along + n.y * lift);
+  return { i, back, mer, tool, gamma, sf, Lr, length: polylineLength(mer), rEdge: Math.max(...mer.map((q) => q.y)) };
 }
 
 // ───────────────────────────── tube spinning ─────────────────────────────
@@ -312,10 +352,10 @@ export function spfProfile(p: number) {
 // ───────────────────────────── explosive & electrohydraulic forming ─────────────────────────────
 
 export const expTl = timeline([
-  { name: 'set-up', share: 0.15 },
+  { name: 'set-up', share: 0.2 },
   { name: 'shock', share: 0.2 },
-  { name: 'form', share: 0.3, ease: EASE.out2 },
-  { name: 'settle', share: 0.35 },
+  { name: 'form', share: 0.35, ease: EASE.out2 },
+  { name: 'settle', share: 0.25 },
 ] as const);
 
 export const EXPL = { yd: 150, xa: 262, xb: 458, depth: 56, t: 7, charge: P(360, 64) };
@@ -335,10 +375,10 @@ export function explosiveBlank(e: number): Pt[] {
 // ───────────────────────────── electromagnetic (magnetic-pulse) forming ─────────────────────────────
 
 export const empTl = timeline([
-  { name: 'charge', share: 0.35 },
-  { name: 'discharge', share: 0.1 },
-  { name: 'form', share: 0.2, ease: EASE.out2 },
-  { name: 'hold', share: 0.35 },
+  { name: 'charge', share: 0.25 },
+  { name: 'discharge', share: 0.15 },
+  { name: 'form', share: 0.4, ease: EASE.out2 },
+  { name: 'hold', share: 0.2 },
 ] as const);
 
 export const EMP = { cy: 120, Rf: 46, R0: 62, t: 6, xa: 280, xb: 440, grooves: [335, 385] };

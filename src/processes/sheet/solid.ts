@@ -23,7 +23,7 @@ import {
 import type { ComputeResult, Values } from '../../core/types';
 import { outN, sheetDrawing } from './draw';
 import { guillotineArea, type SheetParams } from './model';
-import { HYDRO_DEPTH, VIEW, capRadius, guillotineFrame, hydroFrame, hydroTimeline, ironFrame, ironScene, mandrelR, shearFrame, shearTimeline, spinFrame, spinScene, stretchFrame } from './scene';
+import { HYDRO_DEPTH, VIEW, capRadius, guillotineFrame, hydroFrame, hydroTimeline, ironFrame, ironScene, mandrelR, shearFrame, shearTimeline, spinFrame, spinScene, stretchFrame, stretchShare } from './scene';
 import { beadSolid, rollBendSolid, uBendSolid, vBendSolid, wipeSolid } from './solidBend';
 import { cupState } from './tools';
 
@@ -277,7 +277,7 @@ function stretchSolid(p: SheetParams, progress: number, o: SolidOptions): Body {
   const tPx = clamp(5 + Math.sqrt(p.t) * 3, 6, 14);
   const f = stretchFrame(p.wS, p.l0s, p.l1s, tPx, progress);
   const k = 454 / p.l0s;
-  const ratio = 1 + progress * (p.l1s / p.l0s - 1);
+  const ratio = 1 + stretchShare(progress) * (p.l1s / p.l0s - 1);
   const eMax = strainScale(Math.log(p.l1s / p.l0s));
   const w = clamp(p.wS, 0.15 * p.l0s, 0.8 * p.l0s);
   const z = w / 2;

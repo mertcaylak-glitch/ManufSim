@@ -417,11 +417,14 @@ function stretchPath(formHalfW: number, hApex: number, tPx: number, lift: number
   return [jawL, ...wrapped, { x: JAW_R, y: Y_SHEET }];
 }
 
+/** The form block rises at a steady speed; the first stretch is small, since the length grows with the square of the rise. */
+export const stretchShare = (progress: number) => progress ** 2;
+
 export function stretchFrame(wS: number, l0: number, l1: number, tPx: number, progress: number): StretchFrame {
   const formHalfW = clamp(110 + Math.sqrt(wS) * 1.2, 120, 170);
   const hApex = 45;
   const L0 = JAW_R - JAW_L;
-  const ratio = 1 + progress * (l1 / l0 - 1);
+  const ratio = 1 + stretchShare(progress) * (l1 / l0 - 1);
   const target = L0 * ratio;
   const len = (lift: number) => polylineLength(stretchPath(formHalfW, hApex, tPx, lift));
   const liftMax = 118;
@@ -704,7 +707,8 @@ export function uFrame(sc: UScene, progress: number): UFrame {
     const rho = (rho2 * (Math.PI / 2)) / th; // the arc length of the bend stays, its radius grows
     const ring = [{ x: cx, y: P.y + rho2 }, ...arcPts(P.x, P.y + rho2 - rho, rho, Math.PI / 2, Math.PI / 2 + th, 16)];
     const end = ring[ring.length - 1];
-    ring.push({ x: end.x - Math.sin(th) * 400, y: end.y - Math.cos(th) * 400 });
+    // the leg goes on along the tangent at the end of the bend: straight up at 90°, leaning out once it springs back
+    ring.push({ x: end.x - Math.cos(th) * 400, y: end.y - Math.sin(th) * 400 });
     left = cutAtLength(ring, sc.half).map((q) => ({ x: q.x, y: q.y - lift }));
   }
   return {

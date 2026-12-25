@@ -6,9 +6,11 @@ import {
   type MaterialGroup,
   type MaterialPropKey,
 } from '../materials/materials';
+import { Fold } from './Fold';
 import { NumberInput } from './NumberInput';
 
 export function MaterialPicker({
+  modId,
   materialId,
   material,
   props,
@@ -16,6 +18,7 @@ export function MaterialPicker({
   onSelect,
   onOverride,
 }: {
+  modId: string;
   materialId: string;
   material: Material;
   props: MaterialPropKey[];
@@ -27,8 +30,7 @@ export function MaterialPicker({
   const available = allowedGroups ? MATERIALS.filter((m) => allowedGroups.includes(m.group)) : MATERIALS;
   const groups = [...new Set(available.map((m) => m.group))];
   return (
-    <fieldset className="group">
-      <legend>Material Properties</legend>
+    <Fold id={`${modId}:material`} title="Material Properties" now={material.name}>
       <div className="field">
         <label htmlFor={id}>
           <span className="field-label">Material library</span>
@@ -62,6 +64,6 @@ export function MaterialPicker({
           />
         );
       })}
-    </fieldset>
+    </Fold>
   );
 }

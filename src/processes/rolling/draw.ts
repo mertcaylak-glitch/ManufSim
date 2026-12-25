@@ -298,8 +298,8 @@ function drawVariant(p: RollingParams, sol: RollingSolution, progress: number, o
       poly(topPoly, 'tool', { stroke: 'edge', w: 1.2, op: 0.94 }),
       poly(botPoly, 'die2', { stroke: 'edge', w: 1.2, op: 0.94 }),
       ...rotArrow(cR, Math.max(10, f.rRootNow * 0.6), 1.9, 4.2),
-      vec(P(f.topFace[3].x + 8, cy - f.rBlank - 26), P(f.topFace[3].x + 52, cy - f.rBlank - 26), 'velocity', undefined, 2),
-      txt(f.topFace[3].x + 58, cy - f.rBlank - 22, 'v', 'start'),
+      vec(P(cR.x - 22, cy - f.rBlank - 62), P(cR.x + 26, cy - f.rBlank - 62), 'velocity', undefined, 2),
+      txt(cR.x + 32, cy - f.rBlank - 58, 'v', 'start'),
       vec(P(cR.x + f.rMajorNow + 4, cy), P(cR.x + f.rMajorNow + 28, cy), 'velocity'),
       txt(cR.x + f.rMajorNow + 34, cy + 4, 'v/2', 'start'),
     ];
@@ -338,9 +338,14 @@ function drawVariant(p: RollingParams, sol: RollingSolution, progress: number, o
         }),
       ]),
     ];
+    // the moving die is longer than the view: it ends there in a break line
+    const wave = (x: number, a: number, b: number) => Array.from({ length: 25 }, (_, i) => P(x + 2.4 * Math.sin((lerp(a, b, i / 24) * TAU) / 26), lerp(a, b, i / 24)));
+    const [xl, xh] = [f.topFace[0].x - 60, f.topFace[3].x - 60];
+    const yTopDie = cy - f.rBlank - 50 + 28;
+    const brk = (x: number) => (xl < x && xh > x ? [line(wave(x, yTopDie, faceY(f.topFace, x + 60) + 28), 'edge', 1.2)] : []);
     return {
       H: 336,
-      shapes: [clipTo(rect(0, 0, 500, 336), [place(g, -60, 28)]), ...side],
+      shapes: [clipTo([...wave(5, 0, 336).reverse(), ...wave(495, 0, 336)], [place(g, -60, 28)]), ...brk(5), ...brk(495), ...side],
       view: 'End view of the blank between flat dies',
       scale: f.schematic ? 'Penetration limited for clarity' : 'Root, pitch and crest diameters to scale',
       phase: f.rRootNow > f.rRoot + 0.1 ? 'dies penetrate on the entry ramp' : 'full depth: rounding and finishing',

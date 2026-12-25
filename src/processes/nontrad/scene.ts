@@ -114,7 +114,7 @@ export function sinkFrame(V: number, tMin: number, progress: number, gapPx: numb
 
 // ───────────────────────────── travelling wire ─────────────────────────────
 
-export const WIRE = { xw: 196, plate: 300, start: 24, end: 50, dw: 5 };
+export const WIRE = { xw: 196, plate: 262, start: 24, end: 50, dw: 5 };
 
 /** The table carries the plate to the left under the fixed wire; the kerf grows with the removed volume. */
 export function wireFrame(progress: number) {
@@ -156,17 +156,21 @@ export function ecgSurface(f: ReturnType<typeof ecgFrame>, x: number): number {
 /** Clean, mask, scribe, etch, demask. */
 export const ETCH_STAGES: [string, number][] = [
   ['Clean', 0.07],
-  ['Mask', 0.16],
-  ['Scribe', 0.26],
-  ['Etch', 0.92],
+  ['Mask', 0.15],
+  ['Scribe', 0.25],
+  ['Etch', 0.9],
   ['Demask', 1],
 ];
+
+/** Time to change the bath, share of the animation. */
+export const DIP = 0.05;
 
 export function etchFrame(d: number, Ef: number, tMin: number, progress: number) {
   const p = clamp(progress, 0, 1);
   const [c, m, s, e] = ETCH_STAGES.map((x) => x[1]);
   const stage = p < c ? 0 : p < m ? 1 : p < s ? 2 : p < e ? 3 : 4;
-  const ue = clamp((p - s) / (e - s), 0, 1);
+  // the part is lifted out of one tank and lowered into the next
+  const ue = clamp((p - s - DIP) / (e - s - DIP), 0, 1);
   const k = 380 / (d * (7 + 2 * Ef));
   return {
     stage,
@@ -179,7 +183,10 @@ export function etchFrame(d: number, Ef: number, tMin: number, progress: number)
     /** Mask coat (0..1), scribe knife travel (0..1), mask left after demasking (0..1). */
     coat: clamp((p - c) / (m - c), 0, 1),
     scribe: clamp((p - m) / (s - m), 0, 1),
-    demask: 1 - clamp((p - e) / (1 - e), 0, 1),
+    demask: 1 - clamp((p - e - DIP) / (1 - e - DIP), 0, 1),
+    /** How deep the part hangs in the cleaning bath and in the etchant, 0..1. */
+    clean: 1 - EASE.inOut(clamp((p - c + 0.02) / DIP, 0, 1)),
+    dip: EASE.inOut(clamp((p - s) / DIP, 0, 1)) * (1 - EASE.inOut(clamp((p - e) / DIP, 0, 1))),
   };
 }
 

@@ -237,7 +237,7 @@ body {
 
 .app {
   display: grid;
-  grid-template-columns: 172px minmax(0, 1fr);
+  grid-template-columns: var(--menu, 180px) minmax(0, 1fr);
   gap: 14px;
   max-width: 1640px;
   margin: 0 auto;
@@ -334,22 +334,152 @@ body {
 .proc-nav {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 2px;
 }
 
-.nav-group-label {
+/* headings that open what belongs to them: side menu and input column */
+.nav-head,
+.fold-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.nav-head {
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.nav-head:hover {
+  background: var(--panel);
+}
+
+.nav-head.here {
+  color: var(--accent);
+}
+
+.fold-text {
+  min-width: 0;
+}
+
+.fold-now {
   display: block;
-  font-size: 0.64rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--muted);
-  padding: 0 8px 3px;
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+.nav-head .icon,
+.fold-head .icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.nav-head[aria-expanded="true"] .icon,
+.fold-head[aria-expanded="true"] .icon {
+  transform: rotate(90deg);
+}
+
+.reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+}
+
+.reveal.open {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+
+.reveal-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ── side columns pushed to the edge ── */
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.panel .side-head h2 {
+  margin: 0;
+}
+
+.side-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.side-toggle:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.side-toggle.to-right .icon,
+.side-toggle.to-left[aria-expanded="false"] .icon {
+  transform: rotate(180deg);
+}
+
+.side-toggle.to-right[aria-expanded="false"] .icon {
+  transform: none;
+}
+
+.rail-label {
+  display: none;
+}
+
+.collapsed > .side-body {
+  display: none;
+}
+
+/* the whole strip is the button */
+.collapsed > .side-head .side-toggle::after,
+.menu-away .sidebar .side-toggle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+}
+
+.collapsed {
+  position: relative;
+}
+
+.collapsed > .side-head {
+  margin: 0;
 }
 
 .proc-nav ul {
   list-style: none;
-  margin: 0;
+  margin: 0 0 6px 12px;
   padding: 0;
 }
 
@@ -379,25 +509,130 @@ body {
 
 .shell {
   display: grid;
-  grid-template-columns: 268px minmax(0, 1fr) 252px;
+  grid-template-columns: var(--inputs, 268px) minmax(0, 1fr) var(--results, 252px);
   grid-template-areas:
     "inputs stage results"
     "inputs details results";
+  /* spare height goes below the last panel, not between the panels */
+  grid-template-rows: auto 1fr;
   gap: 14px;
   align-items: start;
 }
 
 @media (max-width: 1399px) {
   .shell {
-    grid-template-columns: 268px minmax(0, 1fr);
+    grid-template-columns: var(--inputs, 268px) minmax(0, 1fr);
     grid-template-areas:
       "inputs stage"
       "inputs results"
       "inputs details";
+    grid-template-rows: auto auto 1fr;
+  }
+}
+
+/* strips stand upright beside the drawing; below it, a closed panel is just its heading */
+@media (min-width: 900px) {
+  .menu-away {
+    --menu: 40px;
+  }
+
+  .shell:has(> .inputs.collapsed) {
+    --inputs: 40px;
+  }
+
+  .menu-away .sidebar,
+  .inputs.collapsed {
+    position: sticky;
+    top: 14px;
+    min-height: 190px;
+    padding: 7px 0;
+  }
+
+  .menu-away .sidebar {
+    overflow: hidden;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .menu-away .sidebar :is(h1, .theme-toggle, .proc-nav) {
+    display: none;
+  }
+
+  .menu-away .brand,
+  .inputs.collapsed > .side-head {
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    gap: 10px;
+    margin: 0;
+  }
+
+  .menu-away .rail-label,
+  .inputs.collapsed h2 {
+    display: block;
+    writing-mode: vertical-rl;
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+
+  .sidebar .theme-toggle {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    justify-content: center;
+    font-size: 0;
+  }
+}
+
+@media (min-width: 1400px) {
+  .shell:has(> .results.collapsed) {
+    --results: 40px;
+  }
+
+  .results.collapsed {
+    position: sticky;
+    top: 14px;
+    min-height: 190px;
+    padding: 7px 0;
+  }
+
+  .results.collapsed > .side-head {
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .results.collapsed h2 {
+    writing-mode: vertical-rl;
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+}
+
+/* here the closed results lie under the drawing and open downwards */
+@media (max-width: 1399px) {
+  .results .side-toggle.to-right .icon {
+    transform: rotate(90deg);
+  }
+
+  .results .side-toggle.to-right[aria-expanded="false"] .icon {
+    transform: rotate(-90deg);
   }
 }
 
 @media (max-width: 899px) {
+  .inputs .side-toggle.to-left .icon {
+    transform: rotate(90deg);
+  }
+
+  .inputs .side-toggle.to-left[aria-expanded="false"] .icon {
+    transform: rotate(-90deg);
+  }
+
+  .sidebar .side-toggle {
+    display: none;
+  }
+
   .app {
     grid-template-columns: minmax(0, 1fr);
     padding-top: 8px;
@@ -469,6 +704,7 @@ body {
       "inputs"
       "results"
       "details";
+    grid-template-rows: none;
   }
 }
 
@@ -497,20 +733,36 @@ body {
 }
 
 
-.group {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 9px 11px 11px;
-  margin: 0 0 11px;
+.fold {
+  border-top: 1px solid var(--border);
 }
 
-.group legend {
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  padding: 0 4px;
+.fold:last-of-type {
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.fold-head {
+  padding: 9px 2px;
+  border: 0;
+  background: transparent;
+}
+
+.fold-head:hover {
+  color: var(--accent);
+}
+
+.fold-body > :is(.warnings, .outputs) {
+  margin-bottom: 0;
+}
+
+/* a wrong number inside must not go unnoticed: the calculation goes on with the last valid one */
+.fold:not(.open):has([aria-invalid="true"]) > .fold-head {
+  color: var(--danger);
+}
+
+.fold-body {
+  padding: 2px 2px 13px;
 }
 
 .field {
@@ -555,39 +807,6 @@ body {
 
 .field:focus-within .hint {
   display: block;
-}
-
-details.group > summary {
-  cursor: pointer;
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: var(--muted);
-  list-style-position: inside;
-}
-
-details.group[open] > summary {
-  margin-bottom: 8px;
-}
-
-details.group > summary .fine {
-  font-weight: 500;
-  margin-left: 4px;
-}
-
-.more-results {
-  margin-top: 10px;
-}
-
-.more-results > summary {
-  cursor: pointer;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--muted);
-  padding: 4px 2px;
-}
-
-.more-results[open] > summary {
-  margin-bottom: 7px;
 }
 
 .input-unit {
@@ -796,6 +1015,19 @@ details.group > summary .fine {
   inset: 0;
   pointer-events: none;
   overflow: hidden;
+}
+
+/* labels of the 3D view: one that had to move appears softly at its new place */
+@keyframes tag-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .solid-tag,
+  .solid-leads g {
+    animation: tag-in 0.22s ease-out;
+  }
 }
 
 /* leader lines over the canvas: transparent, unlike the drawing sheets (.sheet svg) */
@@ -1422,6 +1654,20 @@ details.group > summary .fine {
   .btn {
     transition: transform 0.12s ease, opacity 0.12s ease;
   }
+
+  .nav-head .icon,
+  .fold-head .icon {
+    transition: transform 0.15s ease;
+  }
+
+  .reveal {
+    transition: grid-template-rows 0.22s ease, visibility 0.22s;
+  }
+
+  .app,
+  .shell {
+    transition: grid-template-columns 0.22s ease;
+  }
 }
 .marker.data {
   fill: var(--series-1);
@@ -1723,6 +1969,17 @@ details.group > summary .fine {
     border: none;
     padding: 6px 0;
     break-inside: avoid-page;
+  }
+  /* closed parts are printed too */
+  .side-toggle {
+    display: none;
+  }
+  .collapsed > .side-body {
+    display: block;
+  }
+  .reveal {
+    grid-template-rows: 1fr;
+    visibility: visible;
   }
   .steps li,
   .chart,

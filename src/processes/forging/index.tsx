@@ -892,6 +892,7 @@ function forgeInput(p: ForgingParams, material: Material, progress: number, curv
     stEnd: stateAtHeight(p, p.hf),
     f: forgingFrame(p, sc, kin.hWork, kin.liftMm, progress, kin.inContact),
     fEnd: forgingFrame(p, sc, p.hf, 0, progress, true),
+    top0: forgingFrame(p, sc, p.h0, machineKinematics(p, 0).liftMm, 0, false).toolTop,
     curve,
     progress,
     strain,

@@ -62,7 +62,7 @@ function profilingScene(p: number): Scene {
     ...latheTool(P(xT, cy + profileR(xT))),
     ...(p > 0.01 && p < 0.99 ? helicalChip(P(xT + 5, cy + profileR(xT) + 3), 0.55, turns, { len: 50, r: 6 }) : []),
     vec(P(xT - 14, cy + 130), P(xT - 54, cy + 130), 'velocity', undefined),
-    txt(xT - 34, cy + 148, 'z feed', 'middle', 'note'),
+    txt(xT - 60, cy + 134, 'z feed', 'end', 'note'),
     { k: 'vec', a: P(xT + 48, cy + 92), b: P(xT + 48, cy + 128), both: true, stroke: 'velocity' },
     txt(xT + 56, cy + 114, 'x feed', 'start', 'note'),
     ...spinMark(30),
@@ -163,7 +163,7 @@ function faceGroovingScene(p: number): Scene {
     box(xT + 78, cy - r2 - 16, 64, r2 - r1 + 34, 'steel', { stroke: 'edge' }),
     ...(p > 0.02 && p < 0.86 ? helicalChip(P(xT + 2, cy - (r1 + r2) / 2), 0.15, turns, { len: Math.max(24, z + 18), r: 6.5 }) : []),
     vec(P(xT + 130, cy + 22), P(xT + 84, cy + 22), 'velocity'),
-    txt(xT + 136, cy + 25, 'axial feed', 'start', 'note'),
+    txt(xT + 107, cy + 40, 'axial feed', 'middle', 'note'),
     ...(z > 14 ? [dim(P(xF - z, cy - R0), P(xF, cy - R0), 14, 'groove depth')] : []),
     ...spinMark(30),
     // face view
@@ -502,7 +502,7 @@ function arborScene(p: number, kind: 'straddle' | 'slit'): Scene {
   const r = kind === 'straddle' ? 62 : 78;
   const d = kind === 'straddle' ? 34 : 52;
   const xa = 70;
-  const xb = 440;
+  const xb = 400;
   const top = 196;
   const yC = top + d - r;
   const A = Math.sqrt(r * r - (r - d) ** 2);
@@ -519,7 +519,7 @@ function arborScene(p: number, kind: 'straddle' | 'slit'): Scene {
   }
   const nT = kind === 'straddle' ? 14 : 26;
   const shapes: Shape[] = [
-    box(40, 274, 440, 18, 'steel', { stroke: 'edge' }),
+    box(40, 274, 400, 18, 'steel', { stroke: 'edge' }),
     box(xa, top, xb - xa, 78, 'work', { stroke: 'edge', w: 1 }),
     clipTo([P(xa, top), ...surf, P(xb, top)], [box(xa, top, xb - xa, d + 2, 'fresh', { op: 0.9 }), ...Array.from({ length: 60 }, (_, i) => line(arcPts(x - i * 9, yC, r, 0.25, Math.PI * 0.55, 16), 'shade', 0.5, { op: 0.35 }))]),
     line(surf.filter((q) => q.y > top + 0.5), 'edge', 1),
@@ -532,17 +532,18 @@ function arborScene(p: number, kind: 'straddle' | 'slit'): Scene {
   ];
   // section A–A
   const sx = 618;
-  const inCut = x > xa && x < xb;
+  // the plane A–A moves with the cutter: before it meets the part, the part is only indicated
+  const met = 0.22 + 0.78 * clamp((x - xa + 6) / 14, 0, 1);
   const hw = 52;
   const sy = 196;
   const arb = sy + d - r;
   const cutters: [number, number][] = kind === 'straddle' ? [[-hw - 20, 24], [hw - 4, 24]] : [[-4, 8]];
   const collars: [number, number, number][] = kind === 'straddle' ? [[-hw + 4, 2 * hw - 8, 17], [-hw - 38, 18, 17], [hw + 20, 18, 17]] : [[-22, 18, 24], [4, 18, 24], [-62, 40, 17], [22, 40, 17]];
   const finished = kind === 'straddle' ? hw - 4 : 4;
-  const stock = kind === 'straddle' ? (inCut || x >= xb ? [P(sx - hw - 14, sy + d), P(sx - finished, sy + d), P(sx - finished, sy), P(sx + finished, sy), P(sx + finished, sy + d), P(sx + hw + 14, sy + d), P(sx + hw + 14, 274), P(sx - hw - 14, 274)] : rect(sx - hw - 14, sy, 2 * hw + 28, 78)) : inCut || x >= xb ? [P(sx - hw - 14, sy), P(sx - 4, sy), P(sx - 4, sy + d), P(sx + 4, sy + d), P(sx + 4, sy), P(sx + hw + 14, sy), P(sx + hw + 14, 274), P(sx - hw - 14, 274)] : rect(sx - hw - 14, sy, 2 * hw + 28, 78);
+  const stock = kind === 'straddle' ? [P(sx - hw - 14, sy + d), P(sx - finished, sy + d), P(sx - finished, sy), P(sx + finished, sy), P(sx + finished, sy + d), P(sx + hw + 14, sy + d), P(sx + hw + 14, 274), P(sx - hw - 14, 274)] : [P(sx - hw - 14, sy), P(sx - 4, sy), P(sx - 4, sy + d), P(sx + 4, sy + d), P(sx + 4, sy), P(sx + hw + 14, sy), P(sx + hw + 14, 274), P(sx - hw - 14, 274)];
   shapes.push(
     box(sx - 100, 274, 200, 18, 'steel', { stroke: 'edge' }),
-    poly(stock, 'work', { stroke: 'edge', w: 1.2 }),
+    poly(stock, 'work', { stroke: 'edge', w: 1.2, op: met }),
     box(sx - 116, arb - 10, 232, 20, 'steel', { cyl: 'x', stroke: 'edge' }),
     // spacers clamp the cutters on the arbor; the one between two cutters sets their distance
     ...collars.map(([q, w, h]) => box(sx + q, arb - h, w, 2 * h, 'frame', { cyl: 'x', stroke: 'edge' })),
@@ -550,7 +551,7 @@ function arborScene(p: number, kind: 'straddle' | 'slit'): Scene {
     txt(sx, 310, 'Section A–A', 'middle', 'note'),
   );
   if (kind === 'straddle') shapes.push(dim(P(sx - finished, arb - r), P(sx + finished, arb - r), 12, 'set by the spacer'));
-  else shapes.push(lead(P(sx + 3, arb - r + 8), P(sx - 18, arb - r - 4), 'Saw dished for clearance', 'end'));
+  else shapes.push(lead(P(sx + 3, arb - r + 8), P(sx + 22, arb - r - 6), 'Dished for clearance', 'start'));
   return {
     shapes,
     view: 'Side view and section',
@@ -610,7 +611,7 @@ function sawingScene(p: number): Scene {
   shapes.push(
     ...inset(568, 20, 178, 108, 'Tooth set (from below)', [
       box(568, 76, 178, 9, 'steel', { stroke: 'edge' }),
-      ...tset.flatMap((s, i) => [0, 1].map((k) => box(572 - mod(v * 0.25, 90) + i * 15 + k * 90, 76 + s, 8, 9, 'brass', { stroke: 'edge', w: 0.8 }))),
+      ...tset.flatMap((s, i) => [0, 1, 2].map((k) => box(572 - mod(v * 0.25, 90) + i * 15 + k * 90, 76 + s, 8, 9, 'brass', { stroke: 'edge', w: 0.8 }))),
       line([P(568, 72), P(746, 72)], 'muted', 0.9, { dash: '4 3' }),
       line([P(568, 89), P(746, 89)], 'muted', 0.9, { dash: '4 3' }),
       txt(740, 66, 'kerf > band thickness', 'end', 'note'),
@@ -784,7 +785,7 @@ function hobbingScene(p: number): Scene {
     { k: 'group', shapes: hob, tf: `rotate(${tilt} ${hx} ${yh})` },
     vec(P(cx + 230, yh - 40), P(cx + 230, yh + 2), 'velocity'),
     txt(cx + 238, yh - 18, 'axial feed', 'start', 'note'),
-    lead(P(hx + hl / 2 - 16, yh - 26), P(500, 40), 'Hob: worm with gashes, tilted by its lead angle', 'middle'),
+    lead(P(hx + hl / 2 - 16, yh - 26), P(490, 16), 'Hob: worm with gashes, tilted by its lead angle', 'start'),
   ];
   // generating action: successive rack positions envelope the involute
   const gx = 636;
@@ -793,12 +794,12 @@ function hobbingScene(p: number): Scene {
   const gear = involuteGear(P(gx, gy), 24, rP, 11, 13, -Math.PI / 2 + mod(phi * 1.0, TAU / 24));
   const pit = (TAU * rP) / 24;
   const sh = mod(phi * 1.0 * rP, pit);
-  const rack: Pt[] = [P(gx - 110, 176)];
-  for (let i = -4; i <= 4; i++) {
+  const rack: Pt[] = [P(gx - 240, 176), P(gx - 240, gy - rP - 11)];
+  for (let i = -5; i <= 5; i++) {
     const x = gx + i * pit + sh + pit / 2;
     rack.push(P(x - pit / 2 + 4, gy - rP - 11), P(x - 7, gy - rP - 11), P(x - 2.6, gy - rP + 12), P(x + 2.6, gy - rP + 12), P(x + 7, gy - rP - 11));
   }
-  rack.push(P(gx + 110, 176));
+  rack.push(P(gx + 240, gy - rP - 11), P(gx + 240, 176));
   shapes.push(...inset(528, 150, 216, 154, 'Generating: the hob acts as a moving rack', [poly(gear, 'work', { stroke: 'edge' }), poly(rack, 'brass', { stroke: 'edge', w: 1 }), vec(P(gx - 30, 186), P(gx + 14, 186), 'velocity'), circ(P(gx, gy), rP, undefined, { stroke: 'velocity', w: 0.8, dash: '6 3 2 3' })]));
   return {
     shapes,
@@ -979,16 +980,16 @@ function formMillingScene(p: number): Scene {
     ...(x + A > xa ? commaChips(P(x + A, top), -1.1, turns * 1.2, { n: 7, speed: 54, size: 3.6 }) : []),
     vec(P(x + 8, yC - r - 20), P(x + 48, yC - r - 20), 'velocity'),
   ];
-  // cutter profiles and the surfaces they leave
+  // cutter profiles and the surfaces they leave; the part is only indicated until the cutter axis has reached it
+  const met = 0.22 + 0.78 * clamp((x - xa + 6) / 14, 0, 1);
   const sec = (cx: number, name: string, prof: (u: number) => number): Shape[] => {
     const hw = 44;
     const y0 = 206;
     const us = Array.from({ length: 41 }, (_, i) => -1 + i / 20);
-    const cut = x > xa ? 1 : 0;
-    const e = us.map((u) => P(cx + u * 30, y0 + prof(u) * d * cut));
-    const ax = y0 + d - r - (cut ? 0 : d + 6); // cutter axis
+    const e = us.map((u) => P(cx + u * 30, y0 + prof(u) * d));
+    const ax = y0 + d - r; // cutter axis
     return [
-      poly([P(cx - hw, y0), P(cx - 30, y0), ...e, P(cx + 30, y0), P(cx + hw, y0), P(cx + hw, 276), P(cx - hw, 276)], 'work', { stroke: 'edge', w: 1.1 }),
+      poly([P(cx - hw, y0), P(cx - 30, y0), ...e, P(cx + 30, y0), P(cx + hw, y0), P(cx + hw, 276), P(cx - hw, 276)], 'work', { stroke: 'edge', w: 1.1, op: met }),
       box(cx - 44, ax - 9, 88, 18, 'steel', { cyl: 'x', stroke: 'edge' }),
       box(cx - 38, ax - 15, 76, 30, 'frame', { cyl: 'x', stroke: 'edge' }),
       poly([...us.map((u) => P(cx + u * 30, ax - (r - d) - prof(u) * d)), ...us.map((u) => P(cx + u * 30, ax + (r - d) + prof(u) * d)).reverse()], 'tool', { stroke: 'edge', w: 1.1 }),
@@ -1031,7 +1032,7 @@ function rackGearScene(p: number): Scene {
   const x0 = 250; // cutter plane stays; the table indexes to the left
   const off = -(k + eIdx) * pitch;
   const xL = x0 - 70 + off;
-  const len = pitch * nT + 120;
+  const len = pitch * nT + 84;
   const space = (x: number): Pt[] => [P(x - 15, top), P(x - 7, top + h), P(x + 7, top + h), P(x + 15, top)];
   const prof: Pt[] = [P(xL, top)];
   for (let i = 0; i < nT; i++) {
@@ -1051,7 +1052,7 @@ function rackGearScene(p: number): Scene {
     ...(pass > 0 && pass < 1 ? [poly(space(x0 + eIdx * 0), 'bg', { stroke: 'edge', w: 0.8, op: 0.5 })] : []),
     poly([P(x0 - 13, yTip - 2 * r + 14), P(x0 + 13, yTip - 2 * r + 14), P(x0 + 13, yTip - h - 6), P(x0 + 15, yTip - h), P(x0 + 7, yTip), P(x0 - 7, yTip), P(x0 - 15, yTip - h), P(x0 - 13, yTip - h - 6)], 'brass', { stroke: 'edge', w: 1.2 }),
     box(x0 - 42, yTip - r - 2, 84, 22, 'steel', { cyl: 'x', stroke: 'edge' }),
-    ...Array.from({ length: 5 }, (_, i) => { const a = mod(turns * TAU + (i * TAU) / 10, Math.PI); const y = yTip - r + r * 0.92 * Math.cos(a); return line([P(x0 - 12, y), P(x0 + 12, y)], 'edge', 0.8, { op: 0.6 }); }),
+    ...Array.from({ length: 5 }, (_, i) => { const a = mod(turns * TAU + (i * TAU) / 10, Math.PI); const y = yTip - r + (r - 17) * Math.cos(a); return line([P(x0 - 12, y), P(x0 + 12, y)], 'edge', 0.8, { op: 0.6 }); }),
     ...(k > 1 ? [dim(P(x0 + off + (k - 2) * pitch, top - 3), P(x0 + off + (k - 1) * pitch, top - 3), 12, 'πm')] : []),
     ...(idx > 0 && idx < 1 ? [vec(P(150, top + 112), P(104, top + 112), 'velocity', 'index')] : [txt(128, top + 115, `space ${k + 1} of ${nT}`, 'middle', 'note')]),
   ];

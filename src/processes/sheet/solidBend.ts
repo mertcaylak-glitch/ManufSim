@@ -7,7 +7,7 @@ import { mirrorX } from '../../core/shapes';
 import { springback, type SheetParams } from './model';
 import { VIEW, beadFrame, beadScene, rollBendFrame, uFrame, uScene, vbendFrame, vbendScene, wipeFrame } from './scene';
 import type { Body } from './solid';
-import { uTools, vTools, wipeScale, wipeTools } from './tools';
+import { uPunchH, uTools, vTools, wipeScale, wipeTools } from './tools';
 
 const { cx } = VIEW;
 const P = (x: number, y: number): Pt => ({ x, y });
@@ -95,9 +95,9 @@ export function uBendSolid({ p, progress, Fmax, tPx, o }: BendSolidCtx): Body {
       { id: 'pad-rod', role: 'ram', mesh: translateMesh(rod, 0, 0, (s.cut - s.z) / 2) },
       s.sheet(f.sheet, sc.tPx),
       s.tool('punch', 'tool', punch),
-      s.tool('ram', 'ram', s.rect(cx - sc.wp / 2 - 8, yP - 118, sc.wp + 16, 27)),
+      s.tool('ram', 'ram', s.rect(cx - sc.wp / 2 - 8, yP - uPunchH(sc) - 26, sc.wp + 16, 27)),
     ],
-    vectors: f.phase === 'bend' && f.theta < 89.9 * DEG ? [s.down(cx, yP - 118, `F_max = ${force(Fmax)}`)] : [],
+    vectors: f.phase === 'bend' && f.theta < 89.9 * DEG ? [s.down(cx, yP - uPunchH(sc) - 26, `F_max = ${force(Fmax)}`)] : [],
     labels: [
       { at: { x: s.X(cx), y: s.Y(yP - 40), z: s.cut }, text: 'Punch', tone: 'part' },
       { at: { x: s.X(cx + 190), y: s.Y(sc.y0 + 50), z: s.cut }, text: `U-die, W = ${fmt(p.Wdie, 4)} mm`, tone: 'part' },

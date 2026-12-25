@@ -279,7 +279,8 @@ export function vacuumLayout(c: CastCtx) {
   const yMB = 214; // mould bottom = chamber floor level of the channel entry
   const yBath0 = 300;
   const bathW = 236;
-  const u = tm.fillPhase;
+  // slow motion while the melt spreads over the cavity floor; u is the share of the real pouring time
+  const u = tm.fillPhase < 0.3 ? (tm.fillPhase * 2) / 3 : 0.2 + 0.8 * ((tm.fillPhase - 0.3) / 0.7) ** 1.7;
   const solid = tm.solidPhase > 0;
   // channel and runner first, then the cavity at constant Q (volume-true level)
   const chanU = clamp(u / 0.2, 0, 1);

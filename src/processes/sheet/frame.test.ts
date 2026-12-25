@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { polylineLength } from '../../core/geometry2d';
 import { linspace } from '../../core/numeric';
-import { beadFrame, beadScene, deepFrame, deepScene, guillotineFrame, ironFrame, ironScene, mandrelR, nestFrame, nestLayout, rollBendFrame, shearFrame, spinFrame, spinScene, stretchFrame, uFrame, uScene, vbendFrame, vbendScene } from './scene';
+import { beadFrame, beadScene, deepFrame, deepScene, guillotineFrame, ironFrame, ironScene, mandrelR, nestFrame, nestLayout, rollBendFrame, shearFrame, spinFrame, spinScene, stretchFrame, uFrame, uScene, uTimeline, vbendFrame, vbendScene } from './scene';
 
 describe('deep drawing', () => {
   it('blank surface area is conserved and the flange is fully drawn in at the end', () => {
@@ -57,7 +57,7 @@ describe('stretch forming', () => {
   it('sheet length follows l0 → l and thickness × length stays constant', () => {
     for (const p of [0.3, 0.7, 1]) {
       const f = stretchFrame(500, 1000, 1080, 10, p);
-      expect(f.lengthRatio).toBeCloseTo(1 + p * 0.08, 3);
+      expect(f.lengthRatio).toBeCloseTo(1 + p ** 2 * 0.08, 3);
       expect(f.thicknessPx * polylineLength(f.sheet)).toBeCloseTo(10 * 454, 0);
     }
   });
@@ -84,6 +84,14 @@ describe('U-die (channel) bending', () => {
     const mid = uFrame(sc, 0.4);
     expect(mid.theta).toBeGreaterThan(0);
     expect(mid.theta).toBeLessThan(Math.PI / 2);
+  });
+  it('U channel leaves the die upright and stays inside the die opening until it is free', () => {
+    const sc = uScene(25, 8, 2, 11, 3);
+    const cx = (uFrame(sc, 0).sheet[0].x + uFrame(sc, 0).sheet.at(-1)!.x) / 2;
+    const first = uFrame(sc, uTimeline.end('bend') + 1e-9).sheet;
+    expect(Math.abs(first[1].x - first[0].x)).toBeLessThan(0.05); // the leg stands straight up when the eject starts
+    for (const p of linspace(uTimeline.end('bend') + 1e-9, 1, 61))
+      for (const q of uFrame(sc, p).sheet) if (q.y > sc.y0 + 0.01) expect(Math.abs(q.x - cx) + sc.tPx / 2).toBeLessThan(sc.wp / 2 + sc.c + 0.05);
   });
 });
 

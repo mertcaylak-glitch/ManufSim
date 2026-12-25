@@ -1,5 +1,6 @@
 import type { ComputeResult } from '../core/types';
 import { fmt } from '../core/format';
+import { Fold } from './Fold';
 import { Tex } from './Tex';
 
 const LEVEL: Record<string, string> = { error: 'Error', warn: 'Warning', info: 'Note' };
@@ -28,15 +29,19 @@ function Outputs({ list }: { list: ComputeResult['outputs'] }) {
   );
 }
 
-/** Warnings, then the main results; the remaining results fold away under "All results". */
+const count = (n: number, one: string) => (n === 0 ? '' : `${n} ${one}${n === 1 ? '' : 's'}`);
+
+/** Warnings and main results are open at the start; the remaining results are not. */
 export function ResultsPanel({ result }: { result: ComputeResult }) {
   const outs = result.outputs;
   const marked = outs.filter((o) => o.primary);
   const main = marked.length > 0 ? marked : outs.slice(0, 4);
   const rest = outs.filter((o) => !main.includes(o));
+  const notes = result.warnings.filter((w) => w.level === 'info').length;
   return (
     <>
       {result.warnings.length > 0 && (
+        <Fold id="results:notes" title="Notes and warnings" startOpen now={[count(result.warnings.length - notes, 'warning'), count(notes, 'note')].filter(Boolean).join(', ')}>
         <ul className="warnings">
           {result.warnings.map((w, i) => (
             <li key={i} className={`warn-${w.level}`}>
@@ -45,13 +50,17 @@ export function ResultsPanel({ result }: { result: ComputeResult }) {
             </li>
           ))}
         </ul>
+        </Fold>
       )}
-      <Outputs list={main} />
+      {main.length > 0 && (
+        <Fold id="results:main" title="Main results" startOpen now={`${main.length} values`}>
+          <Outputs list={main} />
+        </Fold>
+      )}
       {rest.length > 0 && (
-        <details className="more-results">
-          <summary>All results ({outs.length})</summary>
+        <Fold id="results:rest" title="More results" now={`${rest.length} values`}>
           <Outputs list={rest} />
-        </details>
+        </Fold>
       )}
     </>
   );

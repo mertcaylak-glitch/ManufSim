@@ -17,6 +17,8 @@ const PATHS = {
   ),
   check: <path d="M3.2 8.4l3.1 3.1 6.5-6.8" />,
   menu: <path d="M2.5 4.2h11M2.5 8h11M2.5 11.8h11" />,
+  sides: <path d="M8.2 3.5L3.7 8l4.5 4.5M12.7 3.5L8.2 8l4.5 4.5" />,
+  chevron: <path d="M6 3.5L10.5 8 6 12.5" />,
   close: <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />,
   eye: (
     <>

@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { InputField, SelectField, Values } from '../core/types';
 import { isVisible, num, str } from '../core/values';
+import { Fold } from './Fold';
 import { NumberInput } from './NumberInput';
 
 function SelectInput({ field, value, onChange }: { field: SelectField; value: string; onChange: (v: string) => void }) {
@@ -31,10 +32,12 @@ function SelectInput({ field, value, onChange }: { field: SelectField; value: st
 export const isOptionalCheck = (f: InputField): boolean => f.kind === 'number' && /\(0 = (not checked|no limit|estimate|not given|off|none)\)/.test(f.label);
 
 export function InputPanel({
+  modId,
   fields,
   values,
   onChange,
 }: {
+  modId: string;
   fields: InputField[];
   values: Values;
   onChange: (key: string, v: number | string) => void;
@@ -68,21 +71,23 @@ export function InputPanel({
     );
   const set = optional.filter((f) => num(values, f.key) !== 0).length;
 
+  /** The choice made in a group, readable while the group is closed. */
+  const choice = (list: InputField[]) => {
+    const f = list.find((x): x is SelectField => x.kind === 'select');
+    return f?.options.find((o) => o.value === str(values, f.key))?.label;
+  };
+
   return (
     <>
       {groups.map((g) => (
-        <fieldset key={g.name} className="group">
-          <legend>{g.name}</legend>
+        <Fold key={g.name} id={`${modId}:${g.name}`} title={g.name} now={choice(g.fields)}>
           {g.fields.map(field)}
-        </fieldset>
+        </Fold>
       ))}
       {optional.length > 0 && (
-        <details className="group optional" open={set > 0}>
-          <summary>
-            Optional checks <span className="fine">{set > 0 ? `${set} of ${optional.length} set` : `${optional.length}, off`}</span>
-          </summary>
+        <Fold id={`${modId}:optional`} title="Optional checks" now={set > 0 ? `${set} of ${optional.length} set` : `${optional.length}, off`}>
           {optional.map(field)}
-        </details>
+        </Fold>
       )}
     </>
   );

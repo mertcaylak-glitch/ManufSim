@@ -6,7 +6,7 @@ import { mirrorX, rect, type Scene, type Shape } from '../../core/shapes';
 import { P, axis, box, circ, clipTo, dim, lead, line, place, poly, roll, rotArrow, scaleBar, sheetBody, spring, txt, vec } from '../../core/tech';
 import { bendAngle, springback, type SheetParams } from './model';
 import { PW, PX, bendZone, chart, crossMarks, forceDown, overlay, rows, symBend, type Drawing } from './panels';
-import { uTools, vTools, wipeScale, wipeTools } from './tools';
+import { uPunchH, uTools, vTools, wipeScale, wipeTools } from './tools';
 import { VIEW, beadFrame, beadScene, beadTimeline, bendTimeline, rollBendFrame, rollBendTimeline, uFrame, uScene, uTimeline, vTheta, vbendFrame, vbendScene, wipeFrame } from './scene';
 
 const { cx } = VIEW;
@@ -138,6 +138,7 @@ export function drawU({ p, progress, Fmax, tPx }: BendCtx): Drawing {
   const F = f.phase === 'bend' ? fc.at(u) : 0;
   const { left, punch, xw, yB, padW } = uTools(sc, f);
   const yP = f.yPunch;
+  const hP = uPunchH(sc);
   const e = uTimeline.e(progress, 'spring');
   const g: Shape[] = [
     box(cx - 238, yB, 476, 400, 'steel', { stroke: 'edge' }),
@@ -149,14 +150,14 @@ export function drawU({ p, progress, Fmax, tPx }: BendCtx): Drawing {
     spring(cx + padW * 0.62, f.yPad + 20, yB, 20, 6),
     sheetBody(f.sheet, t, 'work'),
     ...crossMarks(f.sheet, t, Math.max(8, t)),
-    box(cx - 18, yP - 492, 36, 402, 'steel', { cyl: 'y', stroke: 'edge' }),
-    box(cx - wp / 2 - 8, yP - 104, wp + 16, 13, 'steel', { stroke: 'edge' }),
+    box(cx - 18, yP - hP - 400, 36, 402, 'steel', { cyl: 'y', stroke: 'edge' }),
+    box(cx - wp / 2 - 8, yP - hP - 12, wp + 16, 13, 'steel', { stroke: 'edge' }),
     poly(punch, 'tool', { stroke: 'edge', w: 1.2, at: P(cx, yP) }),
     axis(P(cx, -80), P(cx, yB + 12)),
-    ...forceDown(cx + wp / 2 + 30, yP - 148, F / (Fmax || 1)),
+    ...forceDown(cx + wp / 2 + 30, yP - hP - 44, F / (Fmax || 1)),
     dim(P(xw, yB), P(cx + wp / 2 + c, yB), -15, `W = ${fmt(p.Wdie, 4)} mm`),
     lead(P(cx - 200, y0 + 60), P(cx - 222, yB - 10), 'Die', 'start'),
-    lead(P(cx - wp / 2 - 2, yP - 98), P(cx - wp / 2 - 44, yP - 90), 'Punch', 'end'),
+    lead(P(cx - wp / 2 - 2, yP - hP - 6), P(cx - wp / 2 - 44, Math.max(yP - hP + 2, -34)), 'Punch', 'end'),
     lead(P(cx + padW - 6, f.yPad + 10), P(cx + 138, yB - 10), 'Pressure pad', 'start'),
   ];
   const legMm = 4 * p.t + p.Ri;

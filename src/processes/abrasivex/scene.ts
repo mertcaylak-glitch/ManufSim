@@ -63,7 +63,7 @@ function dressingScene(p: number): Scene {
     box(tip.x - 8, tip.y + 11, 16, 44, 'steel', { cyl: 'y', stroke: 'edge' }),
     vec(P(tip.x + dir * 16, tip.y + 36), P(tip.x + dir * 44, tip.y + 36), 'velocity', undefined),
     txt(x0 + w / 2, 296, 'Face view, traverse f_d per revolution', 'middle', 'note'),
-    lead(P(tip.x + 3, tip.y + 8), P(x0 + w + 40, 244), 'Single-point diamond', 'start'),
+    lead(P(tip.x + 3, tip.y + 8), P(x0 + w + 40, 268), 'Single-point diamond', 'start'),
   ];
   // grains under the diamond: dull (flat) → fractured (sharp)
   const zx = 652;
@@ -78,7 +78,7 @@ function dressingScene(p: number): Scene {
     if (!sharp) z.push(line([P(g.x - 9, g.y + 12), P(g.x + 8, g.y + 12)], 'force', 1.8));
   }
   shapes.push(
-    ...inset(556, 40, 192, 112, 'Grains at the wheel surface', [box(556, 62, 192, 52, 'ceramic'), ...z, vec(P(700, 142), P(662, 142), 'velocity'), txt(600, 146, 'sharp', 'middle', 'note'), txt(728, 146, 'dull', 'middle', 'note')]),
+    ...inset(556, 40, 192, 128, 'Grains at the wheel surface', [box(556, 62, 192, 52, 'ceramic'), ...z, vec(P(686, 158), P(624, 158), 'velocity'), txt(596, 162, 'sharp', 'middle', 'note'), txt(714, 162, 'dull', 'middle', 'note')]),
   );
   return {
     shapes,
@@ -147,14 +147,14 @@ function threadGrindingScene(p: number): Scene {
     poly([P(xW - 34, tip - Rw), P(xW + 34, tip - Rw), P(xW + 34, tip - h - 11), P(xW + pitch / 2 + 1, tip - h - 2), P(xW + 1.3, tip), P(xW - 1.3, tip), P(xW - pitch / 2 - 1, tip - h - 2), P(xW - 34, tip - h - 11)], 'wheel', { stroke: 'edge', w: 1.2, at: P(xW, tip) }),
     box(xW - 46, tip - Rw + 22, 92, 24, 'steel', { cyl: 'x', stroke: 'edge' }),
     ...swarf(P(xW, tip - 2), 0.2, p * 40, { n: 12, speed: 70, spread: 0.8 }),
-    vec(P(xW + 52, tip - 70), P(xW + 90, tip - 70), 'velocity'),
-    txt(xW + 96, tip - 66, '1 pitch / rev', 'start'),
+    vec(P(xW + 42, tip - 48), P(xW + 80, tip - 48), 'velocity'),
+    txt(xW + 86, tip - 44, '1 pitch / rev', 'start'),
     { k: 'line', pts: arcPts(86, cy, 30, -1.8, 1.5, 16).map((q) => P(86 + (q.x - 86) * 0.36, q.y)), stroke: 'velocity', w: 1.6 },
     poly([P(84, cy + 32), P(94, cy + 28), P(88, cy + 21)], 'velocity'),
-    lead(P(xW - 20, tip - 60), P(Math.max(86, xW - 104), 60), 'Wheel dressed to the 60° profile', 'middle'),
+    lead(P(xW - 20, tip - 60), P(Math.max(98, xW - 104), 60), 'Wheel dressed to the 60° profile', 'middle'),
     ...(turns > 3 ? [dim(P(xW - 2 * pitch, cy + R + 4), P(xW - pitch, cy + R + 4), -12, 'p')] : []),
   ];
-  if (xW < 470)
+  {
     shapes.push(
       ...inset(596, 12, 152, 112, 'Plunge: multi-rib wheel', [
         poly([P(622, 34), P(722, 34), P(722, 62), ...Array.from({ length: 8 }, (_, i) => [P(722 - i * 12.5, 62), P(715.7 - i * 12.5, 73)]).flat(), P(622, 62)], 'wheel', { stroke: 'edge' }),
@@ -162,6 +162,7 @@ function threadGrindingScene(p: number): Scene {
         vec(P(672, 26), P(672, 42), 'velocity'),
       ]),
     );
+  }
   return {
     shapes,
     view: 'Side view, single-rib traverse grinding',
@@ -220,7 +221,7 @@ function coatedAbrasiveScene(p: number): Scene {
     vec(P(250, a.y - R - 14), P(292, a.y - R - 14), 'velocity'),
     txt(246, a.y - R - 11, 'belt, 10–50 m/s', 'end'),
     ...swarf(P(206, yW + 1), Math.PI - 0.1, p * 46, { n: 14, speed: 80, spread: 0.4 }),
-    lead(P(206, yB - 10), P(170, 250), 'Support platen', 'middle'),
+    lead(P(206, yB - 10), P(132, 250), 'Support platen', 'middle'),
   ];
   // structure of the belt
   const x0 = 486;

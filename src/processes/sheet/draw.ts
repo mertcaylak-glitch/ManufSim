@@ -215,10 +215,13 @@ function drawGuillotine(p: SheetParams, result: ComputeResult, progress: number)
     line([P(bx1, f.edgeY(bx1)), P(bx1 + 26, f.edgeY(bx1))], 'ink', 0.7, { dash: '4 3' }),
   ];
   if (f.contact) g.push(line([P(f.contact[0], f.edgeY(f.contact[0])), P(f.contact[1], f.edgeY(f.contact[1]))], 'crack', 3.4));
-  if (f.contact && p.lambda > 0) g.push(txt((f.contact[0] + f.contact[1]) / 2, f.edgeY((f.contact[0] + f.contact[1]) / 2) - 16, `l = T/tan α = ${fmt(Math.min(ga.l, L), 3)} mm`, 'middle', 'title'));
+  if (f.contact && p.lambda > 0) {
+    const xc = (f.contact[0] + f.contact[1]) / 2;
+    g.push(lead(P(xc, f.edgeY(xc)), P(Math.min(xc, bx1 - 70), yB + 46), `l = T/tan α = ${fmt(Math.min(ga.l, L), 3)} mm`, 'middle'));
+  }
   g.push(
     vec(P(cx + 60, blade - 46), P(cx + 60, blade - 8), 'force', undefined, 2.4),
-    lead(P(bx0 + 40, f.edgeY(bx0 + 40) - 24), P(bx0 + 10, blade - 20), 'Upper blade', 'end'),
+    lead(P(bx1 - 8, f.edgeY(bx1) - 22), P(bx1 + 24, f.edgeY(bx1) - 32), 'Upper blade', 'start'),
     lead(P(bx1 - 20, yB + 4), P(bx1 + 10, yB + 40), 'Lower blade', 'start'),
     txt(bx1 - 6, f.edgeY(bx1) - 2 - (p.lambda > 3 ? 12 : 16), `α = ${fmt(p.lambda, 3)}°`, 'end'),
   );

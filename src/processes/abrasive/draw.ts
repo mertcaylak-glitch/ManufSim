@@ -139,8 +139,9 @@ function tableMain(f: TableFrame, g: GrindValues, kind: 'traverse' | 'plunge' | 
   if (f.contact) out.push(...swarf(f.sparkFrom, f.sparkDir, progress * 26, { n: 16, speed: 110, spread: 0.45, g: 50 }));
   // motion and dimensions
   const vy = yBot + 50;
-  if (!f.dwell) out.push(vec(P(f.xWork + f.wWork / 2 - f.dir * 24, vy), P(f.xWork + f.wWork / 2 + f.dir * 24, vy), 'velocity'), txt(f.dir > 0 ? Math.min(f.xWork + f.wWork / 2 + 30, MW - 120) : Math.max(f.xWork + f.wWork / 2 - 30, 100), vy + 4, `v_w = ${fmt(g.vw, 3)} m/min`, f.dir > 0 ? 'start' : 'end'));
-  else out.push(txt(f.xWork + f.wWork / 2, vy + 4, kind === 'plunge' ? 'reversal, wheel feeds down by d' : 'reversal, cross-feed f', 'middle', 'note'));
+  const xv = clamp(f.xWork + f.wWork / 2, 128, MW - 222); // clear of the edge and of the label of the chuck
+  if (!f.dwell) out.push(vec(P(xv - f.dir * 24, vy), P(xv + f.dir * 24, vy), 'velocity'), txt(xv + f.dir * 30, vy + 4, `v_w = ${fmt(g.vw, 3)} m/min`, f.dir > 0 ? 'start' : 'end'));
+  else out.push(txt(xv, vy + 4, kind === 'plunge' ? 'reversal, wheel feeds down by d' : 'reversal, cross-feed f', 'middle', 'note'));
   out.push(txt(c.x, f.yCenter - f.rW - 24, `V = ${fmt(g.V, 3)} m/s`, 'middle'));
   out.push(lead(P(c.x - f.rW * 0.5, c.y + f.rW * 0.62), P(20, f.yCenter - f.rW * 0.86), `Wheel Ø${fmt(g.D, 3)} × ${fmt(g.w, 3)} mm`, 'start'));
   out.push(lead(P(xEnd - 8, yBot + 8), P(MW - 10, yBot + 64), 'Magnetic chuck', 'end'));
@@ -242,7 +243,7 @@ function externalPlan(x: number, y: number, w: number, h: number, g: GrindValues
   out.push(poly([P(xw, yc - r - dd), P(x1, yc - r - dd), P(x1, yc + r + dd), P(xw, yc + r + dd)], 'work', { stroke: 'edge', w: 1, cyl: 'x' }));
   for (const [cx, s] of [[x0, -1], [x1, 1]] as const) out.push(poly([P(cx, yc), P(cx + s * 14, yc - 9), P(cx + s * 14, yc + 9)], 'steel', edge(0.9)), box(s < 0 ? cx - 34 : cx + 14, yc - 11, 20, 22, 'frame', edge(0.9)));
   out.push(box(x0 + 2, yc - r - 12, 8, 2 * r + 24, 'steel', edge(0.8)), axis(P(x + 6, yc), P(x + w - 6, yc)));
-  out.push(vec(P(xw - 16, y + h - 12), P(xw + 16, y + h - 12), 'velocity'), txt(x + 8, y + h - 8, 'traverse', 'start', 'note'));
+  out.push(vec(P(xw - 16, y + h - 12), P(xw + 16, y + h - 12), 'velocity'), txt(xw + (u < 0.5 ? 22 : -22), y + h - 8, 'traverse', u < 0.5 ? 'start' : 'end', 'note'));
   out.push(txt(x0 + 14, yc + r + 18, 'dog', 'start', 'note'));
   return inset(x, y, w, h, 'Plan view, wheel traverses along the work', out);
 }
@@ -272,9 +273,9 @@ function internalMain(g: GrindValues, progress: number): Shape[] {
   out.push(...swarf(P(f.contactX - 2, f.yC + 2), Math.PI / 2 + 0.9, progress * 26, { n: 12, speed: Math.min(70, f.rBore * 0.8), spread: 0.4, g: 20 }));
   out.push(
     txt(cB.x, f.yC - rO - 52, `v_w = ${fmt(g.vw, 3)} m/min`),
-    lead(P(cW.x - f.rW * 0.4, cW.y - f.rW * 0.5), P(cB.x + 40, f.yC - rO - 22), `Wheel Ø${fmt(g.D, 3)} mm`, 'start'),
+    lead(P(cW.x - f.rW * 0.4, cW.y - f.rW * 0.5), P(MW - 8, f.yC - rO - 34), `Wheel Ø${fmt(g.D, 3)} mm`, 'end'),
     lead(P(cB.x - rO + 10, cB.y + 18), P(20, f.yC + rO + 46), `Bore Ø${fmt(g.Dw, 3)} mm in a three-jaw chuck`, 'start'),
-    lead(P(f.contactX, f.yC), P(MW - 12, f.yC + rO + 20), `D_e = D·D_w/(D_w − D) = ${mm(g.De)}`, 'end'),
+    lead(P(f.contactX, f.yC), P(MW - 12, f.yC + rO + 46), `D_e = D·D_w/(D_w − D) = ${mm(g.De)}`, 'end'),
   );
   return out;
 }
@@ -295,7 +296,7 @@ function internalSection(x: number, y: number, w: number, h: number, g: GrindVal
   // the wheel runs on the lower wall (the contact of the end view seen from above)
   out.push(box(xw - ww / 2, yc + rb - 2 * rw, ww, 2 * rw, 'wheel', edge()), box(xw + ww / 2, yc + rb - rw - 4, x + w - (xw + ww / 2), 8, 'steel', { cyl: 'x', ...edge(0.9) }));
   out.push(axis(P(x + 8, yc), P(x + w - 8, yc)), vec(P(xw - 18, y + 28), P(xw + 18, y + 28), 'velocity', undefined, 1.4));
-  out.push(lead(P(xw + ww / 2 + 14, yc + rb - rw), P(x + w - 12, y + h - 12), 'Wheel on a quill', 'end'));
+  out.push(lead(P(xw + ww / 2 + 14, yc + rb - rw), P(x + w - 12, y + h - 5), 'Wheel on a quill', 'end'));
   return inset(x, y, w, h, 'Axial section, wheel oscillates along the bore', out);
 }
 
@@ -321,7 +322,7 @@ function centerlessMain(g: GrindValues, progress: number): Shape[] {
   out.push(...swarf(P(f.contactG.x, f.contactG.y + 3), Math.PI / 2 - 0.15, progress * 26, { n: 14, speed: 90, spread: 0.3, g: 20 }));
   out.push(line([P(f.xw, f.yG), P(f.xw, f.yw)], 'ink', 0.8), dim(P(f.xw + f.rWk + 18, f.yw), P(f.xw + f.rWk + 18, f.yG), -6, ''), txt(f.xw + f.rWk + 30, (f.yw + f.yG) / 2 + 4, 'h', 'start'));
   out.push(
-    txt(f.xG, f.yG - f.rW - 24, `V = ${fmt(g.V, 3)} m/s`),
+    txt(f.xG - f.rW * 0.45, f.yG - f.rW - 24, `V = ${fmt(g.V, 3)} m/s`),
     lead(P(f.xG - f.rW * 0.5, f.yG + f.rW * 0.6), P(18, f.yG + f.rW + 26), `Grinding wheel Ø${fmt(g.D, 3)} mm`, 'start'),
     lead(P(f.xR + f.rR * 0.6, f.yG - f.rR * 0.6), P(MW - 8, f.yG - f.rR - 30), 'Regulating wheel (rubber bond)', 'end'),
     lead(P(f.xw, f.blade[2].y - 6), P(f.xw + 30, H - 14), 'Work rest blade', 'start'),

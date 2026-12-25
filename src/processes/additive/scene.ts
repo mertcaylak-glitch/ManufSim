@@ -99,10 +99,10 @@ export interface LayerStage {
   dt: number;
 }
 
-/** Stages of two layers with their real durations (s); the Z step / recoat gets at least 3 % of the view. */
+/** Stages of two layers with their real durations (s); the Z step gets at least 3 % of the view, a recoat about 8 % (else it is over in a blink). */
 function twoLayers(path: number, vs: number, tL: number, fff: boolean, n: number, per = 0): { stages: LayerStage[]; T: number } {
   const scan = path / vs;
-  const minZ = 0.03 * 2 * scan;
+  const minZ = (fff ? 0.06 : 0.2) * scan;
   const tz = Math.max(tL, minZ);
   const stages: LayerStage[] = fff
     ? [

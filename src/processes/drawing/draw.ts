@@ -283,13 +283,14 @@ function singleDie(p: DrawParams, sol: DrawSolution, progress: number, o: DrawOp
   const xd = tube ? Math.max(f.back + 18, 60) : 64;
   if (xd < d.xFace - 34) {
     g.push(dim(P(xd, CY - h0), P(xd, CY + h0), 0.1, ''), txt(xd + 2, CY - h0 - 8, tube ? `Ø${fmt(p.D0, 3)} × ${fmt(p.t0 ?? 0, 3)} mm` : `Ø${fmt(p.D0, 3)} mm`));
-    if (!f.parted) g.push(vec(P(xd - 14, CY + h0 + 13), P(xd + 10, CY + h0 + 13), 'velocity'), txt(xd - 14, CY + h0 + 29, `v₀ = ${fmt(sol.vEntry, 3)} m/s`, 'start'));
+    if (!f.parted) g.push(vec(P(xd - 14, CY + h0 + 13), P(xd + 10, CY + h0 + 13), 'velocity'), txt(Math.min(xd - 14, d.xFace - 106), CY + h0 + 29, `v₀ = ${fmt(sol.vEntry, 3)} m/s`, 'start'));
   }
   if (!sc.broken) {
     const xo = Math.min(d.xBack + 42, (d.xBack + 15 + f.front - 24) / 2);
     g.push(dim(P(xo, CY - hf), P(xo, CY + hf), 0.1, ''), txt(Math.max(xo, d.xBack + 22 + (tube ? 38 : 24)), CY - hf - 30, tube ? `Ø${fmt(p.Df, 3)} × ${fmt(p.tf ?? 0, 3)} mm` : `Ø${fmt(p.Df, 3)} mm`), line([P(xo, CY - hf - 26), P(xo, CY - hf - 2)], 'ink', 0.6, { note: true }));
     const L = clamp(24 * sc.R, 24, 72);
-    if (progress > T_LOAD) g.push(vec(P(f.front - 8, CY - hf - 37), P(f.front - 8 + L, CY - hf - 37), 'velocity'), txt(f.front - 8, CY - hf - 46, `v = ${fmt(p.vExit, 3)} m/s`, 'start'));
+    const xv = Math.max(f.front - 8, d.xBack + 122); // right of the label of the casing
+    if (progress > T_LOAD) g.push(vec(P(xv, CY - hf - 37), P(xv + L, CY - hf - 37), 'velocity'), txt(xv, CY - hf - 46, `v = ${fmt(p.vExit, 3)} m/s`, 'start'));
   } else if (f.neck) {
     const x = f.neck.x;
     g.push(lead(P(x, CY - productRadius(sc, f, x - 0.01) - 1), P(Math.max(x, d.xBack + 60), yTop + 32), f.parted ? 'Ductile fracture at the die exit' : 'Necking: σ reaches Y_f', 'start'));

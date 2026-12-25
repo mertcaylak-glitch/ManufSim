@@ -161,7 +161,7 @@ function passesScene(p: MachParams, progress: number, turns: number): Body {
     parts: [
       ...L.chuck(R, R + 22),
       { id: 'bar', role: 'work', mesh: L.cyl(f.xFace, f.xEnd, R), conserving: true },
-      ...(split - f.xEnd > 0.01 ? [{ id: 'ahead', role: 'work' as const, mesh: L.cyl(f.xEnd, split, rAhead), conserving: true }] : []),
+      ...(split - f.xEnd > 0.01 ? [{ id: 'ahead', role: f.index === f.shown[0] ? ('work' as const) : ('fresh' as const), mesh: L.cyl(f.xEnd, split, rAhead), conserving: true }] : []),
       ...(f.xStart - split > 0.01 ? [{ id: 'machined', role: 'fresh' as const, mesh: L.cyl(split, f.xStart, rNow), conserving: true }] : []),
       ...L.chalk('mark', f.xFace + 20, f.xEnd, R),
       ...L.chalk('mark-ahead', f.xEnd, split, rAhead),

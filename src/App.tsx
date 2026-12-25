@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { Reveal } from './components/Fold';
 import { Icon } from './components/Icon';
 import { ProcessShell } from './components/ProcessShell';
+import { SideToggle, useCollapsed } from './components/SideToggle';
 import { TechDefs } from './components/svg/TechDefs';
 import { loadJSON, saveJSON, type ModuleState } from './core/persist';
 import { parseShareHash, type SharedView } from './core/shareUrl';
@@ -52,6 +54,9 @@ export default function App() {
     return PROCESS_MODULES.some((m) => m.id === saved) ? (saved as string) : PROCESS_MODULES[0].id;
   });
 
+  // the menu shows the main headings; pressing one opens its processes and closes the others
+  const [openCat, setOpenCat] = useState<Category | null>(null);
+  const [menuAway, toggleMenu] = useCollapsed('menu');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -151,7 +156,7 @@ export default function App() {
   const activeShared = shared && shared.moduleId === active.id ? shared : undefined;
 
   return (
-    <div className="app">
+    <div className={menuAway ? 'app menu-away' : 'app'}>
       <TechDefs />
 
       <header className="mobile-bar">
@@ -189,6 +194,7 @@ export default function App() {
       >
         <div className="brand">
           <h1>ManufSim</h1>
+          <span className="rail-label" aria-hidden="true">Menu</span>
           <div className="brand-actions">
             <button type="button" className="theme-toggle" onClick={toggleTheme}>
               <span className="theme-opt-to-light">
@@ -198,6 +204,7 @@ export default function App() {
                 <Icon name="moon" /> Dark
               </span>
             </button>
+            <SideToggle name="Menu" side="left" collapsed={menuAway} controls="proc-nav" onToggle={toggleMenu} />
             <button
               ref={closeBtnRef}
               type="button"
@@ -209,32 +216,50 @@ export default function App() {
             </button>
           </div>
         </div>
-        <nav className="proc-nav" aria-label="Manufacturing processes">
-          {groups.map((g) => (
-            <div key={g.cat} className="nav-group">
-              <span className="nav-group-label">{CATEGORY_LABELS[g.cat]}</span>
-              <ul>
-                {g.mods.map((m) => {
-                  const selected = m.id === active.id;
-                  return (
-                    <li key={m.id}>
-                      <button
-                        type="button"
-                        className={selected ? 'nav-item active' : 'nav-item'}
-                        aria-current={selected ? 'page' : undefined}
-                        onClick={() => {
-                          setActiveId(m.id);
-                          if (isMobile) setDrawerOpen(false);
-                        }}
-                      >
-                        {NAV_LABELS[m.id] ?? m.name}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
+        <nav id="proc-nav" className="proc-nav" aria-label="Manufacturing processes">
+          {groups.map((g) => {
+            const open = openCat === g.cat;
+            const here = active.category === g.cat;
+            return (
+              <div key={g.cat} className="nav-group">
+                <button
+                  type="button"
+                  className={here ? 'nav-head here' : 'nav-head'}
+                  aria-expanded={open}
+                  aria-controls={`nav-${g.cat}`}
+                  onClick={() => setOpenCat(open ? null : g.cat)}
+                >
+                  <span className="fold-text">
+                    {CATEGORY_LABELS[g.cat]}
+                    {here && !open && <span className="fold-now">{NAV_LABELS[active.id] ?? active.name}</span>}
+                  </span>
+                  <Icon name="chevron" />
+                </button>
+                <Reveal id={`nav-${g.cat}`} open={open}>
+                <ul>
+                  {g.mods.map((m) => {
+                    const selected = m.id === active.id;
+                    return (
+                      <li key={m.id}>
+                        <button
+                          type="button"
+                          className={selected ? 'nav-item active' : 'nav-item'}
+                          aria-current={selected ? 'page' : undefined}
+                          onClick={() => {
+                            setActiveId(m.id);
+                            if (isMobile) setDrawerOpen(false);
+                          }}
+                        >
+                          {NAV_LABELS[m.id] ?? m.name}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                </Reveal>
+              </div>
+            );
+          })}
         </nav>
       </aside>
 
