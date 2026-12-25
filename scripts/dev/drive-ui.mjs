@@ -1,6 +1,6 @@
 // Uses the built app like a person would, in headless Chrome (no window opens): picks options, types numbers, reads results.
 //   node scripts/dev/drive-ui.mjs <webdir> <outdir> <script.json>
-// script: [{ "open": "#m=machining" }, { "select": ["Machining operation", "passes"] }, { "type": ["Final diameter", 60] },
+// script: [{ "open": "#m=machining" }, { "op": ["machining", "passes"] }, { "select": ["Speed given as", "V"] }, { "type": ["Final diameter", 60] },
 //          { "click": "Step-by-step solution" }, { "read": ".outputs" }, { "shot": "name", "size": [1440, 900], "full": true }]
 // GPU=1 uses the real graphics card (needed for the films).
 // Labels are matched by their beginning. The web folder can be dist/ or the one inside ManufSim.app.
@@ -59,6 +59,7 @@ for (const step of JSON.parse(readFileSync(file, 'utf8'))) {
   try {
     if (step.open !== undefined) { await send('Page.navigate', { url: 'about:blank' }); await send('Page.navigate', { url: base + step.open }); await sleep(900); }
     if (step.select) await evaluate(`(() => { const el = ${field(step.select[0])}; ${setter('HTMLSelectElement', step.select[1])}; el.dispatchEvent(new Event('change', { bubbles: true })); if (el.value !== ${JSON.stringify(step.select[1])}) throw new Error('no option ' + ${JSON.stringify(step.select[1])}); })()`);
+    if (step.op) await evaluate(`(() => { const b = document.querySelector('.nav-item[data-mod="${step.op[0]}"][data-op="${step.op[1]}"]'); if (!b) throw new Error('no operation'); b.click(); })()`);
     if (step.type) await evaluate(`(() => { const el = ${field(step.type[0])}; el.focus(); ${setter('HTMLInputElement', step.type[1])}; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); el.blur(); })()`);
     if (step.click) await evaluate(`(() => { const b = [...document.querySelectorAll('button,summary,[role=tab]')].find((x) => x.textContent.trim().startsWith(${JSON.stringify(step.click)}) || x.title.startsWith(${JSON.stringify(step.click)})); if (!b) throw new Error('no button ' + ${JSON.stringify(step.click)}); b.click(); })()`);
     if (step.seek !== undefined) await evaluate(`(() => { const el = document.querySelector('input[type=range]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(${step.seek} * Number(el.max || 1))); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); })()`);

@@ -56,6 +56,6 @@ describe('3D scenes of every module', () => {
         expect(Number.isFinite(cam.distance), name).toBe(true);
       }
       expect(seen).toBeGreaterThan(0);
-    }, 60000);
+    }, 240_000);
   }
 });

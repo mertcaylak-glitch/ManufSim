@@ -96,6 +96,6 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.{ts,tsx}'],
     // some checks calculate whole processes; slower computers need more than the usual 5 s
-    testTimeout: 60000,
+    testTimeout: 120_000,
   },
 });

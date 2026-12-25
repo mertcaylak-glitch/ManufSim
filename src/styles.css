@@ -237,7 +237,7 @@ body {
 
 .app {
   display: grid;
-  grid-template-columns: var(--menu, 180px) minmax(0, 1fr);
+  grid-template-columns: var(--menu, 212px) minmax(0, 1fr);
   gap: 14px;
   max-width: 1640px;
   margin: 0 auto;
@@ -477,10 +477,71 @@ body {
   margin: 0;
 }
 
-.proc-nav ul {
+.nav-sub {
+  margin-left: 8px;
+}
+
+.nav-sub .nav-head {
+  padding-block: 5px;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.nav-ops {
   list-style: none;
-  margin: 0 0 6px 12px;
-  padding: 0;
+  margin: 1px 0 8px 15px;
+  padding: 0 0 0 5px;
+  border-left: 1px solid var(--border);
+}
+
+.nav-ops .nav-item {
+  font-size: 0.79rem;
+}
+
+/* full name of the operation, with its explanation */
+.about-op {
+  margin: 6px 0 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.about-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(260px, 40%), 1fr));
+  gap: 14px 28px;
+  margin-top: 12px;
+}
+
+.about-parts h4,
+.about-calc h4 {
+  margin: 0 0 3px;
+  color: var(--accent);
+  font-size: 0.8rem;
+}
+
+.about-parts p {
+  max-width: 68ch;
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.about-calc {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.about-calc .about {
+  margin: 0;
+}
+
+/* the group of the drawing above the name of the operation */
+.stage-module {
+  display: block;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 500;
 }
 
 .nav-item {
@@ -519,7 +580,22 @@ body {
   align-items: start;
 }
 
+.shell.no-inputs {
+  grid-template-columns: minmax(0, 1fr) var(--results, 252px);
+  grid-template-areas:
+    "stage results"
+    "details results";
+}
+
 @media (max-width: 1399px) {
+  .shell.no-inputs {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "stage"
+      "results"
+      "details";
+  }
+
   .shell {
     grid-template-columns: var(--inputs, 268px) minmax(0, 1fr);
     grid-template-areas:

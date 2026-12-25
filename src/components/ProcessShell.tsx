@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import type { ComputeResult, ProcessModule, Values } from "../core/types";
-import { defaultValues } from "../core/values";
+import { CATEGORY_LABELS, type ComputeResult, type ProcessModule, type Values } from "../core/types";
+import { defaultValues, isVisible } from "../core/values";
 import { loadJSON, loadModuleState, saveJSON, type ModuleState } from "../core/persist";
 import { buildShareHash, buildShareUrl, type SharedView } from "../core/shareUrl";
 import { extentPoints } from "../core/solidView";
@@ -10,6 +10,8 @@ import {
   type Material,
   type MaterialPropKey,
 } from "../materials/materials";
+import { menuLabel, operationField } from "../processes/menuLabels";
+import { NAV_LABELS } from "../processes/registry";
 import { CopyLinkButton } from "./CopyLinkButton";
 import { Icon } from "./Icon";
 import { InputPanel } from "./InputPanel";
@@ -28,6 +30,7 @@ const WARM = [0.03, 0.07, 0.11, 0.16, 0.26, 0.36, 0.6];
 
 const LazySolidView = lazy(() => import("./three/SolidView"));
 const LazyFilmView = lazy(() => import("./three/FilmView"));
+const LazyAbout = lazy(() => import("./AboutOperation"));
 
 function safeCompute(
   mod: ProcessModule,
@@ -53,16 +56,21 @@ function safeCompute(
 
 export function ProcessShell({
   mod,
+  op,
   initialShared,
 }: {
   mod: ProcessModule;
+  /** Operation chosen in the side menu. */
+  op?: string;
   initialShared?: { state: ModuleState; view?: ViewMode };
 }) {
   const defaultMaterial = mod.defaultMaterial ?? "al1100o";
   const [initial] = useState(() =>
     initialShared?.state ?? loadModuleState(mod.id, mod.inputs, defaultMaterial),
   );
-  const [values, setValues] = useState<Values>(initial.values);
+  const [inputs, setInputs] = useState<Values>(initial.values);
+  const opField = operationField(mod);
+  const values = useMemo<Values>(() => (op === undefined ? inputs : { ...inputs, [opField.key]: op }), [inputs, op, opField.key]);
   const [materialId, setMaterialId] = useState(initial.materialId);
   const [overrides, setOverrides] = useState<Partial<Material>>(
     initial.overrides,
@@ -176,6 +184,10 @@ export function ProcessShell({
 
   const View = mod.View;
 
+  // galleries have nothing to enter: no input column
+  const fields = mod.inputs.filter((f) => f !== opField);
+  const hasInputs = matProps.length > 0 || fields.some((f) => isVisible(f, values));
+
   const currentModuleState = (): ModuleState => ({
     values,
     materialId: activeMaterialId,
@@ -183,50 +195,55 @@ export function ProcessShell({
   });
 
   return (
-    <div className="shell">
-      <section className={inputsAway ? "panel inputs collapsed" : "panel inputs"} aria-labelledby="inputs-h">
-        <div className="side-head">
-          <h2 id="inputs-h">Inputs</h2>
-          <SideToggle name="Inputs" side="left" collapsed={inputsAway} controls="inputs-body" onToggle={toggleInputs} />
-        </div>
-        <form id="inputs-body" className="side-body" onSubmit={(e) => e.preventDefault()} noValidate>
-          {matProps.length > 0 && (
-            <MaterialPicker
+    <div className={hasInputs ? "shell" : "shell no-inputs"}>
+      {hasInputs && (
+        <section className={inputsAway ? "panel inputs collapsed" : "panel inputs"} aria-labelledby="inputs-h">
+          <div className="side-head">
+            <h2 id="inputs-h">Inputs</h2>
+            <SideToggle name="Inputs" side="left" collapsed={inputsAway} controls="inputs-body" onToggle={toggleInputs} />
+          </div>
+          <form id="inputs-body" className="side-body" onSubmit={(e) => e.preventDefault()} noValidate>
+            {matProps.length > 0 && (
+              <MaterialPicker
+                modId={mod.id}
+                materialId={activeMaterialId}
+                material={material}
+                props={matProps}
+                allowedGroups={allowedGroups}
+                onSelect={(id) => {
+                  setMaterialId(id);
+                  setOverrides({});
+                }}
+                onOverride={(k, v) => setOverrides((o) => ({ ...o, [k]: v }))}
+              />
+            )}
+            <InputPanel
               modId={mod.id}
-              materialId={activeMaterialId}
-              material={material}
-              props={matProps}
-              allowedGroups={allowedGroups}
-              onSelect={(id) => {
-                setMaterialId(id);
+              fields={fields}
+              values={values}
+              onChange={(k, v) => setInputs((old) => ({ ...old, [k]: v }))}
+            />
+            <button
+              type="button"
+              className="btn subtle"
+              onClick={() => {
+                setInputs({ ...defaultValues(mod.inputs), [opField.key]: values[opField.key] });
+                setMaterialId(defaultMaterial);
                 setOverrides({});
               }}
-              onOverride={(k, v) => setOverrides((o) => ({ ...o, [k]: v }))}
-            />
-          )}
-          <InputPanel
-            modId={mod.id}
-            fields={mod.inputs}
-            values={values}
-            onChange={(k, v) => setValues((old) => ({ ...old, [k]: v }))}
-          />
-          <button
-            type="button"
-            className="btn subtle"
-            onClick={() => {
-              setValues(defaultValues(mod.inputs));
-              setMaterialId(defaultMaterial);
-              setOverrides({});
-            }}
-          >
-            Reset to defaults
-          </button>
-        </form>
-      </section>
+            >
+              Reset to defaults
+            </button>
+          </form>
+        </section>
+      )}
 
       <section className="panel stage" aria-labelledby="stage-h">
         <div className="stage-head">
-          <h2 id="stage-h">{mod.name}</h2>
+          <h2 id="stage-h">
+            <span className="stage-module">{[...new Set([CATEGORY_LABELS[mod.category], NAV_LABELS[mod.id] ?? mod.name])].join(" · ")}</span>
+            {menuLabel(mod, String(values[opField.key]))}
+          </h2>
           <div className="stage-actions">
             {(has3d || filmId) && (
               <div className="seg-switch" role="group" aria-label="View mode">
@@ -371,7 +388,9 @@ export function ProcessShell({
         </div>
         <div role="tabpanel">
           {tab === "about" ? (
-            <p className="about">{mod.summary}</p>
+            <Suspense fallback={null}>
+              <LazyAbout mod={mod} op={String(values[opField.key])} calculates={fields.length > 0} />
+            </Suspense>
           ) : tab === "charts" && charts.length > 0 ? (
             <div className="charts">
               {charts.map((c) => (

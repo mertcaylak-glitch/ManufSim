@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import { Reveal } from './components/Fold';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './components/Icon';
 import { ProcessShell } from './components/ProcessShell';
+import { SideMenu } from './components/SideMenu';
 import { SideToggle, useCollapsed } from './components/SideToggle';
 import { TechDefs } from './components/svg/TechDefs';
-import { loadJSON, saveJSON, type ModuleState } from './core/persist';
+import { loadJSON, loadModuleState, saveJSON, type ModuleState } from './core/persist';
 import { parseShareHash, type SharedView } from './core/shareUrl';
-import { NAV_LABELS, PROCESS_MODULES } from './processes/registry';
-import { CATEGORY_LABELS, type Category, type ProcessModule } from './core/types';
+import { menuLabel, operationField } from './processes/menuLabels';
+import { PROCESS_MODULES } from './processes/registry';
 
 function getMetaScheme(): string {
   return document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')?.content || 'light dark';
@@ -16,14 +16,6 @@ function getMetaScheme(): string {
 function setMetaScheme(val: string) {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
   if (meta) meta.content = val;
-}
-
-// categories of the menu, each with its modules
-const groups: { cat: Category; mods: ProcessModule[] }[] = [];
-for (const m of PROCESS_MODULES) {
-  const g = groups.find((x) => x.cat === m.category);
-  if (g) g.mods.push(m);
-  else groups.push({ cat: m.category, mods: [m] });
 }
 
 const LEGACY_ALIASES: Record<string, string> = {
@@ -54,8 +46,6 @@ export default function App() {
     return PROCESS_MODULES.some((m) => m.id === saved) ? (saved as string) : PROCESS_MODULES[0].id;
   });
 
-  // the menu shows the main headings; pressing one opens its processes and closes the others
-  const [openCat, setOpenCat] = useState<Category | null>(null);
   const [menuAway, toggleMenu] = useCollapsed('menu');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(() =>
@@ -69,6 +59,15 @@ export default function App() {
 
   const active = PROCESS_MODULES.find((m) => m.id === activeId) ?? PROCESS_MODULES[0];
 
+  // the operation is chosen in the menu; without a choice it comes from the link or from the last visit
+  const [picked, setPicked] = useState<{ id: string; op: string }>();
+  const activeShared = shared && shared.moduleId === active.id ? shared : undefined;
+  const start = useMemo(() => {
+    const state = activeShared?.state ?? loadModuleState(active.id, active.inputs, active.defaultMaterial ?? 'al1100o');
+    return String(state.values[operationField(active).key]);
+  }, [active, activeShared]);
+  const op = picked?.id === active.id ? picked.op : start;
+
   useEffect(() => {
     saveJSON('active', active.id);
   }, [active.id]);
@@ -79,6 +78,7 @@ export default function App() {
       const parsed = parseShareHash(window.location.hash, PROCESS_MODULES);
       if (!parsed) return;
       setActiveId(parsed.moduleId);
+      setPicked(undefined);
       setShared((prev) => ({ seq: (prev?.seq ?? 0) + 1, ...parsed }));
     };
     window.addEventListener('hashchange', onHash);
@@ -153,8 +153,6 @@ export default function App() {
     }
   };
 
-  const activeShared = shared && shared.moduleId === active.id ? shared : undefined;
-
   return (
     <div className={menuAway ? 'app menu-away' : 'app'}>
       <TechDefs />
@@ -170,7 +168,7 @@ export default function App() {
           onClick={() => setDrawerOpen(true)}
         >
           <Icon name="menu" />
-          <span>{NAV_LABELS[active.id] ?? active.name}</span>
+          <span>{menuLabel(active, op)}</span>
         </button>
         <span className="mobile-brand">ManufSim</span>
         <button type="button" className="theme-toggle" onClick={toggleTheme}>
@@ -216,57 +214,24 @@ export default function App() {
             </button>
           </div>
         </div>
-        <nav id="proc-nav" className="proc-nav" aria-label="Manufacturing processes">
-          {groups.map((g) => {
-            const open = openCat === g.cat;
-            const here = active.category === g.cat;
-            return (
-              <div key={g.cat} className="nav-group">
-                <button
-                  type="button"
-                  className={here ? 'nav-head here' : 'nav-head'}
-                  aria-expanded={open}
-                  aria-controls={`nav-${g.cat}`}
-                  onClick={() => setOpenCat(open ? null : g.cat)}
-                >
-                  <span className="fold-text">
-                    {CATEGORY_LABELS[g.cat]}
-                    {here && !open && <span className="fold-now">{NAV_LABELS[active.id] ?? active.name}</span>}
-                  </span>
-                  <Icon name="chevron" />
-                </button>
-                <Reveal id={`nav-${g.cat}`} open={open}>
-                <ul>
-                  {g.mods.map((m) => {
-                    const selected = m.id === active.id;
-                    return (
-                      <li key={m.id}>
-                        <button
-                          type="button"
-                          className={selected ? 'nav-item active' : 'nav-item'}
-                          aria-current={selected ? 'page' : undefined}
-                          onClick={() => {
-                            setActiveId(m.id);
-                            if (isMobile) setDrawerOpen(false);
-                          }}
-                        >
-                          {NAV_LABELS[m.id] ?? m.name}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-                </Reveal>
-              </div>
-            );
-          })}
-        </nav>
+        <SideMenu
+          active={active}
+          op={op}
+          onPick={(m, value) => {
+            // a shared link counts until another process is opened
+            if (m.id !== active.id) setShared(undefined);
+            setActiveId(m.id);
+            setPicked({ id: m.id, op: value });
+            if (isMobile) setDrawerOpen(false);
+          }}
+        />
       </aside>
 
       <main ref={mainRef} className="main">
         <ProcessShell
           key={activeShared ? `${active.id}:shared:${activeShared.seq}` : active.id}
           mod={active}
+          op={op}
           initialShared={activeShared}
         />
       </main>
