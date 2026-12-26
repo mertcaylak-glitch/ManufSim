@@ -16,3 +16,6 @@ export function defaultValues(fields: InputField[]): Values {
 export function isVisible(f: InputField, v: Values): boolean {
   return f.showIf ? f.showIf(v) : true;
 }
+
+/** Inputs that only switch on a check or replace an estimate ("0 = not checked"): folded away unless set. */
+export const isOptionalCheck = (f: InputField): boolean => f.kind === 'number' && /\(0 = (not checked|no limit|estimate|not given|off|none)\)/.test(f.label);

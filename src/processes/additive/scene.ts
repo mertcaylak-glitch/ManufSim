@@ -1,50 +1,21 @@
 /**
- * Kinematics of the additive views (pure, no React). The animation shows two consecutive layers at mid-height of
- * the build in real time proportions: the stages take the time the machine needs (path length / v_s, Z step or
- * recoat t_layer). The footprint is the mean section a × a with a = √(V/H), so one layer takes A/(v_s h), the same
- * scan time per layer as compute().
+ * Kinematics of fused filament fabrication and of the powder beds (pure, no React). The animation shows two consecutive
+ * layers at mid-height of the build. The footprint is the mean section a × a with a = √(V/H), so one layer takes
+ * A/(v_s h), the same scan time per layer as compute(). FFF runs in real time proportions; the powder beds show readable
+ * shares of the picture time, their clock counts the real seconds.
  */
 import { clamp, lerp } from '../../core/numeric';
 import type { FrameProbe, Values } from '../../core/types';
-import { num, str } from '../../core/values';
-
-export type AmMode = 'fff' | 'lpbf';
+import { clock, twice, type Clock, type StageDef } from './clock';
+import { solve, type AmBuild } from './model';
 
 export const SHEET = { W: 760, H: 372, main: 484, px: 496, pw: 252 };
 /** Filament diameter (mm), standard 1.75 mm system. */
 export const FIL = 1.75;
 
-export interface AmValues {
-  mode: AmMode;
-  /** Part volume mm³, height, layer, hatch (road width) mm, scan speed mm/s, time per layer change s. */
-  V: number;
-  H: number;
-  dz: number;
-  h: number;
-  vs: number;
-  tL: number;
-  /** Layers, build rate mm³/s, build time min, mean footprint area mm² and side mm, the layer shown. */
-  N: number;
-  Vdot: number;
-  t: number;
-  A: number;
-  a: number;
-  n: number;
-}
-
+export type AmValues = AmBuild;
 /** The slicing relations of compute(). */
-export function amValues(v: Values): AmValues {
-  const V = num(v, 'Vpart') * 1000;
-  const H = num(v, 'Hpart');
-  const dz = num(v, 'dz');
-  const h = num(v, 'hHatch');
-  const vs = num(v, 'vScan');
-  const tL = num(v, 'tLayer');
-  const N = Math.ceil(H / dz);
-  const Vdot = vs * h * dz;
-  const A = V / H;
-  return { mode: str(v, 'mode') as AmMode, V, H, dz, h, vs, tL, N, Vdot, t: (V / Vdot + N * tL) / 60, A, a: Math.sqrt(A), n: Math.max(1, Math.ceil(N / 2)) };
-}
+export const amValues = (v: Values): AmValues => solve(v);
 
 // ───────────────────────────── FFF raster ─────────────────────────────
 
@@ -94,30 +65,21 @@ export function rasterAt(a: number, h: number, s: number): { x: number; y: numbe
 
 export interface LayerStage {
   name: string;
-  kind: 'perimeter' | 'infill' | 'z' | 'recoat' | 'scan';
+  kind: 'perimeter' | 'infill' | 'z';
   layer: 0 | 1;
   dt: number;
 }
 
-/** Stages of two layers with their real durations (s); the Z step gets at least 3 % of the view, a recoat about 8 % (else it is over in a blink). */
-function twoLayers(path: number, vs: number, tL: number, fff: boolean, n: number, per = 0): { stages: LayerStage[]; T: number } {
-  const scan = path / vs;
-  const minZ = (fff ? 0.06 : 0.2) * scan;
-  const tz = Math.max(tL, minZ);
-  const stages: LayerStage[] = fff
-    ? [
-        { name: `Perimeter ${n}`, kind: 'perimeter', layer: 0, dt: per / vs },
-        { name: `Infill ${n}`, kind: 'infill', layer: 0, dt: (path - per) / vs },
-        { name: 'Z step', kind: 'z', layer: 1, dt: tz },
-        { name: `Perimeter ${n + 1}`, kind: 'perimeter', layer: 1, dt: per / vs },
-        { name: `Infill ${n + 1}`, kind: 'infill', layer: 1, dt: (path - per) / vs },
-      ]
-    : [
-        { name: 'Lower, recoat', kind: 'recoat', layer: 0, dt: tz },
-        { name: `Expose ${n}`, kind: 'scan', layer: 0, dt: scan },
-        { name: 'Lower, recoat', kind: 'recoat', layer: 1, dt: tz },
-        { name: `Expose ${n + 1}`, kind: 'scan', layer: 1, dt: scan },
-      ];
+/** Stages of two layers with their real durations (s); the Z step gets at least 3 % of the view (else it is over in a blink). */
+function twoLayers(path: number, vs: number, tL: number, n: number, per: number): { stages: LayerStage[]; T: number } {
+  const tz = Math.max(tL, 0.06 * (path / vs));
+  const stages: LayerStage[] = [
+    { name: `Perimeter ${n}`, kind: 'perimeter', layer: 0, dt: per / vs },
+    { name: `Infill ${n}`, kind: 'infill', layer: 0, dt: (path - per) / vs },
+    { name: 'Z step', kind: 'z', layer: 1, dt: tz },
+    { name: `Perimeter ${n + 1}`, kind: 'perimeter', layer: 1, dt: per / vs },
+    { name: `Infill ${n + 1}`, kind: 'infill', layer: 1, dt: (path - per) / vs },
+  ];
   return { stages, T: stages.reduce((s, x) => s + x.dt, 0) };
 }
 
@@ -162,7 +124,7 @@ export interface FffFrame {
 
 export function fffFrame(g: AmValues, progress: number): FffFrame {
   const r = raster(g.a, g.h);
-  const { stages, T } = twoLayers(r.L, g.vs, g.tL, true, g.n, r.Lper + r.link);
+  const { stages, T } = twoLayers(r.L, g.vs, g.tL, g.n, r.Lper + r.link);
   const { i, st, tau, tNow } = locate(stages, T, progress);
   const layer = st.layer;
   let s = 0;
@@ -185,18 +147,15 @@ export function fffFrame(g: AmValues, progress: number): FffFrame {
   return { stages, T, tNow, stage: i, layer, s, x: pos.x, y: pos.y, road: pos.road, dir: pos.dir, zTip, extruding, deposited, filament: (deposited * g.h * g.dz) / ((Math.PI * FIL * FIL) / 4) };
 }
 
-// ───────────────────────────── LPBF ─────────────────────────────
+// ───────────────────────────── powder beds ─────────────────────────────
 
 /** Schematic chamber: wells (px), drawn layer thickness, dosing factor 2. */
 export const BED = { y: 236, doseX: [30, 140], buildX: [160, 340], overX: [362, 432], L: 8, dose: 2, blade: 8 };
 
-export interface LpbfFrame {
-  stages: LayerStage[];
-  T: number;
-  tNow: number;
-  stage: number;
-  layer: 0 | 1;
-  phase: 'recoat' | 'scan';
+export type BedPhase = 'recoat' | 'heat' | 'scan' | 'dry';
+
+export interface BedFrame extends Clock<BedPhase> {
+  phase: BedPhase;
   /** Platform lowered (layers, 0..2), dosing piston raised (layers), blade x (px), blade lifted on the return. */
   lowered: number;
   dosed: number;
@@ -205,51 +164,61 @@ export interface LpbfFrame {
   /** Powder heap in front of the blade (px²) and the fresh layer laid up to x (px). */
   heap: number;
   laidTo: number;
-  /** Scan: contour done (0..1), hatches done (float), spot (mm), staggered offset of this layer (mm). */
+  /** Scan: contour done (0..1), drawn tracks done (float) out of `nd`, spot (mm), staggered offset of this layer (mm). */
   contour: number;
   hatches: number;
-  nh: number;
+  nd: number;
   spot: { x: number; y: number };
   offset: number;
 }
 
-/** Hatch count across the footprint and the scan path length (contour + hatches) of one layer. */
+/** Hatch count across the footprint. The drawing shows at most `ND` tracks, each standing for several hatches. */
 export const hatchCount = (a: number, h: number) => Math.max(1, Math.round(a / h));
+export const ND = 18;
 
-export function lpbfFrame(g: AmValues, progress: number): LpbfFrame {
-  const nh = hatchCount(g.a, g.h);
-  const L = 4 * g.a + nh * g.a;
-  const { stages, T } = twoLayers(L, g.vs, g.tL, false, g.n);
-  const { i, st, tau, tNow } = locate(stages, T, progress);
-  const layer = st.layer;
-  const base = { stages, T, tNow, stage: i, layer, nh, offset: layer === 1 ? g.h / 2 : 0 };
+const BED_STAGES: Record<'sls' | 'lpbf' | 'ebm' | 'binder', (g: AmValues) => Omit<StageDef<BedPhase>, 'layer'>[]> = {
+  sls: (g) => [{ name: 'Lower, spread', kind: 'recoat', share: 0.42, s: g.tL }, { name: 'Sinter', kind: 'scan', share: 0.58, s: g.tScan }],
+  lpbf: (g) => [{ name: 'Lower, recoat', kind: 'recoat', share: 0.4, s: g.tL }, { name: 'Melt', kind: 'scan', share: 0.6, s: g.tScan }],
+  ebm: (g) => [{ name: 'Lower, rake', kind: 'recoat', share: 0.36, s: 0.6 * g.tL }, { name: 'Preheat', kind: 'heat', share: 0.16, s: 0.4 * g.tL }, { name: 'Melt', kind: 'scan', share: 0.48, s: g.tScan }],
+  binder: (g) => [{ name: 'Lower, spread', kind: 'recoat', share: 0.42, s: 0.4 * g.tL }, { name: 'Print binder', kind: 'scan', share: 0.42, s: 0.4 * g.tL }, { name: 'Dry', kind: 'dry', share: 0.16, s: 0.2 * g.tL }],
+};
+
+/** One frame of a powder bed: lower and spread, (preheat,) scan or print, (dry). */
+export function bedFrame(g: AmValues, progress: number): BedFrame {
+  const c = clock(twice(BED_STAGES[g.mode as keyof typeof BED_STAGES](g), g.n, 'scan'), progress);
+  const { layer, u, kind } = c;
+  const nd = Math.min(ND, hatchCount(g.a, g.h > 0 ? g.h : g.a / ND));
   const [d0, d1] = BED.doseX;
   const doseArea = BED.dose * BED.L * (d1 - d0);
-  if (st.kind === 'recoat') {
-    const u = tau / st.dt;
+  const offset = layer === 1 ? g.a / nd / 2 : 0;
+  const base = { ...c, phase: kind, nd, offset, contour: 0, hatches: 0, spot: { x: 0, y: g.a / 2 } };
+  if (kind === 'recoat') {
     const low = clamp(u / 0.2, 0, 1);
     const sweep = clamp((u - 0.2) / 0.6, 0, 1);
     const back = clamp((u - 0.8) / 0.2, 0, 1);
     const blade = u < 0.8 ? lerp(d0 - 10, BED.overX[1] + 6, sweep) : lerp(BED.overX[1] + 6, d0 - 10, back);
-    const laidTo = u < 0.2 ? BED.buildX[0] : clamp(blade, BED.buildX[0], BED.buildX[1]);
-    return { ...base, phase: 'recoat', lowered: layer + low, dosed: layer * BED.dose + BED.dose * low, blade, lifted: u >= 0.8, heap: heapArea(doseArea, u < 0.2 ? d0 - 10 : u < 0.8 ? blade : BED.overX[1] + 6), laidTo, contour: 0, hatches: 0, spot: { x: 0, y: g.a / 2 } };
+    const laidTo = u < 0.2 ? BED.buildX[0] : u < 0.8 ? clamp(blade, BED.buildX[0], BED.buildX[1]) : BED.buildX[1];
+    return { ...base, lowered: layer + low, dosed: layer * BED.dose + BED.dose * low, blade, lifted: u >= 0.8, heap: heapArea(doseArea, u < 0.2 ? d0 - 10 : u < 0.8 ? blade : BED.overX[1] + 6) * (u < 0.2 ? low : 1), laidTo };
   }
-  const s = g.vs * tau;
-  const contour = clamp(s / (4 * g.a), 0, 1);
-  let spot = { x: 0, y: 0 };
-  let hatches = 0;
-  if (s < 4 * g.a) {
-    const k = Math.min(3, Math.floor(s / g.a));
-    const u = s - k * g.a;
-    spot = [{ x: u, y: 0 }, { x: g.a, y: u }, { x: g.a - u, y: g.a }, { x: 0, y: g.a - u }][k];
-  } else {
-    hatches = Math.min(nh, (s - 4 * g.a) / g.a);
-    const j = Math.min(nh - 1, Math.floor(hatches));
-    const w = hatches >= nh ? 1 : hatches - j;
-    const xj = Math.min(g.a, (j + 0.5) * (g.a / nh) + base.offset);
-    spot = { x: xj, y: j % 2 === 0 ? w * g.a : (1 - w) * g.a };
+  const still = { ...base, lowered: layer + 1, dosed: (layer + 1) * BED.dose, blade: d0 - 10, lifted: false, heap: 0, laidTo: BED.buildX[1] };
+  if (kind === 'heat') return still;
+  if (kind === 'dry') return { ...still, contour: 1, hatches: nd };
+  return { ...still, ...scanPath(g.a, nd, u, offset) };
+}
+
+/** Contour (a fifth of the picture time), then `nd` tracks to and fro: what is done after the share u, and the spot (mm). */
+export function scanPath(a: number, nd: number, u: number, offset: number): { contour: number; hatches: number; spot: { x: number; y: number } } {
+  const contour = clamp(u / 0.2, 0, 1);
+  if (contour < 1) {
+    const s = contour * 4;
+    const k = Math.min(3, Math.floor(s));
+    const w = (s - k) * a;
+    return { contour, hatches: 0, spot: [{ x: w, y: 0 }, { x: a, y: w }, { x: a - w, y: a }, { x: 0, y: a - w }][k] };
   }
-  return { ...base, phase: 'scan', lowered: layer + 1, dosed: (layer + 1) * BED.dose, blade: BED.doseX[0] - 10, lifted: false, heap: 0, laidTo: BED.buildX[1], contour, hatches, spot };
+  const hatches = Math.min(nd, ((u - 0.2) / 0.8) * nd);
+  const j = Math.min(nd - 1, Math.floor(hatches));
+  const w = hatches >= nd ? 1 : hatches - j;
+  return { contour, hatches, spot: { x: Math.min(a, (j + 0.5) * (a / nd) + offset), y: j % 2 === 0 ? w * a : (1 - w) * a } };
 }
 
 /**
@@ -268,13 +237,13 @@ export function heapArea(dose: number, x: number): number {
 /** Bead drawn in the end view: px per mm. */
 export const beadScale = (g: AmValues) => Math.min(36 / g.h, 24 / g.dz, 400);
 
-export function amProbe(v: Values, progress: number): FrameProbe {
-  const g = amValues(v);
-  if (g.mode === 'lpbf') {
-    const f = lpbfFrame(g, progress);
-    const sweeping = f.phase === 'recoat' && !f.lifted && f.blade > BED.buildX[0] && f.blade < BED.buildX[1];
-    return { conserving: false, front: f.tNow, gaps: sweeping ? { 'recoater blade on the bed': 0 } : {}, rigid: { blade: BED.blade }, schematic: true };
-  }
+export function bedProbe(g: AmValues, progress: number): FrameProbe {
+  const f = bedFrame(g, progress);
+  const sweeping = f.phase === 'recoat' && !f.lifted && f.blade > BED.buildX[0] && f.blade < BED.buildX[1];
+  return { conserving: false, front: f.lowered * BED.L, gaps: sweeping ? { 'recoater on the bed': 0 } : {}, rigid: { blade: BED.blade }, schematic: true };
+}
+
+export function fffProbe(g: AmValues, progress: number): FrameProbe {
   const f = fffFrame(g, progress);
   const k1 = beadScale(g);
   return {

@@ -728,5 +728,14 @@ export const machiningModule: ProcessModule = {
     const p = readMach(v, m);
     return machiningSolid(p, solveMachining(p), progress, opts, econInputs(v));
   },
+  practice: (op) => ({
+    keep: ['point'],
+    together: ['VT1', 'VT2'],
+    still: ['VT1', 'TT1', 'VT2', 'TT2'],
+    silent: ['speedBasis', 'feedBasis', 'taylorFrom', 'powerBasis'],
+    ...(op === 'broaching' && { ask: ['MRR', 'Pc', 'Fc'] }),
+    ...(['turning', 'taper', 'boring', 'passes'].includes(op) && { facts: [{ label: 'Cutting speed for the tool life', value: 'at the average diameter', for: ['Tlife'] }] }),
+    ...(['facing', 'grooving', 'threading'].includes(op) && { facts: [{ label: 'Cutting speed for the tool life', value: 'at the outer diameter', for: ['Tlife'] }] }),
+  }),
   View: MachiningView,
 };

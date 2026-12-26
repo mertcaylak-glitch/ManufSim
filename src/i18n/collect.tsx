@@ -5,6 +5,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ProcessModule, Values } from '../core/types';
 import { defaultValues } from '../core/values';
+import { POLYMER_META, ruleOf } from '../core/practice';
 import { getMaterial, MATERIALS, MATERIAL_PROP_META } from '../materials/materials';
 import { selectCombos } from '../processes/testUtils';
 import { keyOf } from './key';
@@ -76,6 +77,14 @@ export function collectModule(mod: ProcessModule, count = 60, seed = 7, moments 
     if (f.kind === 'number') add('unit', f.unit);
     else for (const o of f.options) add('option', o.label);
   }
+  // what the exercises name besides the inputs
+  if (mod.inputs[0].kind === 'select') {
+    for (const o of mod.inputs[0].options) {
+      const rule = ruleOf(mod, o.value);
+      for (const x of (rule && rule.facts) || []) { add('fact', x.label); add('fact', String(x.value)); add('unit', x.unit); }
+    }
+  }
+  if (mod.id === 'plastics') for (const x of Object.values(POLYMER_META)) { add('prop', x.label); add('unit', x.unit); }
   const m = getMaterial(mod.defaultMaterial ?? 'al1100o');
   const numbers = (v: Values, mat = m) => {
     let r;

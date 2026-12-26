@@ -14,7 +14,7 @@ import dict from './tr';
 const known = (s: string, where = '') => find(s, where, dict) !== undefined;
 
 /** Units, symbols and names that are the same in both languages. */
-const SAME = new Set(('mm cm dm km kN MN MPa GPa kPa kW MW kJ MJ kg cm³ rpm min max log exp sin cos tan MRR EDM ECM LDR FLD UTS HB HRC HV HK DC GF RA EL OD RD TD MD PE IT Re Ra av avg el tr th in rad kHz Pa sccm ln ΔT BUR II ms gh ØD ØD₁ DN pN dh dt').split(' '));
+const SAME = new Set(('mm cm dm km kN MN MPa GPa kPa kW MW kJ MJ kg cm³ rpm min max log exp sin cos tan MRR EDM ECM LDR FLD UTS HB HRC HV HK DC GF RA EL OD RD TD MD PE IT Re Ra av avg el tr th in rad kHz mW mA kV mJ pL Pa sccm ln ΔT BUR II ms gh ØD ØD₁ DN pN dh dt').split(' '));
 const words = (s: string) => (s.match(/[A-Za-zÀ-ž]+/g) ?? []).filter((w) => w.length > 1 && !SAME.has(w));
 /** Symbols with an index (D_avg, v_die) and exponents are not words. */
 const needsWords = (key: string) => words(key.replace(/@/g, '').replace(/[A-Za-zÀ-žα-ωΑ-ΩØσεΔ̄̇]+_[A-Za-z0-9]+/g, ' ').replace(/·|⁻|\//g, ' '));

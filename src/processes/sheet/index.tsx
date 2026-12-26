@@ -815,5 +815,12 @@ export const sheetModule: ProcessModule = {
   charts,
   hasSolid: (v) => hasSheetSolid(str(v, 'mode')),
   solid: (v, m, progress, opts) => sheetSolid(readSheet(v, m), v, progress, opts, solved(v, m)),
+  practice: (op) => ({
+    keep: ['kbf', 'kba'],
+    silent: ['blankFrom'],
+    ...(op === 'roll_bending' && { ask: ['BA', 'Rf', 'Ks'] }),
+    ...(op === 'u_bending' && { facts: [{ label: 'Bending-force factor', symbol: 'k', value: 0.67, for: ['F'] }] }),
+    ...(op === 'wipe_bending' && { facts: [{ label: 'Bending-force factor', symbol: 'k', value: 0.33, for: ['F'] }] }),
+  }),
   View: SheetView,
 };

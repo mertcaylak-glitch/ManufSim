@@ -5,11 +5,13 @@ ch.port1.onmessage = () => q.shift()?.(); const soon = (f) => { q.push(f); ch.po
 const slow = window.setTimeout.bind(window);
 window.setTimeout = (f, d = 0, ...r) => (d < 20 ? (soon(() => f(...r)), 0) : slow(f, d, ...r));
 const sleep = (ms) => new Promise((r) => { const a = performance.now(); const step = () => (performance.now() - a >= ms ? r() : soon(step)); step(); });
-await sleep(400);
+for (let i = 0; i < 400 && !document.querySelector('.nav-item[data-op]'); i++) await sleep(50); // a busy computer opens the page late
+await sleep(200);
 const set = (el, v) => { const p = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(p, 'value').set.call(el, v); el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })); };
 const rows = []; let bad = [], n = 0, variants = 0;
 const ops = [...document.querySelectorAll('.nav-item[data-op]')].map((b) => [b.dataset.mod, b.dataset.op, b.textContent]);
 const ids = [...new Set(ops.map((o) => o[0]))]; const count = ids.length;
+if (!count) return { bad: 'the side menu did not open, nothing was checked' };
 for (let i = PART; i < count; i += OF) {
   const name = ids[i];
   for (const [mod, v, title] of ops.filter((o) => o[0] === name)) {

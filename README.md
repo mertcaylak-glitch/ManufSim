@@ -15,11 +15,13 @@ ManufSim was written to make the processes of a manufacturing course easier to u
 
 Every process has an animated 2D drawing. The main ones also have a 3D view, sand casting has a short film, and two galleries show how casting and bulk forming defects occur.
 
+Processes with calculations have a **Practice** tab. It asks a question with new numbers each time, checks your answer and shows the solution.
+
 ## How to use it
 
 **In your browser, nothing to install:** https://mertcaylak-glitch.github.io/ManufSim/
 
-Choose a process on the left, change its inputs and press **Run simulation**. The **TR** / **EN** button at the top left switches between English and Turkish.
+Choose a process on the left or type its name in the search box, change its inputs and press **Run simulation**. The **TR** / **EN** button at the top left switches between English and Turkish.
 
 **On your own computer:** you need [Node.js](https://nodejs.org) 22.12 or newer. Download the code with the green **Code** button (Download ZIP) or with git, then open a terminal in the project folder:
 
@@ -53,11 +55,13 @@ ManufSim, imalat dersindeki işlemlerin daha kolay anlaşılması için yazıld�
 
 Her işlemin animasyonlu bir 2B çizimi var. Başlıca işlemlerde 3B görünüm, kum dökümde kısa bir film, ayrıca döküm ve kütle şekillendirme hatalarının nasıl oluştuğunu gösteren iki galeri bulunuyor.
 
+Hesap yapılan işlemlerde bir **Alıştırma** sekmesi var. Her seferinde yeni sayılarla bir soru sorar, cevabınızı kontrol eder ve çözümü gösterir.
+
 ### Nasıl kullanılır
 
 **Tarayıcıda, hiçbir şey kurmadan:** https://mertcaylak-glitch.github.io/ManufSim/
 
-Soldan bir işlem seçin, girdilerini değiştirin ve **Başlat** düğmesine basın.
+Soldan bir işlem seçin ya da adını arama kutusuna yazın, girdilerini değiştirin ve **Başlat** düğmesine basın.
 
 **Kendi bilgisayarınızda:** [Node.js](https://nodejs.org) 22.12 veya daha yeni bir sürüm kurulu olmalı. Kodu yeşil **Code** düğmesinden (Download ZIP) ya da git ile indirin, ardından proje klasöründe bir terminal açın:
 

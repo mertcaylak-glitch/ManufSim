@@ -67,15 +67,16 @@ export function ResultsPanel({ result }: { result: ComputeResult }) {
   );
 }
 
-export function StepsPanel({ result }: { result: ComputeResult }) {
+/** `where`: the module of the texts, when it is not the one on the screen. */
+export function StepsPanel({ result, where }: { result: ComputeResult; where?: string }) {
   if (result.steps.length === 0) return <p className="fine">{tr('No steps to show.')}</p>;
   return (
     <ol className="steps">
       {result.steps.map((s, i) => (
         <li key={i}>
-          <h4>{tr(s.title)}</h4>
+          <h4>{tr(s.title, where)}</h4>
           <Tex tex={trTex(s.tex)} block />
-          {s.note && <p className="fine">{tr(s.note)}</p>}
+          {s.note && <p className="fine">{tr(s.note, where)}</p>}
         </li>
       ))}
     </ol>

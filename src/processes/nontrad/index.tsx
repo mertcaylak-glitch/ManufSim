@@ -282,5 +282,11 @@ export const nontradModule: ProcessModule = {
   duration: () => 8,
   charts,
   frame: (v, m, progress) => ntProbe(v, m, progress),
+  practice: (op) => {
+    if (['usm', 'lbm', 'ebm', 'awjm', 'ajm'].includes(op)) return false;
+    if (op === 'ecg') return { silent: ['C_ecm'], still: ['C_ecm'], facts: [{ label: 'Electrochemical removal constant', symbol: 'C', value: 1.5, unit: 'mm³/(A·min)' }] };
+    if (op === 'wjm') return { facts: [{ label: 'Density of water', symbol: '\\rho_w', value: 1000, unit: 'kg/m³', for: ['vj'] }] };
+    return {};
+  },
   View: NonTradView,
 };

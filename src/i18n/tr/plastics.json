@@ -248,5 +248,12 @@
 "Viscoelastic recovery expands extrudate exiting the die.": "Viskoelastik geri dönüş, kalıptan çıkan ürünü şişirir.",
 "#. Shear rate, shear-thinning apparent viscosity & shear stress": "#. Kayma hızı, kayma incelmeli görünür viskozite ve kayma gerilmesi",
 "@: power-law index n_p = # (< # = pseudoplastic / shear-thinning).": "@: üs yasası indeksi n_p = # (< # = psödoplastik / kayma incelmesi).",
-"#. Composite density & specific modulus": "#. Kompozit yoğunluğu ve özgül modül"
+"#. Composite density & specific modulus": "#. Kompozit yoğunluğu ve özgül modül",
+"Glass-transition temperature": "Camsı geçiş sıcaklığı",
+"Thermal diffusivity": "Isıl yayınım",
+"Viscosity at # #/s": "# #/s'deki viskozite",
+"Power-law index": "Üs yasası üssü",
+"Melt temperature": "Eriyik sıcaklığı",
+"Ejection temperature": "Çıkarma sıcaklığı",
+"Thermal expansion": "Isıl genleşme"
 }

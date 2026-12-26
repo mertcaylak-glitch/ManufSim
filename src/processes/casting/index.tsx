@@ -875,5 +875,10 @@ export const castingModule: ProcessModule = {
   },
   film: (v) => (ctIs(v, 'sand') ? 'sand' : undefined),
   warm: (v, m, progress) => void castingDrawing(castCtx(v, m, compute(v, m), progress)),
+  practice: (op) => ({
+    skip: ['gateMode:reynolds', ...(op === 'continuous' ? ['shape:cube', 'shape:sphere', 'shape:custom'] : [])],
+    silent: ['gateMode', 'Cfrom:given', 'shape:custom'],
+    ...(op === 'centrifugal' && { base: { shape: 'cylinder' } }),
+  }),
   View: CastingView,
 };

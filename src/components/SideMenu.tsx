@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { search } from '../core/search';
 import { CATEGORY_LABELS, type Category, type ProcessModule } from '../core/types';
 import { menuLabel, operationField } from '../processes/menuLabels';
 import { NAV_LABELS, PROCESS_MODULES } from '../processes/registry';
-import { tr } from '../i18n';
+import { searchEntries } from '../processes/searchEntries';
+import { tr, useLang } from '../i18n';
 import { Reveal } from './Fold';
 import { Icon } from './Icon';
 
@@ -14,11 +16,79 @@ for (const m of PROCESS_MODULES) {
   else groups.push({ cat: m.category, mods: [m] });
 }
 
+/** Category and process of a module, once if they have the same name. */
+const placeOf = (m: ProcessModule) => [...new Set([CATEGORY_LABELS[m.category], NAV_LABELS[m.id] ?? m.name].map((s) => tr(s, 'menu')))].join(' · ');
+
+/** What fits the typed text, best first. The arrow keys move `at`, the field keeps the focus. */
+function Results({ id, found, at, active, op, onPick }: { id: string; found: ReturnType<typeof search>; at: number; active: ProcessModule; op: string; onPick: (i: number) => void }) {
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    list.current?.children[at]?.scrollIntoView({ block: 'nearest' });
+  }, [at, found]);
+  if (found.length === 0)
+    return (
+      <p className="nav-none" role="status">
+        {tr('Nothing found.')}
+      </p>
+    );
+  return (
+    <ul ref={list} id={id} className="nav-results" role="listbox" aria-label={tr('Search results')}>
+      {found.map((e, i) => (
+        <li
+          key={`${e.mod}/${e.op}`}
+          id={`${id}-${i}`}
+          role="option"
+          aria-selected={i === at}
+          className={['nav-item', i === at && 'at', e.mod === active.id && e.op === op && 'active'].filter(Boolean).join(' ')}
+          data-mod={e.mod}
+          data-op={e.op}
+          onMouseDown={(ev) => ev.preventDefault()}
+          onClick={() => onPick(i)}
+        >
+          {e.names[0]}
+          <span className="nav-place">{placeOf(PROCESS_MODULES.find((m) => m.id === e.mod)!)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * Category → process → operation. Each level shows its headings only; pressing one opens it and closes its neighbour.
  * A category with a single process opens its operations at once. Closed headings on the way to the current operation name it.
+ * Text in the field on top replaces the headings by a list of what fits; `drawer`: the menu closes after a choice, so the text goes too.
  */
-export function SideMenu({ active, op, onPick }: { active: ProcessModule; op: string; onPick: (mod: ProcessModule, op: string) => void }) {
+export function SideMenu({ active, op, onPick, drawer }: { active: ProcessModule; op: string; onPick: (mod: ProcessModule, op: string) => void; drawer?: boolean }) {
+  const lang = useLang();
+  const id = useId();
+  const field = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState('');
+  const [at, setAt] = useState(0);
+  // the entries are in the language of the app
+  const entries = useMemo(searchEntries, [lang]);
+  const found = useMemo(() => search(entries, text), [entries, text]);
+  const searching = text.trim() !== '';
+  const type = (s: string) => {
+    setText(s);
+    setAt(0);
+  };
+  const pick = (i: number) => {
+    const e = found[i];
+    if (!e) return;
+    setAt(i);
+    if (drawer) type('');
+    onPick(PROCESS_MODULES.find((m) => m.id === e.mod)!, e.op);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (!searching || e.nativeEvent.isComposing) return;
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (step) setAt((i) => (found.length ? (i + step + found.length) % found.length : 0));
+    else if (e.key === 'Enter') pick(at);
+    else if (e.key === 'Escape') type('');
+    else return;
+    e.preventDefault();
+    e.stopPropagation(); // Escape clears the field first and closes the drawer the next time
+  };
   const [openCat, setOpenCat] = useState<Category | null>(null);
   const [openMod, setOpenMod] = useState<string | null>(null);
   const now = tr(menuLabel(active, op), 'menu');
@@ -47,7 +117,43 @@ export function SideMenu({ active, op, onPick }: { active: ProcessModule; op: st
 
   return (
     <nav id="proc-nav" className="proc-nav" aria-label={tr('Manufacturing processes')}>
-      {groups.map(({ cat, mods }) => {
+      <div className="nav-search">
+        <Icon name="search" />
+        <input
+          ref={field}
+          type="text"
+          role="combobox"
+          placeholder={tr('Search')}
+          aria-label={tr('Search for an operation')}
+          aria-expanded={searching && found.length > 0}
+          aria-controls={`${id}-found`}
+          aria-autocomplete="list"
+          aria-activedescendant={searching && found.length > 0 ? `${id}-found-${at}` : undefined}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          enterKeyHint="go"
+          value={text}
+          onChange={(e) => type(e.currentTarget.value)}
+          onKeyDown={onKey}
+        />
+        {text && (
+          <button
+            type="button"
+            className="nav-clear"
+            aria-label={tr('Clear the search')}
+            onClick={() => {
+              type('');
+              field.current?.focus();
+            }}
+          >
+            <Icon name="close" />
+          </button>
+        )}
+      </div>
+      {searching && <Results id={`${id}-found`} found={found} at={at} active={active} op={op} onPick={pick} />}
+      {!searching && groups.map(({ cat, mods }) => {
         const open = openCat === cat;
         const here = active.category === cat;
         return (

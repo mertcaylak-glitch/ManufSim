@@ -3,7 +3,7 @@ import { linspace } from '../../core/numeric';
 import { defaultValues } from '../../core/values';
 import { getMaterial } from '../../materials/materials';
 import { additiveModule } from './index';
-import { BED, FIL, amValues, fffFrame, heapArea, lpbfFrame, raster, rasterAt } from './scene';
+import { BED, FIL, amValues, fffFrame, heapArea, bedFrame, raster, rasterAt } from './scene';
 
 const vals = (mode: string, extra: Record<string, number> = {}) => ({ ...defaultValues(additiveModule.inputs), mode, ...extra });
 
@@ -56,7 +56,7 @@ describe('additive manufacturing kinematics', () => {
     const g = amValues(vals('lpbf'));
     let prev = -Infinity;
     for (const p of linspace(0, 1, 401)) {
-      const f = lpbfFrame(g, p);
+      const f = bedFrame(g, p);
       expect(f.lowered).toBeGreaterThanOrEqual(prev - 1e-9);
       prev = f.lowered;
       expect(f.lowered).toBeLessThanOrEqual(2);

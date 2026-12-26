@@ -301,5 +301,6 @@ export const abrasiveModule: ProcessModule = {
   duration: () => 8,
   charts,
   frame: (v, _m, progress) => grindProbe(v, progress),
+  practice: (op) => (op === 'wheel_code' ? false : {}),
   View: AbrasiveView,
 };

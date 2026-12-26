@@ -793,5 +793,7 @@ export const rollingModule: ProcessModule = {
     const p = readRolling(v, m);
     return rollingSolid(p, solveView(p), progress, opts, p.temp === 'hot' && m.Tm > 750);
   },
+  // no formula for shapes, threads and tubes: their numbers are those of a flat strip
+  practice: (op) => (['shape', 'thread', 'piercing'].includes(op) ? false : op === 'tandem' ? { facts: [{ label: 'Reduction in every stand', value: 'the same' }] } : {}),
   View: RollingView,
 };

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ErrorBoundary, Failed } from './components/ErrorBoundary';
 import { Icon } from './components/Icon';
 import { ProcessShell } from './components/ProcessShell';
 import { SideMenu } from './components/SideMenu';
 import { SideToggle, useCollapsed } from './components/SideToggle';
 import { TechDefs } from './components/svg/TechDefs';
-import { loadJSON, loadModuleState, saveJSON, type ModuleState } from './core/persist';
+import { loadJSON, loadModuleState, removeJSON, saveJSON, type ModuleState } from './core/persist';
 import { parseShareHash, type SharedView } from './core/shareUrl';
 import { setLang, tr, useLang } from './i18n';
 import { menuLabel, operationField } from './processes/menuLabels';
@@ -233,6 +234,7 @@ export default function App() {
         <SideMenu
           active={active}
           op={op}
+          drawer={isMobile}
           onPick={(m, value) => {
             // a shared link counts until another process is opened
             if (m.id !== active.id) setShared(undefined);
@@ -244,12 +246,38 @@ export default function App() {
       </aside>
 
       <main ref={mainRef} className="main">
-        <ProcessShell
-          key={activeShared ? `${active.id}:shared:${activeShared.seq}` : active.id}
-          mod={active}
-          op={op}
-          initialShared={activeShared}
-        />
+        <ErrorBoundary
+          resetKeys={[active.id, op, activeShared?.seq]}
+          fallback={(error, retry) => (
+            <section className="panel">
+              <Failed error={error} title={tr('This operation could not be shown.')} text={tr('The other operations in the menu still work.')}>
+                <button type="button" className="btn primary" onClick={retry}>
+                  {tr('Try again')}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    // neither the saved inputs nor those of a link may bring the error back
+                    removeJSON(`module:${active.id}`);
+                    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+                    setShared(undefined);
+                    retry();
+                  }}
+                >
+                  {tr('Reset the inputs')}
+                </button>
+              </Failed>
+            </section>
+          )}
+        >
+          <ProcessShell
+            key={activeShared ? `${active.id}:shared:${activeShared.seq}` : active.id}
+            mod={active}
+            op={op}
+            initialShared={activeShared}
+          />
+        </ErrorBoundary>
       </main>
     </div>
   );

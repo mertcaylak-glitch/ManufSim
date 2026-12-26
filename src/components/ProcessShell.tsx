@@ -4,6 +4,7 @@ import { defaultValues, isVisible } from "../core/values";
 import { loadJSON, loadModuleState, saveJSON, type ModuleState } from "../core/persist";
 import { buildShareHash, buildShareUrl, type SharedView } from "../core/shareUrl";
 import { extentPoints } from "../core/solidView";
+import { ruleOf } from "../core/practice";
 import {
   getMaterial,
   METAL_GROUPS,
@@ -14,16 +15,18 @@ import { menuLabel, operationField } from "../processes/menuLabels";
 import { NAV_LABELS } from "../processes/registry";
 import { setScope, tr } from "../i18n";
 import { CopyLinkButton } from "./CopyLinkButton";
+import { ErrorBoundary, Failed } from "./ErrorBoundary";
 import { Icon } from "./Icon";
 import { InputPanel } from "./InputPanel";
 import { LineChart } from "./LineChart";
 import { MaterialPicker } from "./MaterialPicker";
 import { SideToggle, useCollapsed } from "./SideToggle";
 import { PlaybackBar } from "./PlaybackBar";
+import PracticePanel from "./PracticePanel";
 import { ResultsPanel, StepsPanel } from "./ResultsPanel";
 import { usePlayback } from "./usePlayback";
 
-type DetailTab = "charts" | "steps" | "about";
+type DetailTab = "charts" | "steps" | "practice" | "about";
 type ViewMode = SharedView;
 
 /** Moments drawn ahead of time in modules with slow calculations. */
@@ -53,6 +56,57 @@ function safeCompute(
       ],
     };
   }
+}
+
+/** For what only goes with the results (charts, clock): when it fails, everything else is shown without it. */
+function orNothing<T>(f: () => T): T | undefined {
+  try {
+    return f();
+  } catch (e) {
+    console.error(e);
+    return undefined;
+  }
+}
+
+/** The 3D scene of the module, worked out here so that an error in it stays inside the drawing. */
+function Solid({
+  mod,
+  values,
+  material,
+  progress,
+  strain,
+  cutaway,
+  ...rest
+}: {
+  mod: ProcessModule;
+  values: Values;
+  material: Material;
+  progress: number;
+  strain: boolean;
+  cutaway: boolean;
+  labels: boolean;
+  onToggleStrain: () => void;
+  onToggleCutaway: () => void;
+}) {
+  const solid = mod.solid!;
+  const scene = useMemo(() => solid(values, material, progress, { strain, cutaway }), [solid, values, material, progress, strain, cutaway]);
+  // everything the animation reaches, so that the camera can stand still while the part grows
+  const extent = useMemo(
+    () => extentPoints([0, 0.5, 1].map((p) => solid(values, material, p, { strain: false, cutaway: false }))),
+    [solid, values, material],
+  );
+  const sceneKey = useMemo(() => {
+    const selects = mod.inputs
+      .filter((f) => f.kind === "select")
+      .map((f) => `${f.key}=${values[f.key]}`)
+      .join("&");
+    return `${mod.id}:${selects}`;
+  }, [mod, values]);
+  return (
+    <Suspense fallback={<div className="view-empty">{tr("Loading 3D viewport…")}</div>}>
+      <LazySolidView sceneKey={sceneKey} scene={scene} extent={extent} material={material} progress={progress} strain={strain} cutaway={cutaway} {...rest} />
+    </Suspense>
+  );
 }
 
 export function ProcessShell({
@@ -101,7 +155,7 @@ export function ProcessShell({
   // the open detail tab is remembered across modules and restarts
   const [tab, setTabState] = useState<DetailTab>(() => {
     const t = loadJSON<string>("detailTab");
-    return t === "charts" || t === "about" ? t : "steps";
+    return t === "charts" || t === "about" || t === "practice" ? t : "steps";
   });
   const setTab = (t: DetailTab) => {
     setTabState(t);
@@ -133,15 +187,11 @@ export function ProcessShell({
     [mod, values, material],
   );
   const charts = useMemo(
-    () => (result.ok && mod.charts ? mod.charts(values, material, result) : []),
+    () => (result.ok && orNothing(() => mod.charts?.(values, material, result))) || [],
     [mod, values, material, result],
   );
-  const duration =
-    result.ok && mod.duration ? mod.duration(values, material) : undefined;
-  const time =
-    duration !== undefined && mod.timeAt
-      ? mod.timeAt(values, material, pb.progress)
-      : undefined;
+  const duration = result.ok ? orNothing(() => mod.duration?.(values, material)) : undefined;
+  const time = duration !== undefined ? orNothing(() => mod.timeAt?.(values, material, pb.progress)) : undefined;
   // while the picture stands still, work out what the animation will need, a little at a time
   useEffect(() => {
     if (!mod.warm || !result.ok || pb.playing) return;
@@ -161,34 +211,15 @@ export function ProcessShell({
   // variants without a film fall back to their 3D view
   const effectiveView: ViewMode = viewMode === "film" && filmId ? "film" : has3d && viewMode !== "2d" ? "3d" : "2d";
 
-  const solidScene = useMemo(() => {
-    if (effectiveView !== "3d" || !mod.solid || !result.ok) return undefined;
-    return mod.solid(values, material, pb.progress, {
-      strain: strain3d,
-      cutaway: cutaway3d,
-    });
-  }, [effectiveView, mod, values, material, pb.progress, strain3d, cutaway3d, result.ok]);
-
-  // everything the animation reaches, so that the camera can stand still while the part grows
-  const solidExtent = useMemo(() => {
-    if (effectiveView !== "3d" || !mod.solid || !result.ok) return undefined;
-    const solid = mod.solid;
-    return extentPoints([0, 0.5, 1].map((p) => solid(values, material, p, { strain: false, cutaway: false })));
-  }, [effectiveView, mod, values, material, result.ok]);
-
-  const sceneKey = useMemo(() => {
-    const selects = mod.inputs
-      .filter((f) => f.kind === "select")
-      .map((f) => `${f.key}=${values[f.key]}`)
-      .join("&");
-    return `${mod.id}:${selects}`;
-  }, [mod, values]);
-
   const View = mod.View;
 
   // galleries have nothing to enter: no input column
   const fields = mod.inputs.filter((f) => f !== opField);
   const hasInputs = matProps.length > 0 || fields.some((f) => isVisible(f, values));
+
+  // exercises only where there is a formula; a tab that is missing here leaves the solution open
+  const canPractice = ruleOf(mod, String(values[opField.key])) !== false;
+  const shownTab: DetailTab = (tab === "charts" && charts.length === 0) || (tab === "practice" && !canPractice) ? "steps" : tab;
 
   const currentModuleState = (): ModuleState => ({
     values,
@@ -306,25 +337,34 @@ export function ProcessShell({
           </div>
         </div>
         <div className={labels ? "view" : "view labels-off"}>
-          {effectiveView === "film" && filmId ? (
-            <Suspense fallback={<div className="view-empty">{tr("Loading the film…")}</div>}>
-              <LazyFilmView key={filmId} filmId={filmId} labels={labels} />
-            </Suspense>
-          ) : !result.ok && result.warnings.some((w) => w.level === 'error') ? (
-            // say why there is nothing to draw, right where the drawing would be
-            <div className="view-empty" role="status">
-              {result.warnings
-                .filter((w) => w.level === 'error')
-                .map((w, i) => (
-                  <p key={i}>{tr(w.message)}</p>
-                ))}
-            </div>
-          ) : effectiveView === "3d" && solidScene ? (
-            <Suspense fallback={<div className="view-empty">{tr("Loading 3D viewport…")}</div>}>
-              <LazySolidView
-                sceneKey={sceneKey}
-                scene={solidScene}
-                extent={solidExtent}
+          <ErrorBoundary
+            resetKeys={[values, material, pb.progress, effectiveView, strain3d, cutaway3d]}
+            onError={pb.pause}
+            fallback={(error, retry) => (
+              <Failed error={error} title={tr("The drawing failed at this point.")} text={tr("The inputs and the results are not affected. Move the slider or change an input to go on.")}>
+                <button type="button" className="btn" onClick={retry}>
+                  {tr("Try again")}
+                </button>
+              </Failed>
+            )}
+          >
+            {effectiveView === "film" && filmId ? (
+              <Suspense fallback={<div className="view-empty">{tr("Loading the film…")}</div>}>
+                <LazyFilmView key={filmId} filmId={filmId} labels={labels} />
+              </Suspense>
+            ) : !result.ok && result.warnings.some((w) => w.level === 'error') ? (
+              // say why there is nothing to draw, right where the drawing would be
+              <div className="view-empty" role="status">
+                {result.warnings
+                  .filter((w) => w.level === 'error')
+                  .map((w, i) => (
+                    <p key={i}>{tr(w.message)}</p>
+                  ))}
+              </div>
+            ) : effectiveView === "3d" && result.ok ? (
+              <Solid
+                mod={mod}
+                values={values}
                 material={material}
                 progress={pb.progress}
                 cutaway={cutaway3d}
@@ -333,10 +373,10 @@ export function ProcessShell({
                 onToggleStrain={() => setStrain3d((s) => !s)}
                 labels={labels}
               />
-            </Suspense>
-          ) : (
-            <View values={values} material={material} progress={pb.progress} result={result} />
-          )}
+            ) : (
+              <View values={values} material={material} progress={pb.progress} result={result} />
+            )}
+          </ErrorBoundary>
         </div>
         {effectiveView !== "film" && (
           <PlaybackBar
@@ -363,7 +403,7 @@ export function ProcessShell({
             <button
               type="button"
               role="tab"
-              aria-selected={tab === "charts"}
+              aria-selected={shownTab === "charts"}
               onClick={() => setTab("charts")}
             >
               {tr("Charts")}
@@ -372,36 +412,57 @@ export function ProcessShell({
           <button
             type="button"
             role="tab"
-            aria-selected={
-              tab === "steps" || (tab === "charts" && charts.length === 0)
-            }
+            aria-selected={shownTab === "steps"}
             onClick={() => setTab("steps")}
           >
             {tr("Step-by-step solution")}
           </button>
+          {canPractice && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={shownTab === "practice"}
+              onClick={() => setTab("practice")}
+            >
+              {tr("Practice")}
+            </button>
+          )}
           <button
             type="button"
             role="tab"
-            aria-selected={tab === "about"}
+            aria-selected={shownTab === "about"}
             onClick={() => setTab("about")}
           >
             {tr("About this process")}
           </button>
         </div>
         <div role="tabpanel">
-          {tab === "about" ? (
-            <Suspense fallback={null}>
-              <LazyAbout mod={mod} op={String(values[opField.key])} calculates={fields.length > 0} />
-            </Suspense>
-          ) : tab === "charts" && charts.length > 0 ? (
-            <div className="charts">
-              {charts.map((c) => (
-                <LineChart key={c.id} spec={c} progress={pb.progress} />
-              ))}
-            </div>
-          ) : (
-            <StepsPanel result={result} />
-          )}
+          <ErrorBoundary
+            resetKeys={[values, material, shownTab]}
+            fallback={(error, retry) => (
+              <Failed error={error} title={tr("This part could not be shown.")} text={tr("The drawing and the results are not affected. Change an input or try again.")}>
+                <button type="button" className="btn" onClick={retry}>
+                  {tr("Try again")}
+                </button>
+              </Failed>
+            )}
+          >
+            {shownTab === "about" ? (
+              <Suspense fallback={null}>
+                <LazyAbout mod={mod} op={String(values[opField.key])} calculates={fields.length > 0} />
+              </Suspense>
+            ) : shownTab === "practice" ? (
+              <PracticePanel mod={mod} op={String(values[opField.key])} />
+            ) : shownTab === "charts" ? (
+              <div className="charts">
+                {charts.map((c) => (
+                  <LineChart key={c.id} spec={c} progress={pb.progress} />
+                ))}
+              </div>
+            ) : (
+              <StepsPanel result={result} />
+            )}
+          </ErrorBoundary>
         </div>
       </section>
 

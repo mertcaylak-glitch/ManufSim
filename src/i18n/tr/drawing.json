@@ -158,5 +158,7 @@
 "The steps also compare all formulations.": "Çözüm adımları bütün formülleri de karşılaştırır.",
 "Friction + redundant: Φ = # + # h/L": "Sürtünme + fazlalık: Φ = # + # h/L",
 "Friction + redundant (# + # h/L)": "Sürtünme + fazlalık (# + # h/L)",
-"μ/α uses α in radians. Two forms of Φ are in use: # + # h/L and # + # h/L (Kalpakjian).": "μ/α'da α radyandır. Φ'nin iki biçimi kullanılır: # + # h/L ve # + # h/L (Kalpakjian)."
+"μ/α uses α in radians. Two forms of Φ are in use: # + # h/L and # + # h/L (Kalpakjian).": "μ/α'da α radyandır. Φ'nin iki biçimi kullanılır: # + # h/L ve # + # h/L (Kalpakjian).",
+"True strain in every die": "Her kalıptaki gerçek gerinim",
+"the same": "aynı"
 }

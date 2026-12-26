@@ -539,5 +539,6 @@
 "Sheared length πd. Shear strength ≈ #·UTS (F = #·T·L·UTS).": "Kesilen uzunluk πd. Kesme dayanımı ≈ #·UTS (F = #·T·L·UTS).",
 "An inclined blade shears only the length l = t/tan α at a time, so the force no longer depends on the cut length L.": "Eğik bıçak bir anda yalnızca l = t/tan α uzunluğunu keser; kuvvet artık kesme boyu L'ye bağlı değildir.",
 "L = entered perimeter. Shear strength ≈ #·UTS (F = #·T·L·UTS).": "L = girilen çevre. Kesme dayanımı ≈ #·UTS (F = #·T·L·UTS).",
-"Can be drawn without a blankholder (D₀ − D_p < #T).": "Baskı plakasız çekilebilir (D₀ − D_p < #T)."
+"Can be drawn without a blankholder (D₀ − D_p < #T).": "Baskı plakasız çekilebilir (D₀ − D_p < #T).",
+"Bending-force factor": "Bükme kuvveti katsayısı"
 }

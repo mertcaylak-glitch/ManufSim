@@ -354,6 +354,8 @@ export const plasticsModule: ProcessModule = {
   compute,
   duration: () => 8,
   charts,
+  // the cooling time is a rule of thumb, not a formula to calculate with
+  practice: (op) => (['injection', 'blow_molding', 'thermoforming', 'compression_molding'].includes(op) ? { ask: ['F', 'ton'] } : {}),
   View: PlasticsView,
   frame: (v, m, progress) => plasticsDrawing(v, m, progress).probe ?? {},
 };

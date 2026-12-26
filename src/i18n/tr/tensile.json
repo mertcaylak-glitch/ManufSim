@@ -578,5 +578,7 @@
 "The two strain rates must be different.": "İki gerinim hızı farklı olmalıdır.",
 "One reading of load and / or length → stress, strain, elastic recovery": "Tek yük ve / veya uzunluk okuması → gerilme, gerinim, elastik geri dönüş",
 "Adding the small engineering strains step by step approaches the true strain.": "Küçük mühendislik gerinimleri adım adım toplandığında gerçek gerinime yaklaşılır.",
-"E from the material properties.": "E, malzeme özelliklerinden alınır."
+"E from the material properties.": "E, malzeme özelliklerinden alınır.",
+"S–N line": "S–N doğrusu",
+"straight for σ against log₁₀ N": "σ – log₁₀ N eksenlerinde düz çizgi"
 }

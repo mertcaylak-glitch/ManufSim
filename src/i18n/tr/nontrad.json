@@ -271,5 +271,6 @@
 "Does not require a vacuum; leaves a narrow heat-affected zone (HAZ).": "Vakum gerekmez; dar bir ısıdan etkilenen bölge (ITAB) bırakır.",
 "Requires vacuum (chamber limits part size); tiny kerf & thin HAZ.": "Vakum gerekir (oda parça boyutunu sınırlar); çok dar kesik ve ince ITAB.",
 "Single or multilayer contour cutting of metallic and non-metallic plates.": "Metal ve metal dışı levhaların tek veya çok katlı kontur kesimi.",
-"Tends to round off sharp edges; dust collection required.": "Keskin kenarları yuvarlama eğilimindedir; toz toplama gerekir."
+"Tends to round off sharp edges; dust collection required.": "Keskin kenarları yuvarlama eğilimindedir; toz toplama gerekir.",
+"Density of water": "Suyun yoğunluğu"
 }

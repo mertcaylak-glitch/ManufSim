@@ -27,7 +27,7 @@ import { tr } from '../../i18n';
  *   ε = ln(A0/Af), Ȳ = K εⁿ/(n+1)
  *   ideal               σd = Ȳ ln(A0/Af)
  *   ideal + friction    σd = Ȳ (1 + tanα/μ)[1 − (Af/A0)^(μ cotα)]
- *   friction+redundant  σd = Φ Ȳ (1 + μ/α) ln(A0/Af),  Φ = 1 + 0.12 h/L (slide) or 0.88 + 0.12 h/L (Kalpakjian)
+ *   friction+redundant  σd = Φ Ȳ (1 + μ/α) ln(A0/Af),  Φ = 1 + 0.12 h/L or 0.88 + 0.12 h/L (Kalpakjian)
  *   work factor         σd = (1 + w) Ȳ ln(A0/Af)
  *   work split          σd = Ȳ ln(A0/Af)·(1 + w_r)/(1 − w_f), redundant work w_r of the ideal, friction w_f of the total work
  *   F = σd Af, P = F v, die pressure at exit p = Yf − σd, drawable if σd < Yf = K εⁿ
@@ -736,5 +736,6 @@ export const drawingModule: ProcessModule = {
     const tan = p.drawType === 'wire_tandem' ? solveTandem(p) : null;
     return drawingSolid(p, sol, tan, progress, opts, strainFull(p, sol, tan));
   },
+  practice: (op) => (op === 'wire_tandem' ? { facts: [{ label: 'True strain in every die', value: 'the same', for: ['sigmaD', 'F', 'Ptot'] }] } : {}),
   View: DrawingView,
 };

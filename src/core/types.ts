@@ -150,6 +150,26 @@ export interface FrameProbe {
   schematic?: boolean;
 }
 
+/** How exercises are made for an operation (src/core/practice.ts). Everything is optional. */
+export interface PracticeRule {
+  /** Results that can be asked. Default: the main results. */
+  ask?: string[];
+  /** Values that differ from the defaults in every exercise (a cylinder in centrifugal casting). */
+  base?: Values;
+  /** Inputs that keep their value: standard test loads, constants of a formula. */
+  keep?: string[];
+  /** Inputs that vary, but not in the second question: the readings of one test belong together. */
+  still?: string[];
+  /** Readings of one test: they keep their proportions exactly. */
+  together?: string[];
+  /** Choices that never come up, as "key:value". */
+  skip?: string[];
+  /** Inputs not named among the givens, because the others show them: "key" or "key:value". */
+  silent?: string[];
+  /** What the formulas take for granted and no input shows. `for`: only for these results. */
+  facts?: { label: string; symbol?: string; value: number | string; unit?: string; for?: string[] }[];
+}
+
 export interface ProcessModule {
   id: string;
   name: string;
@@ -179,5 +199,7 @@ export interface ProcessModule {
   /** Id of a film (src/film) that shows the whole process for this variant, or undefined. */
   film?(v: Values): string | undefined;
   charts?(v: Values, m: Material, r: ComputeResult): ChartSpec[];
+  /** Exercises of an operation; false when there is no formula for it. */
+  practice?(op: string): PracticeRule | false;
   View: FC<ViewProps>;
 }

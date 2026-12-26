@@ -194,5 +194,13 @@
 "Vacuum & pressure bag": "Vakum ve basınç torbası",
 "Filament winding": "Elyaf sarma",
 "Pultrusion": "Pultrüzyon",
-"Laser powder bed (LPBF)": "Lazerli toz yatağı (LPBF)"
+"Laser powder bed (LPBF)": "Lazerli toz yatağı (LPBF)",
+"Stereolithography (SLA)": "Stereolitografi (SLA)",
+"Mask projection (DLP)": "Maske yansıtma (DLP)",
+"Material jetting": "Malzeme püskürtme",
+"Laser sintering (SLS)": "Lazer sinterleme (SLS)",
+"Electron-beam melting (EBM)": "Elektron demeti (EBM)",
+"Binder jetting": "Bağlayıcı püskürtme",
+"Energy deposition (DED)": "Enerjiyle yığma (DED)",
+"Sheet lamination (LOM)": "Tabaka laminasyonu (LOM)"
 }

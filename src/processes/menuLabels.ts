@@ -171,7 +171,15 @@ const SHORT: Record<string, Record<string, string>> = {
   },
   additive: {
     fff: 'FFF / FDM',
+    sla: 'Stereolithography (SLA)',
+    dlp: 'Mask projection (DLP)',
+    mjet: 'Material jetting',
+    sls: 'Laser sintering (SLS)',
     lpbf: 'Laser powder bed (LPBF)',
+    ebm: 'Electron-beam melting (EBM)',
+    binder: 'Binder jetting',
+    ded: 'Energy deposition (DED)',
+    lom: 'Sheet lamination (LOM)',
   },
 };
 

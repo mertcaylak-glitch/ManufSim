@@ -24,5 +24,8 @@
 "plasticsx|Load": "Yükleme",
 "abrasivex|Load": "Yükleme",
 "nontrad|Vent": "Hava ver",
-"nontrad|pump": "pompa"
+"nontrad|pump": "pompa",
+"abrasive|Wheel surface speed": "Taş çevre hızı",
+"additive|Support": "Destek",
+"additive|Roller": "Silindir"
 }

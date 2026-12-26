@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import type { InputField, SelectField, Values } from '../core/types';
-import { isVisible, num, str } from '../core/values';
+import { isOptionalCheck, isVisible, num, str } from '../core/values';
 import { tr } from '../i18n';
 import { Fold } from './Fold';
 import { NumberInput } from './NumberInput';
@@ -28,9 +28,6 @@ function SelectInput({ field, value, onChange }: { field: SelectField; value: st
     </div>
   );
 }
-
-/** Inputs that only switch on a check or replace an estimate ("0 = not checked"): folded away unless set. */
-export const isOptionalCheck = (f: InputField): boolean => f.kind === 'number' && /\(0 = (not checked|no limit|estimate|not given|off|none)\)/.test(f.label);
 
 export function InputPanel({
   modId,

@@ -4,6 +4,7 @@ import type {
   ComputeResult,
   InputField,
   OutputValue,
+  PracticeRule,
   ProcessModule,
   FrameProbe,
   Step,
@@ -1303,6 +1304,19 @@ export const tensileModule: ProcessModule = {
     const r = compute(v, m);
     const { d, field, spec } = buildDrawing(v, m, (k) => r.outputs.find((o) => o.key === k)?.value ?? NaN, progress, opts.strain);
     return testSolid(spec, d, field, opts);
+  },
+  practice: (op) => {
+    const rules: Record<string, PracticeRule> = {
+      fit2: { still: ['l0', 'l1', 'l2'] },
+      fit_ls: { together: ['fs1', 'fs2', 'fs3'], still: ['fe1', 'fe2', 'fe3'], silent: ['fe4'] },
+      raw: { still: ['l0', 'lu'] },
+      hardness: { keep: ['Dball', 'Pkg'] }, // the standard ball and load
+      vickers_rockwell: { ask: ['HV', 'hV'] },
+      fatigue: { keep: ['N1f', 'N2f', 'Nqf'], facts: [{ label: 'S–N line', value: 'straight for σ against log₁₀ N' }] },
+      creep: { ask: ['homol'] },
+      rate: { keep: ['r1', 'r2', 'r3'] },
+    };
+    return rules[op] ?? {};
   },
   View: TensileView,
 };

@@ -425,5 +425,8 @@
 "High-efficiency machining range: # ≤ V ≤ # m/min.": "Yüksek verimli işleme aralığı: # ≤ V ≤ # m/min.",
 "Torque = F_c·D/#, Power = Torque·ω (lever arm D_avg/# = # mm).": "Tork = F_c·D/#, Güç = Tork·ω (kol D_avg/# = # mm).",
 "The drill starts h = # mm above the surface and covers this way at the cutting feed. The drill point is not counted.": "Matkap yüzeyin h = # mm üstünden başlar ve bu yolu kesme ilerlemesiyle alır. Matkap ucu hesaba katılmaz.",
-"Torque = F_c·D/#, Power = Torque·ω.": "Tork = F_c·D/#, Güç = Tork·ω."
+"Torque = F_c·D/#, Power = Torque·ω.": "Tork = F_c·D/#, Güç = Tork·ω.",
+"Cutting speed for the tool life": "Takım ömrü için kesme hızı",
+"at the average diameter": "ortalama çapta",
+"at the outer diameter": "dış çapta"
 }
