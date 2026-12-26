@@ -4,6 +4,7 @@ import { CATEGORY_LABELS, type Category, type ProcessModule } from '../core/type
 import { menuLabel, operationField } from '../processes/menuLabels';
 import { NAV_LABELS, PROCESS_MODULES } from '../processes/registry';
 import { searchEntries } from '../processes/searchEntries';
+import { PRODUCT, PRODUCTS, PRODUCTS_LABEL, type Product } from '../products';
 import { tr, useLang } from '../i18n';
 import { Reveal } from './Fold';
 import { Icon } from './Icon';
@@ -20,7 +21,7 @@ for (const m of PROCESS_MODULES) {
 const placeOf = (m: ProcessModule) => [...new Set([CATEGORY_LABELS[m.category], NAV_LABELS[m.id] ?? m.name].map((s) => tr(s, 'menu')))].join(' · ');
 
 /** What fits the typed text, best first. The arrow keys move `at`, the field keeps the focus. */
-function Results({ id, found, at, active, op, onPick }: { id: string; found: ReturnType<typeof search>; at: number; active: ProcessModule; op: string; onPick: (i: number) => void }) {
+function Results({ id, found, at, active, op, onPick }: { id: string; found: ReturnType<typeof search>; at: number; active: string; op: string; onPick: (i: number) => void }) {
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
     list.current?.children[at]?.scrollIntoView({ block: 'nearest' });
@@ -39,14 +40,14 @@ function Results({ id, found, at, active, op, onPick }: { id: string; found: Ret
           id={`${id}-${i}`}
           role="option"
           aria-selected={i === at}
-          className={['nav-item', i === at && 'at', e.mod === active.id && e.op === op && 'active'].filter(Boolean).join(' ')}
+          className={['nav-item', i === at && 'at', e.mod === active && e.op === op && 'active'].filter(Boolean).join(' ')}
           data-mod={e.mod}
           data-op={e.op}
           onMouseDown={(ev) => ev.preventDefault()}
           onClick={() => onPick(i)}
         >
           {e.names[0]}
-          <span className="nav-place">{placeOf(PROCESS_MODULES.find((m) => m.id === e.mod)!)}</span>
+          <span className="nav-place">{e.mod === PRODUCT ? tr(PRODUCTS_LABEL, 'menu') : placeOf(PROCESS_MODULES.find((m) => m.id === e.mod)!)}</span>
         </li>
       ))}
     </ul>
@@ -58,7 +59,7 @@ function Results({ id, found, at, active, op, onPick }: { id: string; found: Ret
  * A category with a single process opens its operations at once. Closed headings on the way to the current operation name it.
  * Text in the field on top replaces the headings by a list of what fits; `drawer`: the menu closes after a choice, so the text goes too.
  */
-export function SideMenu({ active, op, onPick, drawer }: { active: ProcessModule; op: string; onPick: (mod: ProcessModule, op: string) => void; drawer?: boolean }) {
+export function SideMenu({ active, op, product, onPick, onProduct, drawer }: { active: ProcessModule; op: string; /** Product on the screen instead of an operation. */ product?: Product; onPick: (mod: ProcessModule, op: string) => void; onProduct: (id: string) => void; drawer?: boolean }) {
   const lang = useLang();
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
@@ -77,7 +78,8 @@ export function SideMenu({ active, op, onPick, drawer }: { active: ProcessModule
     if (!e) return;
     setAt(i);
     if (drawer) type('');
-    onPick(PROCESS_MODULES.find((m) => m.id === e.mod)!, e.op);
+    if (e.mod === PRODUCT) onProduct(e.op);
+    else onPick(PROCESS_MODULES.find((m) => m.id === e.mod)!, e.op);
   };
   const onKey = (e: KeyboardEvent) => {
     if (!searching || e.nativeEvent.isComposing) return;
@@ -89,14 +91,14 @@ export function SideMenu({ active, op, onPick, drawer }: { active: ProcessModule
     e.preventDefault();
     e.stopPropagation(); // Escape clears the field first and closes the drawer the next time
   };
-  const [openCat, setOpenCat] = useState<Category | null>(null);
+  const [openCat, setOpenCat] = useState<Category | typeof PRODUCT | null>(null);
   const [openMod, setOpenMod] = useState<string | null>(null);
   const now = tr(menuLabel(active, op), 'menu');
 
   const operations = (m: ProcessModule) => (
     <ul className="nav-ops">
       {operationField(m).options.map((o) => {
-        const here = m.id === active.id && o.value === op;
+        const here = !product && m.id === active.id && o.value === op;
         return (
           <li key={o.value}>
             <button
@@ -152,10 +154,32 @@ export function SideMenu({ active, op, onPick, drawer }: { active: ProcessModule
           </button>
         )}
       </div>
-      {searching && <Results id={`${id}-found`} found={found} at={at} active={active} op={op} onPick={pick} />}
+      {searching && <Results id={`${id}-found`} found={found} at={at} active={product ? PRODUCT : active.id} op={product?.id ?? op} onPick={pick} />}
+      {!searching && (
+        <div className="nav-group">
+          <button type="button" className={product ? 'nav-head here' : 'nav-head'} aria-expanded={openCat === PRODUCT} aria-controls="nav-product" onClick={() => setOpenCat(openCat === PRODUCT ? null : PRODUCT)}>
+            <span className="fold-text">
+              {tr(PRODUCTS_LABEL, 'menu')}
+              {product && openCat !== PRODUCT && <span className="fold-now">{tr(product.name, 'menu')}</span>}
+            </span>
+            <Icon name="chevron" />
+          </button>
+          <Reveal id="nav-product" open={openCat === PRODUCT}>
+            <ul className="nav-ops">
+              {PRODUCTS.map((p) => (
+                <li key={p.id}>
+                  <button type="button" className={p === product ? 'nav-item active' : 'nav-item'} aria-current={p === product ? 'page' : undefined} data-product={p.id} onClick={() => onProduct(p.id)}>
+                    {tr(p.name, 'menu')}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Reveal>
+        </div>
+      )}
       {!searching && groups.map(({ cat, mods }) => {
         const open = openCat === cat;
-        const here = active.category === cat;
+        const here = !product && active.category === cat;
         return (
           <div key={cat} className="nav-group">
             <button
@@ -180,7 +204,7 @@ export function SideMenu({ active, op, onPick, drawer }: { active: ProcessModule
                 ? operations(mods[0])
                 : mods.map((m) => {
                     const openM = openMod === m.id;
-                    const hereM = m.id === active.id;
+                    const hereM = !product && m.id === active.id;
                     return (
                       <div key={m.id} className="nav-sub">
                         <button

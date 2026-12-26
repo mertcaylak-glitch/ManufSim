@@ -1,7 +1,11 @@
 import type { V3 } from './elbow';
 import type { Studio } from './studio';
 
-export interface Chapter { at: number; title: string; text: string; ref?: string }
+export interface Chapter {
+  at: number; title: string; text: string; ref?: string;
+  /** Operations of the simulator that belong to this step: module and operation. */
+  see?: readonly (readonly [mod: string, op: string])[];
+}
 /** Name of a visible object with its position in the scene and the edge of the picture its text stands at. */
 export interface FilmLabel { text: string; at: V3; side: 'l' | 'r' }
 

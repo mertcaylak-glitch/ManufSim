@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBoundary, Failed } from './components/ErrorBoundary';
 import { Icon } from './components/Icon';
 import { ProcessShell } from './components/ProcessShell';
+import { ProductPage } from './components/ProductPage';
 import { SideMenu } from './components/SideMenu';
 import { SideToggle, useCollapsed } from './components/SideToggle';
 import { TechDefs } from './components/svg/TechDefs';
@@ -10,6 +11,7 @@ import { parseShareHash, type SharedView } from './core/shareUrl';
 import { setLang, tr, useLang } from './i18n';
 import { menuLabel, operationField } from './processes/menuLabels';
 import { PROCESS_MODULES } from './processes/registry';
+import { parseProductHash, productOf } from './products';
 
 function getMetaScheme(): string {
   return document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')?.content || 'light dark';
@@ -73,6 +75,13 @@ export default function App() {
     return PROCESS_MODULES.some((m) => m.id === saved) ? (saved as string) : PROCESS_MODULES[0].id;
   });
 
+  // a product instead of an operation: from the link, else from the last visit
+  const [productId, setProductId] = useState<string | undefined>(() => {
+    if (typeof window !== 'undefined' && window.location.hash) return parseProductHash(window.location.hash) ?? (shared ? undefined : loadJSON<string>('product'));
+    return loadJSON<string>('product');
+  });
+  const product = productOf(productId);
+
   const [menuAway, toggleMenu] = useCollapsed('menu');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(() =>
@@ -99,11 +108,29 @@ export default function App() {
     saveJSON('active', active.id);
   }, [active.id]);
 
-  // Listen to URL `#m=...` hash navigation
+  useEffect(() => {
+    if (product) saveJSON('product', product.id);
+    else removeJSON('product');
+  }, [product]);
+
+  /** Shows an operation: from the menu, or from a step of a product. */
+  const openOperation = (id: string, value: string) => {
+    // a shared link counts until another process is opened
+    if (id !== active.id) setShared(undefined);
+    setActiveId(id);
+    setPicked({ id, op: value });
+    setProductId(undefined);
+    if (isMobile) setDrawerOpen(false);
+  };
+
+  // Listen to URL `#m=...` and `#p=...` hash navigation
   useEffect(() => {
     const onHash = () => {
+      const asked = parseProductHash(window.location.hash);
+      if (asked) { setProductId(asked); return; }
       const parsed = parseShareHash(window.location.hash, PROCESS_MODULES);
       if (!parsed) return;
+      setProductId(undefined);
       setActiveId(parsed.moduleId);
       setPicked(undefined);
       setShared((prev) => ({ seq: (prev?.seq ?? 0) + 1, ...parsed }));
@@ -195,7 +222,7 @@ export default function App() {
           onClick={() => setDrawerOpen(true)}
         >
           <Icon name="menu" />
-          <span>{tr(menuLabel(active, op), 'menu')}</span>
+          <span>{tr(product ? product.name : menuLabel(active, op), 'menu')}</span>
         </button>
         <span className="mobile-brand">ManufSim</span>
         <span className="bar-actions">
@@ -235,11 +262,10 @@ export default function App() {
           active={active}
           op={op}
           drawer={isMobile}
-          onPick={(m, value) => {
-            // a shared link counts until another process is opened
-            if (m.id !== active.id) setShared(undefined);
-            setActiveId(m.id);
-            setPicked({ id: m.id, op: value });
+          product={product}
+          onPick={(m, value) => openOperation(m.id, value)}
+          onProduct={(id) => {
+            setProductId(id);
             if (isMobile) setDrawerOpen(false);
           }}
         />
@@ -247,7 +273,7 @@ export default function App() {
 
       <main ref={mainRef} className="main">
         <ErrorBoundary
-          resetKeys={[active.id, op, activeShared?.seq]}
+          resetKeys={[active.id, op, activeShared?.seq, product]}
           fallback={(error, retry) => (
             <section className="panel">
               <Failed error={error} title={tr('This operation could not be shown.')} text={tr('The other operations in the menu still work.')}>
@@ -271,12 +297,12 @@ export default function App() {
             </section>
           )}
         >
-          <ProcessShell
+          {product ? <ProductPage key={product.id} product={product} onSee={openOperation} /> : <ProcessShell
             key={activeShared ? `${active.id}:shared:${activeShared.seq}` : active.id}
             mod={active}
             op={op}
             initialShared={activeShared}
-          />
+          />}
         </ErrorBoundary>
       </main>
     </div>

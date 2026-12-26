@@ -2242,6 +2242,31 @@ body {
   line-height: 1.45;
 }
 
+/* from a step of a product to the operation in the simulator */
+.film-see {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px !important;
+}
+
+.film-see span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+/* room for the longest text and the buttons: the controls below stay where they are */
+.product .film-caption {
+  min-height: 136px;
+}
+
+/* a product page has neither inputs nor results */
+.shell.product {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "stage";
+}
+
 .film-tools {
   display: flex;
   flex-wrap: wrap;

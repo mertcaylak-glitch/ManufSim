@@ -1,12 +1,15 @@
 import type { SearchEntry } from '../core/search';
 import { CATEGORY_LABELS } from '../core/types';
 import { tr } from '../i18n';
+import { PRODUCT, PRODUCTS, PRODUCTS_LABEL } from '../products';
 import { menuLabel, operationField } from './menuLabels';
 import { NAV_LABELS, PROCESS_MODULES } from './registry';
 
-/** Every operation with the words it can be found by, in the language of the app and in English. */
-export const searchEntries = (): SearchEntry[] =>
-  PROCESS_MODULES.flatMap((m) =>
+const both = (s: string) => [...new Set([tr(s, 'menu'), s])];
+
+/** Every operation, then every product, with the words it can be found by, in the language of the app and in English. */
+export const searchEntries = (): SearchEntry[] => [
+  ...PROCESS_MODULES.flatMap((m) =>
     operationField(m).options.map((o) => {
       const name = menuLabel(m, o.value);
       const process = NAV_LABELS[m.id] ?? m.name;
@@ -19,4 +22,6 @@ export const searchEntries = (): SearchEntry[] =>
         group: [...new Set([tr(process, 'menu'), process, tr(category, 'menu'), category])],
       };
     }),
-  );
+  ),
+  ...PRODUCTS.map((p) => ({ mod: PRODUCT, op: p.id, names: both(p.name), more: p.words.flatMap(both), group: both(PRODUCTS_LABEL) })),
+];

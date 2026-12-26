@@ -1,11 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CHAPTERS } from '../film/sandScript';
 import { FILMS } from '../film/films';
 import { aboutHeadings } from '../processes/about';
 import { menuLabel, operationField } from '../processes/menuLabels';
 import { NAV_LABELS, PROCESS_MODULES } from '../processes/registry';
 import { CATEGORY_LABELS } from '../core/types';
-import filmSource from '../film/sandCasting.ts?raw';
+import { PRODUCTS, PRODUCTS_LABEL } from '../products';
 import { collectModule, collectShared, type Found } from './collect';
 import { fill, find, setLang, tr } from '.';
 import { suffix } from './suffix';
@@ -27,7 +26,7 @@ describe('every text has a Turkish one', () => {
   it('materials', () => expect(missing(collectShared(), '')).toEqual([]));
   it.each(PROCESS_MODULES.map((m) => [m.id, m] as const))('%s', (id, mod) => expect(missing(collectModule(mod, SWEEP, SEED), id)).toEqual([]), 600_000);
   it('menu', () => {
-    const all = [...Object.values(NAV_LABELS), ...Object.values(CATEGORY_LABELS), ...PROCESS_MODULES.flatMap((m) => operationField(m).options.map((o) => menuLabel(m, o.value)))];
+    const all = [...Object.values(NAV_LABELS), ...Object.values(CATEGORY_LABELS), PRODUCTS_LABEL, ...PRODUCTS.map((p) => p.name), ...PROCESS_MODULES.flatMap((m) => operationField(m).options.map((o) => menuLabel(m, o.value)))];
     expect(all.filter((s) => !known(s, 'menu') && !['ECM', 'CMP', 'FFF / FDM'].includes(s))).toEqual([]);
     for (const m of PROCESS_MODULES) {
       const names = operationField(m).options.map((o) => dict[menuLabel(m, o.value)] ?? o.value);
@@ -36,10 +35,13 @@ describe('every text has a Turkish one', () => {
     }
   });
   it('film', () => {
-    const labels = [...filmSource.matchAll(/\bL\('([^']+)'/g)].map((m) => m[1]);
-    expect(labels.length).toBeGreaterThan(20);
-    const all = [...labels, ...Object.values(FILMS).map((f) => f.title), ...CHAPTERS.flatMap((c) => [c.title, c.text, ...(c.ref ? [c.ref] : [])])];
-    expect(all.filter((s) => !known(s, 'film'))).toEqual([]);
+    const sources = import.meta.glob<string>(['../film/**/*.ts', '!../film/**/*.test.ts'], { eager: true, query: '?raw', import: 'default' });
+    const labels = Object.values(sources).flatMap((src) => [...src.matchAll(/\bL\((\[[^\]]+\]|'[^']+')/g)].flatMap((m) => [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1])));
+    // every label begins with its text, so that this search finds it
+    for (const src of Object.values(sources)) expect([...src.matchAll(/\bL\((?!['[])/g)]).toEqual([]);
+    expect(labels.length).toBeGreaterThan(200);
+    const all = [...labels, ...Object.values(FILMS).flatMap((f) => [f.title, ...f.chapters.flatMap((c) => [c.title, c.text, c.ref ?? f.title])])];
+    expect(all.filter((s) => !known(s, 'film') && !/^[\d.]+ mm$/.test(s))).toEqual([]);
   });
   it('buttons and headings', () => {
     const files = import.meta.glob<string>(['../App.tsx', '../components/**/*.tsx', '../processes/**/*.tsx'], { eager: true, query: '?raw', import: 'default' });

@@ -62,7 +62,7 @@ const run = async () => {
       const [lx, ly] = [x + (v.x * 0.5 + 0.5) * job.w, y + (0.5 - v.y * 0.5) * job.h];
       g.fillStyle = '#5cf';
       g.fillRect(lx - 2, ly - 2, 5, 5);
-      g.fillText(l.text, lx + 6, ly);
+      g.fillText(l.text, l.side === 'l' ? lx - 8 - g.measureText(l.text).width : lx + 8, ly + 5);
     }
   });
   await say(`built in ${(built - t0).toFixed(0)} ms, first frame ${ms[0].toFixed(0)} ms, median ${[...ms].sort((p, q) => p - q)[ms.length >> 1].toFixed(0)} ms, triangles ${studio.renderer.info.render.triangles}, programs ${studio.renderer.info.programs?.length}`);

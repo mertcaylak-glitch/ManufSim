@@ -5,6 +5,8 @@ import { FILMS } from '../../film/films';
 import { loadAssets, Studio } from '../../film/studio';
 import type { FilmActor, FilmLabel } from '../../film/types';
 import { tr, useLang } from '../../i18n';
+import { menuLabel } from '../../processes/menuLabels';
+import { PROCESS_MODULES } from '../../processes/registry';
 import { Icon } from '../Icon';
 
 /** Film words have their own meaning: a pattern is what the mold is made from. */
@@ -16,6 +18,9 @@ const ASPECT = 1.9;
 const MAX_PIXELS = 2.6e6;
 const SPEEDS = [0.5, 1, 1.5, 2];
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+/** Where each film was left, to go on there after a look into the simulator. */
+const left = new Map<string, number>();
 
 /** Names beside the picture's subject: text at the left or right edge, a thin line to the object. Written without React, 60 times a second. */
 class LabelLayer {
@@ -72,7 +77,7 @@ class LabelLayer {
   }
 }
 
-export default function FilmView({ filmId, labels }: { filmId: string; labels: boolean }) {
+export default function FilmView({ filmId, labels, onSee }: { filmId: string; labels: boolean; onSee?: (mod: string, op: string) => void }) {
   const film = FILMS[filmId];
   const lang = useLang();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -82,13 +87,16 @@ export default function FilmView({ filmId, labels }: { filmId: string; labels: b
   const [ready, setReady] = useState(0); // 0..1 while the film is prepared
   const [failed, setFailed] = useState('');
   const [playing, setPlaying] = useState(false);
-  const [started, setStarted] = useState(false);
+  const [started, setStarted] = useState(left.has(filmId));
   const [chapter, setChapter] = useState(0);
   const [speed, setSpeed] = useState(1);
   const [wide, setWide] = useState(false);
   const [turned, setTurned] = useState(false);
   // everything the drawing loop reads: no React update per frame
-  const s = useRef({ t: film.poster, playing: false, speed: 1, labels, dirty: true, az: 0, el: 0, zoom: 1, back: false, drag: null as null | { x: number; y: number } });
+  const s = useRef({ t: left.get(filmId) ?? film.poster, playing: false, speed: 1, labels, dirty: true, az: 0, el: 0, zoom: 1, back: false, drag: null as null | { x: number; y: number } });
+
+  const seenRef = useRef(started);
+  seenRef.current = started;
 
   useEffect(() => {
     Object.assign(s.current, { playing, speed, labels, dirty: true });
@@ -188,6 +196,8 @@ export default function FilmView({ filmId, labels }: { filmId: string; labels: b
     prepare().catch((e: unknown) => { if (!gone) setFailed((e as Error).message || String(e)); });
     return () => {
       gone = true;
+      if (seenRef.current && st.t < film.duration) left.set(film.id, st.t);
+      else left.delete(film.id);
       cancelAnimationFrame(raf);
       watch.disconnect();
       actor?.dispose();
@@ -287,6 +297,16 @@ export default function FilmView({ filmId, labels }: { filmId: string; labels: b
       <div className="film-caption" aria-live="polite">
         <h3><b>{chapter + 1}</b> {say(now.title)}{now.ref && <small>{say(now.ref)}</small>}</h3>
         <p>{say(now.text)}</p>
+        {onSee && (now.see?.length ?? 0) > 0 && (
+          <p className="film-see">
+            <span>{tr('Try it in the simulator:')}</span>
+            {now.see!.map(([mod, op]) => (
+              <button key={`${mod}/${op}`} type="button" className="btn" onClick={() => onSee(mod, op)}>
+                {tr(menuLabel(PROCESS_MODULES.find((m) => m.id === mod)!, op), 'menu')}
+              </button>
+            ))}
+          </p>
+        )}
       </div>
       <div className="film-tools">
         <button type="button" className="btn primary" onClick={toggle} disabled={ready < 1}>

@@ -71,15 +71,17 @@ export interface MatOpts {
   vertexMain?: string;
   /** Extra shader functions. */
   fragmentHead?: string;
+  /** Bends the normal instead of the usual relief. */
+  bend?: string;
   /** Every different shader code needs its own key. */
   key?: string;
+  transparent?: boolean;
 }
 export interface TexOpts extends MatOpts {
   /** Texture repeats per dm. */
   scale?: number;
   tint?: THREE.ColorRepresentation;
   bump?: number;
-  transparent?: boolean;
 }
 
 export class Studio {
@@ -146,7 +148,7 @@ export class Studio {
       uniforms: { tCol: { value: t.color }, tNor: { value: t.normal }, ...(t.arm ? { tArm: { value: t.arm } } : {}), uTex: { value: o.scale ?? 0.5 }, uBump: { value: o.bump ?? 1 }, uTime: this.time, ...(o.uniforms ?? {}) },
       vertexHead: o.vertexHead,
       vertexMain: o.vertexMain,
-      fragmentHead: TRI_HEAD + ELBOW_GLSL + GLOW_GLSL,
+      fragmentHead: TRI_HEAD + ELBOW_GLSL + GLOW_GLSL + (o.fragmentHead ?? ''),
       cut: o.cut,
       surface: `vec3 tw = triW(on); diffuseColor.rgb *= triC(tCol, vOP * uTex, tw);
         ${t.arm ? 'vec3 arm = triC(tArm, vOP * uTex, tw); diffuseColor.rgb *= mix(0.45, 1.0, arm.r); rough *= mix(0.55, 1.0, arm.g);' : ''}
@@ -157,7 +159,7 @@ export class Studio {
 
   /** Painted or bare steel with fine scratches and worn paint. */
   steel(color: THREE.ColorRepresentation, o: MatOpts & { wear?: number; bump?: number } = {}): THREE.MeshStandardMaterial {
-    const m = new THREE.MeshStandardMaterial({ color, roughness: o.rough ?? 0.45, metalness: o.metal ?? 0.85, side: o.side ?? THREE.FrontSide });
+    const m = new THREE.MeshStandardMaterial({ color, roughness: o.rough ?? 0.45, metalness: o.metal ?? 0.85, side: o.side ?? THREE.FrontSide, transparent: o.transparent ?? false });
     return this.keep(patch(m, {
       key: `steel-${o.key ?? ''}`,
       uniforms: { uWear: { value: o.wear ?? 0.4 }, uBump: { value: o.bump ?? 0.05 }, uTime: this.time, ...(o.uniforms ?? {}) },
@@ -169,7 +171,7 @@ export class Studio {
         rough *= mix(0.8, 1.35, w1) * mix(0.92, 1.1, w2);
         diffuseColor.rgb *= mix(1.0, mix(0.55, 1.12, smoothstep(0.32, 0.68, w1)), uWear) * mix(0.96, 1.04, w2);
         ${o.after ?? ''}`,
-      bend: 'bent = normalize(on + (vec3(fn3(vOP * 22.0), fn3(vOP * 22.0 + 5.0), fn3(vOP * 22.0 + 9.0)) - 0.5) * uBump * relief);',
+      bend: o.bend ?? 'bent = normalize(on + (vec3(fn3(vOP * 22.0), fn3(vOP * 22.0 + 5.0), fn3(vOP * 22.0 + 9.0)) - 0.5) * uBump * relief);',
     }));
   }
 

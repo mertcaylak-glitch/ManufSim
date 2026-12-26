@@ -33,7 +33,7 @@ const server = createServer((q, r) => {
     q.on('data', (c) => parts.push(c)).on('end', () => {
       r.end();
       const b = Buffer.concat(parts);
-      if (q.url === '/log') console.log(b.toString());
+      if (q.url === '/log') { console.log(b.toString()); if (b.toString().startsWith('ERROR')) finish(false); }
       else if (process.env.PERF) finish(true);
       else { writeFileSync(out, b); finish(true); }
     });
@@ -49,5 +49,5 @@ const ch = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 const ok = await Promise.race([done, new Promise((k) => setTimeout(() => k(false), 90000))]);
 ch.kill();
 server.close();
-console.log(ok ? out : 'no picture after 90 s');
+console.log(ok ? out : 'no picture');
 setTimeout(() => { rmSync(work, { recursive: true, force: true }); process.exit(ok ? 0 : 1); }, 300);

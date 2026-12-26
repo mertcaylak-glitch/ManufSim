@@ -144,5 +144,6 @@
 "This operation could not be shown.": "Bu operasyon gösterilemedi.",
 "The other operations in the menu still work.": "Menüdeki öteki operasyonlar çalışmaya devam ediyor.",
 "A part of the program could not be loaded.": "Programın bir parçası yüklenemedi.",
-"Check the connection. Trying again loads the page again; the inputs are kept.": "Bağlantıyı kontrol edin. Tekrar deneyince sayfa yeniden yüklenir, girdiler korunur."
+"Check the connection. Trying again loads the page again; the inputs are kept.": "Bağlantıyı kontrol edin. Tekrar deneyince sayfa yeniden yüklenir, girdiler korunur.",
+"Try it in the simulator:": "Simülatörde dene:"
 }

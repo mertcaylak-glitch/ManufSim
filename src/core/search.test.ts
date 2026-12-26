@@ -46,7 +46,7 @@ describe.each(['en', 'tr'] as const)('all operations, %s', (lang) => {
   afterAll(() => setLang('en'));
 
   it('every operation is found by each of its names, whatever the letters', () => {
-    expect(entries.length).toBe(224);
+    expect(entries.length).toBe(228);
     for (const e of entries)
       for (const name of e.names)
         for (const typed of [name, fold(name), name.toUpperCase()]) {
@@ -63,6 +63,8 @@ describe.each(['en', 'tr'] as const)('all operations, %s', (lang) => {
     expect(ids(search(entries, 'wire edm'))[0]).toBe('nontrad/wire_edm');
     expect(ids(search(entries, 'deep draw'))[0]).toBe('sheet/deep_drawing');
     expect(ids(search(entries, 'turning'))[0]).toBe('machining/turning');
+    expect(ids(search(entries, lang === 'tr' ? 'kola' : 'cola'))[0]).toBe('product/can');
+    expect(ids(search(entries, 'pet'))).toContain('product/bottle');
   });
   it('a category lists its operations', () => {
     const found = search(entries, lang === 'tr' ? 'dokum' : 'casting');

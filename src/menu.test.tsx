@@ -5,6 +5,7 @@ import { ProcessShell } from './components/ProcessShell';
 import { CATEGORY_LABELS } from './core/types';
 import { menuLabel, operationField } from './processes/menuLabels';
 import { PROCESS_MODULES } from './processes/registry';
+import { PRODUCTS } from './products';
 
 const text = (s: string) => s.replace(/&/g, '&amp;');
 const modules = PROCESS_MODULES.map((m) => [m.id, m] as const);
@@ -17,6 +18,11 @@ describe('side menu', () => {
     expect(nav).not.toContain('aria-expanded="true"');
     expect(nav).not.toContain('reveal open');
     for (const m of PROCESS_MODULES) expect(nav).toContain(text(CATEGORY_LABELS[m.category]));
+  });
+
+  it('has the products on top', () => {
+    for (const p of PRODUCTS) expect(nav).toContain(`data-product="${p.id}"`);
+    expect(nav.indexOf('nav-product')).toBeLessThan(nav.indexOf('data-mod'));
   });
 
   it.each(modules)('%s: every operation is there under a short name of its own', (id, mod) => {

@@ -202,5 +202,17 @@
 "Electron-beam melting (EBM)": "Elektron demeti (EBM)",
 "Binder jetting": "Bağlayıcı püskürtme",
 "Energy deposition (DED)": "Enerjiyle yığma (DED)",
-"Sheet lamination (LOM)": "Tabaka laminasyonu (LOM)"
+"Sheet lamination (LOM)": "Tabaka laminasyonu (LOM)",
+"Cola can": "Kola kutusu",
+"Water bottle": "Su şişesi",
+"Hexagon bolt": "Altıgen başlı cıvata",
+"Pipe elbow": "Boru dirseği",
+"menu|beverage can": "içecek kutusu",
+"menu|soda can": "gazoz kutusu",
+"menu|aluminum can": "alüminyum kutu",
+"menu|PET bottle": "PET şişe",
+"menu|plastic bottle": "plastik şişe",
+"menu|screw": "vida",
+"menu|fastener": "bağlantı elemanı",
+"menu|flanged pipe": "flanşlı boru"
 }
