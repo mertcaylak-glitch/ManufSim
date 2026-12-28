@@ -46,7 +46,7 @@ describe.each(['en', 'tr'] as const)('all operations, %s', (lang) => {
   afterAll(() => setLang('en'));
 
   it('every operation is found by each of its names, whatever the letters', () => {
-    expect(entries.length).toBe(228);
+    expect(entries.length).toBe(229);
     for (const e of entries)
       for (const name of e.names)
         for (const typed of [name, fold(name), name.toUpperCase()]) {

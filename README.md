@@ -15,7 +15,7 @@ ManufSim was written to make the processes of a manufacturing course easier to u
 
 Every process has an animated 2D drawing. The main ones also have a 3D view, and two galleries show how casting and bulk forming defects occur.
 
-**Products** at the top of the menu shows how whole products are made, step by step, in short films: a cola can, a water bottle, a hexagon bolt and a pipe elbow. From a step you can open the matching process in the simulator.
+**Products** at the top of the menu shows how whole products are made, step by step, in short films: a cola can, a water bottle, a hexagon bolt, a hydraulic cylinder and a pipe elbow. From a step you can open the matching process in the simulator.
 
 Processes with calculations have a **Practice** tab. It asks a question with new numbers each time, checks your answer and shows the solution.
 
@@ -57,7 +57,7 @@ ManufSim, imalat dersindeki işlemlerin daha kolay anlaşılması için yazıld�
 
 Her işlemin animasyonlu bir 2B çizimi var. Başlıca işlemlerde 3B görünüm, ayrıca döküm ve kütle şekillendirme hatalarının nasıl oluştuğunu gösteren iki galeri bulunuyor.
 
-Menünün en üstündeki **Ürünler**, bazı ürünlerin baştan sona nasıl üretildiğini kısa filmlerle adım adım gösterir: kola kutusu, su şişesi, altıgen başlı cıvata ve boru dirseği. Bir adımdan simülatördeki ilgili işleme geçebilirsiniz.
+Menünün en üstündeki **Ürünler**, bazı ürünlerin baştan sona nasıl üretildiğini kısa filmlerle adım adım gösterir: kola kutusu, su şişesi, altıgen başlı cıvata, hidrolik silindir ve boru dirseği. Bir adımdan simülatördeki ilgili işleme geçebilirsiniz.
 
 Hesap yapılan işlemlerde bir **Alıştırma** sekmesi var. Her seferinde yeni sayılarla bir soru sorar, cevabınızı kontrol eder ve çözümü gösterir.
 

@@ -13,6 +13,7 @@ export const PRODUCTS: readonly Product[] = [
   { id: 'can', name: 'Cola can', film: 'can', words: ['beverage can', 'soda can', 'aluminum can'] },
   { id: 'bottle', name: 'Water bottle', film: 'bottle', words: ['PET bottle', 'plastic bottle', 'preform'] },
   { id: 'bolt', name: 'Hexagon bolt', film: 'bolt', words: ['screw', 'fastener', 'M10'] },
+  { id: 'cylinder', name: 'Hydraulic cylinder', film: 'cylinder', words: ['hydraulic piston', 'barrel', 'honed tube'] },
   { id: 'elbow', name: 'Pipe elbow', film: 'sand', words: ['flanged pipe', 'sand casting'] },
 ];
 /** Heading in the menu, and the module name of products in the search. */

@@ -5,11 +5,12 @@ import { parseProductHash, productHash, productOf, PRODUCTS } from '../products'
 import { SHOTS as BOLT } from './bolt/script';
 import { SHOTS as BOTTLE } from './bottle/script';
 import { SHOTS as CAN } from './can/script';
+import { SHOTS as CYLINDER } from './cylinder/script';
 import { FILMS } from './films';
 import { SHOTS as SAND } from './sandScript';
 import { dipAt, shotAt, shotCam, type Shot } from './timing';
 
-const SHOTS: Record<string, readonly Shot[]> = { can: CAN, bolt: BOLT, bottle: BOTTLE, sand: SAND };
+const SHOTS: Record<string, readonly Shot[]> = { can: CAN, bolt: BOLT, bottle: BOTTLE, cylinder: CYLINDER, sand: SAND };
 
 describe.each(Object.values(FILMS).map((f) => [f.id, f] as const))('film %s', (id, film) => {
   const times = Array.from({ length: Math.floor(film.duration * 10) }, (_, i) => i / 10);

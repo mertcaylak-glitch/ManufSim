@@ -13,13 +13,18 @@ import { menuLabel, operationField } from './processes/menuLabels';
 import { PROCESS_MODULES } from './processes/registry';
 import { parseProductHash, productOf } from './products';
 
-function getMetaScheme(): string {
-  return document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')?.content || 'light dark';
+type Scheme = 'light' | 'dark';
+
+/** Light unless dark was chosen; index.html sets it before the first picture. */
+function getScheme(): Scheme {
+  return document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')?.content === 'dark' ? 'dark' : 'light';
 }
 
-function setMetaScheme(val: string) {
+function setScheme(val: Scheme) {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
   if (meta) meta.content = val;
+  const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (bar) bar.content = val === 'dark' ? '#0c111d' : '#f4f6fa';
 }
 
 const LEGACY_ALIASES: Record<string, string> = {
@@ -180,7 +185,7 @@ export default function App() {
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === 'color-scheme') {
-        setMetaScheme(e.newValue ?? 'light dark');
+        setScheme(e.newValue === 'dark' ? 'dark' : 'light');
       }
     };
     window.addEventListener('storage', onStorage);
@@ -188,23 +193,11 @@ export default function App() {
   }, []);
 
   const toggleTheme = () => {
-    const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const systemScheme = systemDark ? 'dark' : 'light';
-    const currentMeta = getMetaScheme();
-    const renderedScheme = currentMeta === 'light' || currentMeta === 'dark' ? currentMeta : systemScheme;
-    const target = renderedScheme === 'dark' ? 'light' : 'dark';
-
-    if (target !== systemScheme) {
-      try {
-        localStorage.setItem('color-scheme', target);
-      } catch {}
-      setMetaScheme(target);
-    } else {
-      try {
-        localStorage.removeItem('color-scheme');
-      } catch {}
-      setMetaScheme('light dark');
-    }
+    const target = getScheme() === 'dark' ? 'light' : 'dark';
+    try {
+      localStorage.setItem('color-scheme', target);
+    } catch {}
+    setScheme(target);
   };
 
   return (
