@@ -5,7 +5,7 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0c111d",
+  "background_color": "#f4f6fa",
   "theme_color": "#1d4ed8",
   "categories": ["education", "productivity", "utilities"],
   "icons": [

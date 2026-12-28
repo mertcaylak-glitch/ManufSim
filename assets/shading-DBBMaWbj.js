@@ -1,4 +1,4 @@
-import{H as e,S as t,ft as n,st as r,y as i}from"./three-DoODB6NZ.js";var a=`
+import{H as e,S as t,ct as n,pt as r,y as i}from"./three-CeYXrXSC.js";var a=`
 float fh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float fn3(vec3 x) {
   vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -16,7 +16,7 @@ vec4 cells(vec3 p) {
   return vec4(d2 - d1, c);
 }
 float fbm3(vec3 p) { float a = 0.5; float s = 0.0; for (int i = 0; i < 4; i++) { s += a * fn3(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
-`,o=e=>Object.entries(e).map(([e,{value:a}])=>`uniform ${a instanceof t?`highp sampler2D`:a instanceof r?`sampler2D`:a instanceof n||a instanceof i?`vec3`:`float`} ${e};`).join(`
+`,o=e=>Object.entries(e).map(([e,{value:a}])=>`uniform ${a instanceof t?`highp sampler2D`:a instanceof n?`sampler2D`:a instanceof r||a instanceof i?`vec3`:`float`} ${e};`).join(`
 `),s=(e,t,n)=>e.replace(`#include <common>`,`#include <common>\nvarying vec3 vOP; varying vec3 vON; varying vec3 vIN;\n${n}\n${a}\n${t.vertexHead??``}`).replace(`#include <begin_vertex>`,`#include <begin_vertex>\nvOP = position; vON = normal; vIN = normal;\n#ifdef USE_INSTANCING\nvOP += instanceMatrix[3].xyz * 1.7; vIN = mat3(instanceMatrix) * normal;\n#endif\n${t.vertexMain??``}`);function c(t,n){let r=o(n.uniforms??{});if(t.onBeforeCompile=e=>{Object.assign(e.uniforms,n.uniforms??{}),e.vertexShader=s(e.vertexShader,n,r),e.fragmentShader=e.fragmentShader.replace(`#include <common>`,`#include <common>\nvarying vec3 vOP; varying vec3 vON; varying vec3 vIN; uniform mat3 normalMatrix;\n${r}\n${a}\n${n.fragmentHead??``}`).replace(`#include <map_fragment>`,`float rough = 1.0; float alpha = 1.0; float shine = 0.0; float relief = 1.0; vec3 glowing = vec3(0.0); vec3 on = normalize(vON);
         ${n.cut?`float edge = 1.0; { ${n.cut} } float cover = clamp(edge / max(fwidth(edge), 1e-5) + 0.5, 0.0, 1.0); if (cover <= 0.0) discard; alpha *= cover;`:``}
         ${n.surface??``}\ndiffuseColor.a *= alpha;`).replace(`#include <roughnessmap_fragment>`,`#include <roughnessmap_fragment>
