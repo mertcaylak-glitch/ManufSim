@@ -7,13 +7,16 @@ import type {
   Values,
   ViewProps,
 } from '../../core/types';
-import { scaleForce, texNum, texQ, texScaled } from '../../core/format';
+import { fmt, scaleForce, texNum, texQ, texScaled } from '../../core/format';
 import { DEG, linspace } from '../../core/numeric';
-import { num, str } from '../../core/values';
-import { POLYMER_GROUPS, type Material } from '../../materials/materials';
+import { num, str, usesMaterial } from '../../core/values';
+import type { Material, MaterialGroup, MaterialPropKey } from '../../materials/materials';
 import { getMetalPalette } from '../../core/colormap';
 import { Hud, Sheet, StageStrip } from '../../components/svg/SceneView';
-import { W, plasticsDrawing } from './draw';
+import { plasticsDrawing } from './draw';
+import { W } from './frames';
+import { handling, wallModel, wallTime } from './scene';
+import { plasticsSolid } from './solid';
 import { tr } from '../../i18n';
 
 /**
@@ -35,6 +38,12 @@ const isExt = (v: Values) => str(v, 'mode') === 'extrusion_poly';
 const isFilm = (v: Values) => str(v, 'mode') === 'blown_film';
 const isVisc = (v: Values) => str(v, 'mode') === 'viscosity';
 const isComp = (v: Values) => str(v, 'mode') === 'composite_rom';
+
+/** What can be processed; thermoplastics in all other operations. */
+const GROUPS: Record<string, MaterialGroup[]> = {
+  compression_molding: ['Thermosets & Elastomers', 'Composites & Fibers'],
+  composite_rom: ['Thermoplastics', 'Thermosets & Elastomers'],
+};
 
 const inputs: InputField[] = [
   {
@@ -61,6 +70,7 @@ const inputs: InputField[] = [
   { key: 'pVac', label: 'Vacuum pressure difference', symbol: '\\Delta p', unit: 'MPa', group: 'Molding Parameters', kind: 'number', min: 0.001, max: 0.101, default: 0.08, showIf: (v) => str(v, 'mode') === 'thermoforming' },
   { key: 'pComp', label: 'Compression molding pressure', symbol: 'p_{\\text{comp}}', unit: 'MPa', group: 'Molding Parameters', kind: 'number', min: 1, max: 150, default: 25, showIf: (v) => str(v, 'mode') === 'compression_molding' },
   { key: 'sWall', label: 'Maximum part wall thickness', symbol: 's_{\\max}', unit: 'mm', group: 'Molding Parameters', kind: 'number', min: 0.4, max: 20, default: 2.5, showIf: isMold },
+  { key: 'tCure', label: 'Curing time at the mold temperature', symbol: 't_{\\text{cure}}', unit: 's', group: 'Molding Parameters', kind: 'number', min: 0, max: 3600, default: 60, help: 'About 0.5–5 min, depending on the resin and the wall thickness.', showIf: (v) => str(v, 'mode') === 'compression_molding' },
   // Polymer extruder parameters
   { key: 'Dscrew', label: 'Screw barrel diameter', symbol: 'D', unit: 'mm', group: 'Extruder Parameters', kind: 'number', min: 15, max: 300, default: 60, showIf: isExt },
   { key: 'Lscrew', label: 'Metering section length', symbol: 'L', unit: 'mm', group: 'Extruder Parameters', kind: 'number', min: 50, max: 4000, default: 600, showIf: isExt },
@@ -80,7 +90,6 @@ const inputs: InputField[] = [
   // Composite parameters
   { key: 'Vf', label: 'Fiber volume fraction', symbol: 'V_f', group: 'Composite Parameters', kind: 'number', min: 0.05, max: 0.85, default: 0.6, showIf: isComp },
   { key: 'Ef', label: 'Reinforcing fiber modulus', symbol: 'E_f', unit: 'GPa', group: 'Composite Parameters', kind: 'number', min: 10, max: 1000, default: 230, help: 'E-glass ≈ 72 GPa · Aramid ≈ 130 GPa · Carbon/Graphite ≈ 230–390 GPa.', showIf: isComp },
-  { key: 'Em', label: 'Polymer matrix modulus', symbol: 'E_m', unit: 'GPa', group: 'Composite Parameters', kind: 'number', min: 0.5, max: 20, default: 3.5, showIf: isComp },
   { key: 'rhoF', label: 'Fiber density', symbol: '\\rho_f', unit: 'kg/m³', group: 'Composite Parameters', kind: 'number', min: 1000, max: 4000, default: 1780, showIf: isComp },
 ];
 
@@ -113,19 +122,33 @@ function compute(v: Values, m: Material): ComputeResult {
     const Fclamp = p * A_mm2;
     const Fscaled = scaleForce(Fclamp);
     const tonnes = Fclamp / 9810;
-    const tCool = (0.18 * s * s) / alpha;
-    const tCycle = tCool + 4;
+    const cures = mode === 'compression_molding';
+    const oneFace = mode === 'blow_molding' || mode === 'thermoforming';
+    const tCool = wallTime(mode, s, alpha);
+    const tCure = cures ? num(v, 'tCure') : 0;
+    const tCycle = tCool + tCure + handling(mode);
+    const wm = wallModel(poly, m.Tm);
+    const t = cures ? 't_{\\text{heat}}' : 't_{\\text{cool}}';
+    const wall = (x: string) => (oneFace ? `(2\\times ${x})^2` : `${x}^2`);
 
     steps.push({
       title: '1. Required mold clamping force & press tonnage',
       tex: `F_{\\text{clamp}} = ${pSym} A_{\\text{proj}} = ${texQ(p, 'MPa')}\\times ${texQ(A_mm2, 'mm^2')} = ${texScaled(Fscaled)} \\approx ${texQ(tonnes, 't')}`,
     });
     steps.push({
-      title: '2. Conductive wall cooling / cure time & molding cycle rate',
+      title: cures ? '2. Heating and curing in the hot mold, cycle rate' : '2. Cooling of the wall by conduction, cycle rate',
       tex:
-        `t_{\\text{cool}} \\approx 0.18\\frac{s_{\\max}^2}{\\alpha_{\\text{th}}} = 0.18\\frac{${texNum(s)}^2}{${texNum(alpha)}} = ${texQ(tCool, 's')}\\\\` +
-        `t_{\\text{cycle}} \\approx t_{\\text{cool}} + 4\\,\\text{s} = ${texQ(tCycle, 's')} \\; (${texQ(3600 / tCycle, 'shots/h')})`,
-      note: `${m.name}: α_th = ${alpha} mm²/s, T_g = ${poly.Tg}°C, T_m = ${m.Tm}°C.`,
+        `${t} \\approx 0.18\\frac{${wall('s_{\\max}')}}{\\alpha_{\\text{th}}} = 0.18\\frac{${wall(texNum(s))}}{${texNum(alpha)}} = ${texQ(tCool, 's')}\\\\` +
+        `t_{\\text{cycle}} \\approx ${t} ${cures ? '+ t_{\\text{cure}} ' : ''}+ ${handling(mode)}\\,\\text{s} = ${texQ(tCycle, 's')} \\; (${texQ(3600 / tCycle, 'shots/h')})`,
+      note: [
+        `${m.name}: α_th = ${alpha} mm²/s.`,
+        cures
+          ? `The mold at ${poly.Tproc} °C heats the charge: after this time the middle of the wall has come about 4/5 of the way. Then the resin cures, which takes longer.`
+          : oneFace
+            ? 'The wall touches the mold on one side only, so it cools as slowly as a wall twice as thick between two cold faces.'
+            : `The factor 0.18 belongs to a melt at ${poly.Tproc} °C, a mold at about ${fmt(wm.Tw, 2)} °C and ejection at ${poly.Teject} °C.`,
+        cures ? '15 s are for loading, closing and ejecting.' : '4 s are for opening, ejecting and closing.',
+      ].join(' '),
     });
 
     return {
@@ -133,7 +156,8 @@ function compute(v: Values, m: Material): ComputeResult {
       outputs: [
         { key: 'F', label: 'Clamping force', symbol: 'F_{\\text{clamp}}', value: Fscaled.value, unit: Fscaled.unit, primary: true },
         { key: 'ton', label: 'Required press rating', symbol: 'F_{\\text{ton}}', value: tonnes, unit: 't', primary: true },
-        { key: 'tCool', label: mode === 'compression_molding' ? 'Cure / dwell time' : 'Part cooling time', symbol: 't_{\\text{cool}}', value: tCool, unit: 's', primary: true },
+        { key: 'tCool', label: cures ? 'Heating time of the wall' : 'Part cooling time', symbol: t, value: tCool, unit: 's', primary: true },
+        { key: 'tCycle', label: 'Cycle time', symbol: 't_{\\text{cycle}}', value: tCycle, unit: 's', primary: cures },
         { key: 'rate', label: 'Production rate', symbol: '\\dot{N}', value: 3600 / tCycle, unit: 'shots/h' },
       ],
       steps,
@@ -159,8 +183,8 @@ function compute(v: Values, m: Material): ComputeResult {
       title: '1. Screw drag flow vs. die back-pressure flow',
       tex:
         `Q_d = \\tfrac{1}{2}\\pi^2 D^2 N H \\sin\\theta\\cos\\theta = ${texQ(Qd * 1e6, 'cm^3/s')}\\\\` +
-        `Q_p = \\frac{\\pi D H^3 \\sin^2\\theta}{12\\,\\eta\\,L}\\Delta p = ${texQ(Qp * 1e6, 'cm^3/s')}, \\qquad Q = Q_d - Q_p = ${texQ(Qcm3s, 'cm^3/s')}`,
-      note: `Melt viscosity η ≈ ${eta} Pa·s at T_proc ≈ ${poly.Tproc}°C; die swell B = ${swell}.`,
+        `Q_p = \\frac{\\pi D H^3 \\sin^2\\theta}{12\\,\\eta\\,L}\\Delta p = ${texQ(Qp * 1e6, 'cm^3/s')}, \\qquad ${Qp < Qd ? 'Q = Q_d - Q_p' : 'Q_p \\ge Q_d \\implies Q'} = ${texQ(Qcm3s, 'cm^3/s')}`,
+      note: `Melt viscosity η ≈ ${eta} Pa·s at T_proc ≈ ${poly.Tproc} °C; die swell B = ${swell}.`,
     });
     return {
       ok: true,
@@ -211,7 +235,7 @@ function compute(v: Values, m: Material): ComputeResult {
       title: '1. Shear rate, shear-thinning apparent viscosity & shear stress',
       tex:
         `\\dot{\\gamma} = \\frac{dv}{dy} = \\frac{${texNum(vp)}}{${texNum(y)}} = ${texQ(gammaDot, 's^{-1}')}\\\\` +
-        `\\eta_{\\text{app}} = \\eta_{\\text{ref}}\\left(\\frac{\\dot{\\gamma}}{1000}\\right)^{n_p - 1} = ${texQ(etaApp, 'Pa\\cdot s')}, \\qquad \\tau = \\eta_{\\text{app}}\\dot{\\gamma} = ${texQ(tau / 1000, 'kPa')}`,
+        `\\eta_{\\text{app}} = \\eta_{\\text{ref}}\\left(\\frac{\\dot{\\gamma}}{1000}\\right)^{n_p - 1} = ${texNum(poly.etaRef)}\\left(\\frac{${texNum(gammaDot)}}{1000}\\right)^{${texNum(poly.powerIndex)} - 1} = ${texQ(etaApp, 'Pa\\cdot s')}, \\qquad \\tau = \\eta_{\\text{app}}\\dot{\\gamma} = ${texQ(tau / 1000, 'kPa')}`,
       note: `${m.name}: power-law index n_p = ${poly.powerIndex} (< 1 = pseudoplastic / shear-thinning).`,
     });
     return {
@@ -230,7 +254,7 @@ function compute(v: Values, m: Material): ComputeResult {
   const Vf = num(v, 'Vf');
   const Vm = 1 - Vf;
   const Ef = num(v, 'Ef');
-  const Em = num(v, 'Em');
+  const Em = m.E;
   const rhoF = num(v, 'rhoF');
   const EcL = Vf * Ef + Vm * Em;
   const EcT = 1 / (Vf / Ef + Vm / Em);
@@ -244,7 +268,7 @@ function compute(v: Values, m: Material): ComputeResult {
   });
   steps.push({
     title: '2. Composite density & specific modulus',
-    tex: `\\rho_c = ${texQ(rhoC, 'kg/m^3')}, \\qquad \\frac{E_{c,\\parallel}}{\\rho_c} = ${texQ(specStiff / 1000, 'MN\\cdot m/kg')}`,
+    tex: `\\rho_c = V_f \\rho_f + (1 - V_f)\\rho_m = ${texNum(Vf)}(${texNum(rhoF)}) + ${texNum(Vm)}(${texNum(m.density)}) = ${texQ(rhoC, 'kg/m^3')}, \\qquad \\frac{E_{c,\\parallel}}{\\rho_c} = ${texQ(specStiff / 1000, 'MN\\cdot m/kg')}`,
   });
   return {
     ok: true,
@@ -263,15 +287,17 @@ function charts(v: Values, m: Material): ChartSpec[] {
   const mode = str(v, 'mode') as PlasticMode;
   const poly = m.polymer ?? { Tg: 100, alphaTh: 0.1, etaRef: 200, powerIndex: 0.5, Tproc: 220, Teject: 80, cte: 80, kind: 'thermoplastic_amorphous' };
   if (isMold(v)) {
-    const ss = linspace(0.5, 6, 45);
+    const s0 = num(v, 'sWall');
+    const time = (s: number) => wallTime(mode, s, poly.alphaTh);
+    const [what, symbol] = mode === 'compression_molding' ? ['Heating time', 't_heat'] : ['Cooling time', 't_cool'];
     return [
       {
         id: 'poly-cool',
-        title: 'Cooling Time vs. Wall Thickness s (t_cool ∝ s²)',
+        title: `${what.replace('time', 'Time')} vs. Wall Thickness s (${symbol} ∝ s²)`,
         xLabel: 'Wall thickness s (mm)',
-        yLabel: 'Cooling time t_cool (s)',
-        series: [{ label: 't_cool(s)', points: ss.map((s) => [s, (0.18 * s * s) / poly.alphaTh]) }],
-        marker: [num(v, 'sWall'), (0.18 * num(v, 'sWall') ** 2) / poly.alphaTh],
+        yLabel: `${what} ${symbol} (s)`,
+        series: [{ label: `${symbol}(s)`, points: linspace(0.5, Math.max(6, 1.3 * s0), 45).map((s) => [s, time(s)]) }],
+        marker: [s0, time(s0)],
       },
     ];
   }
@@ -283,7 +309,7 @@ function charts(v: Values, m: Material): ChartSpec[] {
     const N = num(v, 'Nscrew') / 60;
     const Qd = 0.5 * Math.PI * Math.PI * D * D * N * H * Math.sin(th) * Math.cos(th);
     const kP = (Math.PI * D * Math.pow(H, 3) * Math.pow(Math.sin(th), 2)) / (12 * poly.etaRef * L);
-    const dps = linspace(0, 60, 40);
+    const dps = linspace(0, Math.max(60, 1.2 * num(v, 'pDieExt')), 40);
     return [
       {
         id: 'poly-ext-q',
@@ -296,20 +322,24 @@ function charts(v: Values, m: Material): ChartSpec[] {
     ];
   }
   if (mode === 'viscosity') {
-    const gs = linspace(10, 5000, 50);
+    const g0 = num(v, 'vPlate') / num(v, 'yGap');
+    const eta = (g: number) => poly.etaRef * Math.pow(g / 1000, poly.powerIndex - 1);
+    const gs = linspace(Math.min(10, g0), Math.max(5000, 1.2 * g0), 80);
     return [
       {
         id: 'poly-visc',
         title: `Apparent Melt Viscosity vs. Shear Rate (${m.name})`,
         xLabel: 'Shear rate γ̇ (1/s)',
         yLabel: 'Apparent viscosity η (Pa·s)',
-        series: [{ label: 'η(γ̇)', points: gs.map((g) => [g, poly.etaRef * Math.pow(g / 1000, poly.powerIndex - 1)]) }],
+        series: [{ label: 'η(γ̇)', points: gs.map((g) => [g, eta(g)]) }],
+        marker: [g0, eta(g0)],
       },
     ];
   }
   if (mode === 'composite_rom') {
     const Ef = num(v, 'Ef');
-    const Em = num(v, 'Em');
+    const Em = m.E;
+    const Vf = num(v, 'Vf');
     const vfs = linspace(0.05, 0.85, 45);
     return [
       {
@@ -321,6 +351,7 @@ function charts(v: Values, m: Material): ChartSpec[] {
           { label: 'Longitudinal E_c∥', points: vfs.map((vf) => [vf, vf * Ef + (1 - vf) * Em]) },
           { label: 'Transverse E_c⊥', points: vfs.map((vf) => [vf, 1 / (vf / Ef + (1 - vf) / Em)]), dashed: true },
         ],
+        markers: [[Vf, Vf * Ef + (1 - Vf) * Em], [Vf, 1 / (Vf / Ef + (1 - Vf) / Em)]],
       },
     ];
   }
@@ -330,11 +361,12 @@ function charts(v: Values, m: Material): ChartSpec[] {
 function PlasticsView({ values, material, progress, result }: ViewProps) {
   if (!result.ok) return <div className="view-empty">{tr('Adjust inputs to a physically valid configuration to preview the simulation.')}</div>;
   const d = plasticsDrawing(values, material, progress);
+  const named = usesMaterial(plasticsModule, values);
   return (
     <div className="proc-view">
-      <Sheet W={W} H={d.H} view={d.view} scale={d.scale} pal={getMetalPalette(material, false)} shapes={d.shapes} label={`${str(values, 'mode').replace(/_/g, ' ')} of ${material.name}`} />
+      <Sheet W={W} H={d.H} view={d.view} scale={d.scale} pal={getMetalPalette(material, false)} shapes={d.shapes} label={`${str(values, 'mode').replace(/_/g, ' ')}${named ? ` of ${material.name}` : ''}`} />
       {d.stages && <StageStrip stages={d.stages} progress={progress} />}
-      <Hud items={[['Material', material.name], ...d.hud]} />
+      <Hud items={named ? [['Material', material.name], ...d.hud] : d.hud} />
     </div>
   );
 }
@@ -348,14 +380,22 @@ export const plasticsModule: ProcessModule = {
     'Polymer injection molding, extrusion blow molding, vacuum thermoforming, single-screw polymer extrusion ' +
     'with die swell, blown-film extrusion, compression molding, melt viscosity (τ = η γ̇) and fiber-reinforced composite Rule of Mixtures.',
   inputs,
-  materialProps: ['density', 'Tm'],
-  allowedMaterialGroups: POLYMER_GROUPS,
+  materialProps: (v) => (({ injection: ['Tm'], extrusion_poly: ['density'], composite_rom: ['E', 'density'] } as Record<string, MaterialPropKey[]>)[str(v, 'mode')] ?? []),
+  // the constants of the melt come with the material; the film is calculated from its shape alone
+  usesMaterial: (v) => !isFilm(v),
+  allowedMaterialGroups: (op) => GROUPS[op] ?? ['Thermoplastics'],
   defaultMaterial: 'pp',
+  starts: {
+    blow_molding: { material: 'hdpe' },
+    compression_molding: { material: 'phenolic' },
+    composite_rom: { material: 'epoxy' },
+  },
   compute,
   duration: () => 8,
   charts,
   // the cooling time is a rule of thumb, not a formula to calculate with
   practice: (op) => (['injection', 'blow_molding', 'thermoforming', 'compression_molding'].includes(op) ? { ask: ['F', 'ton'] } : {}),
   View: PlasticsView,
+  solid: (v, m, progress, o) => plasticsSolid(v, m, progress, o),
   frame: (v, m, progress) => plasticsDrawing(v, m, progress).probe ?? {},
 };

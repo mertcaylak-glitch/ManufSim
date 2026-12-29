@@ -5,7 +5,7 @@ import '../../../src/styles.css';
 import SolidView from '../../../src/components/three/SolidView';
 import { TechDefs } from '../../../src/components/svg/TechDefs';
 import { extentPoints } from '../../../src/core/solidView';
-import { defaultValues } from '../../../src/core/values';
+import { startMaterial, startValues, usesMaterial } from '../../../src/core/values';
 import { getMaterial } from '../../../src/materials/materials';
 import { PROCESS_MODULES } from '../../../src/processes/registry';
 
@@ -63,8 +63,8 @@ async function main() {
 
   for (const job of spec.jobs) {
     const mod = PROCESS_MODULES.find((m) => m.id === job.mod)!;
-    const v = { ...defaultValues(mod.inputs), [job.key]: job.opt, ...job.extra };
-    const m = getMaterial(mod.defaultMaterial ?? 'al1100o');
+    const v = { ...startValues(mod, job.opt), ...job.extra };
+    const m = getMaterial(startMaterial(mod, job.opt));
     const r = mod.compute(v, m);
     if (!r.ok) { rows.push({ job, bad: 'not ok' }); continue; }
     if (spec.solid && !(mod.solid && (mod.hasSolid?.(v) ?? true))) continue;
@@ -77,7 +77,7 @@ async function main() {
     const extent = spec.solid ? extentPoints([0, 0.5, 1].map((p) => mod.solid!(v, m, p, { strain: false, cutaway: false }))) : undefined;
     const no = () => {};
     const show = (p: number) => flushSync(() => root.render(spec.solid
-      ? <SolidView sceneKey={job.opt} scene={mod.solid!(v, m, p, { cutaway: true, strain: false })} extent={extent!} preset="iso" material={m} progress={p} cutaway onToggleCutaway={no} strain={false} onToggleStrain={no} labels />
+      ? <SolidView sceneKey={job.opt} scene={mod.solid!(v, m, p, { cutaway: true, strain: false })} extent={extent!} preset="iso" material={m} named={usesMaterial(mod, v)} progress={p} cutaway onToggleCutaway={no} strain={false} onToggleStrain={no} labels />
       : <mod.View values={v} material={m} progress={p} result={r} />));
     show(spec.from);
     if (spec.solid) { for (let i = 0; i < 400 && !box.querySelector('canvas'); i++) await wait(); for (let i = 0; i < 8; i++) await wait(); }

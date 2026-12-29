@@ -177,7 +177,7 @@ export function dieCastLayout(c: CastCtx) {
   const open = (ac * (s.round ? 0.5 : 1) + (s.round ? ac * 0.5 : 0) + biscuit + 10) * smooth(ramp(ej, 0, 0.42));
   const pushMax = ac * (s.round ? 0.5 : 1) + 3;
   const push = pushMax * smooth(ramp(ej, 0.45, 0.65));
-  const drop = 340 * ramp(ej, 0.66, 1) ** 2;
+  const drop = 372 * ramp(ej, 0.66, 1) ** 2; // the casting falls out of the picture
   const solidifying = tm.solidPhase > 0;
   const slug = rect(xp, ySl - D / 2, biscuit, D);
   // after the casting is solid the plunger follows the biscuit out, then returns
@@ -221,7 +221,7 @@ export function hotChamberLayout(c: CastCtx) {
   const slug = [P(xp, yn - 4), P(xp + wC, yn - 6.5), P(xp + wC, yn + 6.5), P(xp, yn + 4)];
   const open = (ac * (s.round ? 0.5 : 1) + (s.round ? ac * 0.5 : 0) + wC + 8) * smooth(ramp(ej, 0, 0.42));
   const push = (ac * (s.round ? 0.5 : 1) + 3) * smooth(ramp(ej, 0.45, 0.65));
-  const drop = 340 * ramp(ej, 0.66, 1) ** 2;
+  const drop = 372 * ramp(ej, 0.66, 1) ** 2; // the casting falls out of the picture
   const potL = 300;
   const potR = 486;
   const bodyPath = offsetPath(channel, 11);
@@ -302,7 +302,7 @@ export function vacuumLayout(c: CastCtx) {
 /** Slush casting: filling, dwell and inversion of the split mould about its trunnion. */
 export function slushLayout(c: CastCtx) {
   const { p } = c;
-  const fd = clamp(p.slushFrac ?? 0.35, 0.05, 0.95);
+  const fd = p.slushFrac;
   const fillU = ramp(c.progress, 0, 0.25);
   const dwell = ramp(c.progress, 0.25, 0.7);
   const tilt = smooth(ramp(c.progress, 0.7, 1));
@@ -364,9 +364,9 @@ export function continuousLayout(c: CastCtx) {
   const path = bowPath(108, 96, 66, 150);
   const sMet = 560;
   const kl = sMet / (strand.Lmet * 1000); // px per mm along the strand
-  const xTorch = 648;
+  const xTorch = 600;
   const sTorch = path.sFlat + (xTorch - path.c.x);
-  const T = 1060;
+  const T = 1030;
   const travel = T * c.progress;
   const sHead = Math.min(4 + travel, 2000);
   const n = p.nChv;
@@ -389,7 +389,8 @@ export function continuousLayout(c: CastCtx) {
   });
   const yMen = 96;
   const osc = 2 * Math.sin(c.progress * TAU * 30);
-  const sEnd = Math.min(sHead, cuts[0].done ? cuts[0].sMat : sHead);
+  // the strand ends at the last finished cut
+  const sEnd = cuts[1].done ? cuts[1].sMat : cuts[0].done ? cuts[0].sMat : sHead;
   const sPool = Math.min(sMet, sEnd);
   const liq = (q: number) => half * Math.max(0, 1 - shell(q) - mushWidth(shell(q)) * 0.8);
   return { s, a, b, half, kz, path, sMet, kl, xTorch, sTorch, T, travel, sHead, n, shell, side, band, Ls, cuts, yMen, osc, sEnd, sPool, liq };

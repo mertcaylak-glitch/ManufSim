@@ -16,7 +16,7 @@ const load = (p) => server.ssrLoadModule(p);
 const { setLang, setScope } = await load('/src/i18n/index.ts');
 if (process.env.UI_LANG) await setLang(process.env.UI_LANG);
 const { getMaterial } = await load('/src/materials/materials.ts');
-const { defaultValues } = await load('/src/core/values.ts');
+const { startMaterial, startValues } = await load('/src/core/values.ts');
 const { renderToStaticMarkup } = (await import(pathToFileURL(ROOT + '/node_modules/react-dom/server.node.js').href)).default;
 const React = (await import(pathToFileURL(ROOT + '/node_modules/react/index.js').href)).default;
 const { TechDefs } = await load('/src/components/svg/TechDefs.tsx').catch(() => ({}));
@@ -33,8 +33,8 @@ for (const spec of specs) {
   const opts = sel ? sel.options.map((o) => o.value).filter((o) => !only || only.split('+').includes(o)) : [''];
   const cells = [];
   for (const o of opts) {
-    const v = { ...defaultValues(mod.inputs), ...(sel ? { [sel.key]: o } : {}), ...(extra ? JSON.parse(Buffer.from(extra, 'base64').toString()) : {}) };
-    const m = getMaterial(process.env.MAT || mod.defaultMaterial || 'al1100o');
+    const v = { ...startValues(mod, o), ...(extra ? JSON.parse(Buffer.from(extra, 'base64').toString()) : {}) };
+    const m = getMaterial(process.env.MAT || startMaterial(mod, o));
     const r = mod.compute(v, m);
     for (const p of ps) cells.push(`<div class="c"><h6>${id} / ${o} @${p}${r.ok ? '' : ' NOT OK'}</h6><div class="view">${renderToStaticMarkup(React.createElement(mod.View, { values: v, material: m, progress: p, result: r }), { identifierPrefix: 'c' + cells.length + 'x' })}</div></div>`);
   }

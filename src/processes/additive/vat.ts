@@ -41,8 +41,11 @@ export interface SlaFrame extends Clock<SlaPhase> {
 /** Area under the dome over the part: width × height × this factor (profile (1 − s²)^0.4). */
 const dome = (s: number) => Math.max(0, 1 - s * s) ** 0.4;
 
-/** Height of the liquid relative to the level beside the part: negative over the dipped part, positive in dome and bow wave. */
-function relief(f: { kind: SlaPhase; u: number; depth: number; blade: number; dir: 1 | -1 }): (x: number) => number {
+/**
+ * Height of the liquid relative to the level beside the part: negative over the dipped part, positive in dome and bow wave.
+ * r = distance from the middle of the part (in the drawing |x − c|, in 3D the larger one of both directions).
+ */
+export function relief(f: { kind: SlaPhase; u: number; depth: number; blade: number; dir: 1 | -1 }): (x: number, r?: number) => number {
   const { PL, PR } = VAT;
   const c = (PL + PR) / 2;
   const R = (PR - PL) / 2;
@@ -51,8 +54,8 @@ function relief(f: { kind: SlaPhase; u: number; depth: number; blade: number; di
     const D = f.depth;
     const run = ramp(f.u, 0.12, 0.6);
     const fill = smooth(ramp(f.u, 0.6, 1));
-    return (x) => {
-      const s = (R - Math.abs(x - c)) / R; // 0 at the edge, 1 in the middle
+    return (x, r = Math.abs(x - c)) => {
+      const s = (R - r) / R; // 0 at the edge, 1 in the middle
       if (s < 0 || D <= 0) return 0;
       const front = Math.max(1e-6, run);
       const film = s >= front ? 0 : (1 - s / front) ** (1 / 3);
@@ -62,7 +65,7 @@ function relief(f: { kind: SlaPhase; u: number; depth: number; blade: number; di
   const drain = (u: number) => 11 * smooth(u / 0.5) * lerp(1, 0.55, ramp(u, 0.5, 1));
   if (f.kind === 'rise') {
     const h = drain(f.u);
-    return (x) => h * dome((x - c) / R);
+    return (x, r = Math.abs(x - c)) => h * dome(r / R);
   }
   if (f.kind === 'sweep') {
     const h = drain(1);
@@ -75,10 +78,10 @@ function relief(f: { kind: SlaPhase; u: number; depth: number; blade: number; di
     const past = ramp((f.blade - (f.dir > 0 ? PR : PL)) * f.dir, 0, 46);
     const Q = cut * (1 - past);
     const hw = Math.sqrt((2 * Q) / 5);
-    return (x) => {
+    return (x, r = Math.abs(x - c)) => {
       const ahead = (x - f.blade) * f.dir;
       if (ahead < 0) return 0;
-      const top = Math.abs(x - c) < R ? h * dome((x - c) / R) : 0;
+      const top = r < R ? h * dome(r / R) : 0;
       return top + Math.max(0, hw - ahead / 5);
     };
   }
@@ -86,7 +89,7 @@ function relief(f: { kind: SlaPhase; u: number; depth: number; blade: number; di
 }
 
 /** x of the elevator arm, which goes through the surface beside the part. */
-const ARM = 404;
+export const ARM = 404;
 
 /** Free surface such that the liquid keeps its area: the level beside the part follows from hollow, dome and arm. */
 export function slaSurface(f: { kind: SlaPhase; u: number; depth: number; blade: number; dir: 1 | -1 }): Pt[] {

@@ -174,7 +174,7 @@ export const machx: AboutModule = {
   ],
   boring_mill: [
     "Dik duran bir torna: ağır parça dönen bir tablanın üzerindedir.",
-    "Tabla düşey eksende döner, takımlar üstten ve yandan gelir. Ağırlık parçayı tablaya bastırır; parçayı düşmesin diye sıkmak gerekmez.",
+    "Tabla düşey eksende döner, takımlar üstten ve yandan gelir. Parçayı kendi ağırlığı tablaya bastırır; düşmemesi için tutulması gerekmez.",
     "Türbin gövdeleri, flanşlar ve tekerlekler gibi büyük, ağır ve kısa parçalar.",
     "Uzun miller için uygun değildir. Tezgâh büyüktür, talaş deliklerde kalır.",
   ],

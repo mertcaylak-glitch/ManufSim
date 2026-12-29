@@ -3,7 +3,7 @@ import type { ChartSpec, ComputeResult, InputField, OutputValue, ProcessModule, 
 import { getMetalPalette } from '../../core/colormap';
 import { fmt, scaleForce, texNum, texQ, texScaled } from '../../core/format';
 import { DEG, linspace } from '../../core/numeric';
-import { num, str } from '../../core/values';
+import { num, str, usesMaterial } from '../../core/values';
 import type { Material, MaterialPropKey } from '../../materials/materials';
 import { ContourBar } from '../../components/svg/ContourBar';
 import { Hud, Sheet, StageStrip } from '../../components/svg/SceneView';
@@ -99,7 +99,7 @@ const inputs: InputField[] = [
       { value: 'staggered', label: 'Staggered (60°, multiple-row blanking)' },
       { value: 'inline', label: 'In line (square grid)' },
     ],
-    showIf: (v) => modeIs(v, 'nesting'),
+    showIf: (v) => modeIs(v, 'nesting') && num(v, 'rows') > 1,
   },
   { key: 'Ri', label: 'Inside bend radius', symbol: 'R', unit: 'mm', group: 'Bending', kind: 'number', min: 0.01, max: 5000, default: 8, showIf: (v) => modeIs(v, ...bendModes) },
   { key: 'alphaBend', label: 'Bend angle', symbol: '\\alpha', unit: '°', group: 'Bending', kind: 'number', min: 1, max: 180, default: 90, showIf: (v) => modeIs(v, 'bending', 'wipe_bending', 'roll_bending') },
@@ -181,9 +181,11 @@ function compute(v: Values, m: Material): ComputeResult {
     steps.push({
       title: '1. Clearance & tool sizes',
       tex:
-        `c = a t = ${texNum(p.aClear)}\\times ${texNum(p.t)} = ${texQ(c, 'mm')}\;\\text{per side}\\\\` +
-        `\\text{blanking: } D_{\\text{die}} = D = ${texQ(p.Dblank, 'mm')}, \; D_{\\text{punch}} = D - 2c = ${texQ(p.Dblank - 2 * c, 'mm')}\\\\` +
-        `\\text{punching: } D_{\\text{punch}} = D = ${texQ(p.Dblank, 'mm')}, \; D_{\\text{die}} = D + 2c = ${texQ(p.Dblank + 2 * c, 'mm')}`,
+        `c = a t = ${texNum(p.aClear)}\\times ${texNum(p.t)} = ${texQ(c, 'mm')}\\;\\text{per side}` +
+        (p.Lshear > 0
+          ? ''
+          : `\\\\\\text{blanking: } D_{\\text{die}} = D = ${texQ(p.Dblank, 'mm')}, \\; D_{\\text{punch}} = D - 2c = ${texQ(p.Dblank - 2 * c, 'mm')}\\\\` +
+            `\\text{punching: } D_{\\text{punch}} = D = ${texQ(p.Dblank, 'mm')}, \\; D_{\\text{die}} = D + 2c = ${texQ(p.Dblank + 2 * c, 'mm')}`),
       note: 'Blanking: the die sets the part size. Punching (piercing): the punch sets the hole size.',
     });
     steps.push({
@@ -197,8 +199,12 @@ function compute(v: Values, m: Material): ComputeResult {
       { key: 'c', label: 'Clearance per side', symbol: 'c', value: c, unit: 'mm', primary: true },
       { key: 'L', label: 'Sheared length', symbol: 'L', value: L, unit: 'mm' },
       { key: 'F', label: 'Max shearing force', symbol: 'F_{\\max}', value: Fs.value, unit: Fs.unit, primary: true },
-      { key: 'Dpunch', label: 'Blanking punch diameter', symbol: 'D_{p}', value: p.Dblank - 2 * c, unit: 'mm' },
-      { key: 'Ddie', label: 'Punching die diameter', symbol: 'D_{d}', value: p.Dblank + 2 * c, unit: 'mm' },
+      ...(p.Lshear > 0
+        ? []
+        : [
+            { key: 'Dpunch', label: 'Blanking punch diameter', symbol: 'D_{p}', value: p.Dblank - 2 * c, unit: 'mm' },
+            { key: 'Ddie', label: 'Punching die diameter', symbol: 'D_{d}', value: p.Dblank + 2 * c, unit: 'mm' },
+          ]),
     ]);
   }
 
@@ -225,7 +231,7 @@ function compute(v: Values, m: Material): ComputeResult {
     steps.push({
       title: '2. Maximum shearing force & blade stroke',
       tex:
-        `F_{\\max} = 0.7\\,\\text{UTS}\\,A_{\\text{shear}} = 0.7\\times ${texNum(p.UTS)}\\times ${texNum(g.A)} = ${texScaled(Fs)} \;(${texQ(g.F / 9806.65, 'metric tons')})\\\\` +
+        `F_{\\max} = 0.7\\,\\text{UTS}\\,A_{\\text{shear}} = 0.7\\times ${texNum(p.UTS)}\\times ${texNum(g.A)} = ${texScaled(Fs)} \\;(${texQ(g.F / 9806.65, 'metric tons')})\\\\` +
       `\\text{stroke} = t + L\\tan\\alpha = ${texQ(g.stroke, 'mm')}`,
     });
     const F0 = scaleForce(0.7 * p.UTS * p.Lline * p.t);
@@ -250,8 +256,8 @@ function compute(v: Values, m: Material): ComputeResult {
         `p = D + s = ${texNum(p.Dblank)} + ${texNum(p.sBridge)} = ${texQ(L.p, 'mm')}\\\\` +
         (multi
           ? (p.staggered
-              ? `h = p\\sin 60^\\circ = ${texQ(L.h, 'mm')} \;(\\text{staggered rows}), \\qquad `
-              : `h = p = ${texQ(L.h, 'mm')} \;(\\text{rows in line}), \\qquad `) +
+              ? `h = p\\sin 60^\\circ = ${texQ(L.h, 'mm')} \\;(\\text{staggered rows}), \\qquad `
+              : `h = p = ${texQ(L.h, 'mm')} \\;(\\text{rows in line}), \\qquad `) +
             `W = 2e + D + (n-1)h = ${texQ(L.W, 'mm')}`
           : `W = 2e + D = 2\\times ${texNum(p.eMargin)} + ${texNum(p.Dblank)} = ${texQ(L.W, 'mm')}`),
       note: 'One pitch of strip (p × W) holds one blank from every row.',
@@ -264,7 +270,7 @@ function compute(v: Values, m: Material): ComputeResult {
     });
     steps.push({
       title: '3. Blanking force',
-      tex: `F = 0.7\\,\\text{UTS}\\,\\pi D t = 0.7\\times ${texNum(p.UTS)}\\times\\pi\\times ${texNum(p.Dblank)}\\times ${texNum(p.t)} = ${texScaled(scaleForce(Fb))} \;\\text{per blank}, \\qquad n F = ${texScaled(scaleForce(L.rows * Fb))}\;\\text{per stroke}`,
+      tex: `F = 0.7\\,\\text{UTS}\\,\\pi D t = 0.7\\times ${texNum(p.UTS)}\\times\\pi\\times ${texNum(p.Dblank)}\\times ${texNum(p.t)} = ${texScaled(scaleForce(Fb))} \\;\\text{per blank}, \\qquad n F = ${texScaled(scaleForce(L.rows * Fb))}\\;\\text{per stroke}`,
     });
     if (multi) {
       const one = nestLayout(p.Dblank, p.sBridge, p.eMargin, 1, p.staggered);
@@ -321,7 +327,7 @@ function compute(v: Values, m: Material): ComputeResult {
       title: '3. Bending strain & minimum bend radius',
       tex:
         `e = \\frac{1}{(2R/T) + 1} = \\frac{1}{2\\times ${texNum(p.Ri)}/${texNum(p.t)} + 1} = ${texNum(eOut)}\\\\` +
-        `R_{\\min} = T\\left(\\frac{50}{r} - 1\\right) = ${texNum(p.t)}\\left(\\frac{50}{${texNum(p.RA)}} - 1\\right) = ${texQ(Rmin, 'mm')}`,
+        `R_{\\min} = T\\left(\\frac{50}{r} - 1\\right) = ${texNum(p.t)}\\left(\\frac{50}{${texNum(p.RA)}} - 1\\right) ${Rmin < 0 ? '< 0 \\implies R_{\\min} = 0' : `= ${texQ(Rmin, 'mm')}`}`,
       note: `e is the engineering strain of the outer fibre. ${Rmin <= 0 ? 'r ≥ 50 %: the sheet can be folded flat (R_min = 0).' : `R = ${fmt(p.Ri, 4)} mm ${p.Ri >= Rmin ? '≥' : '<'} R_min.`}`,
     });
     steps.push({
@@ -425,7 +431,7 @@ function compute(v: Values, m: Material): ComputeResult {
       title: '1. Strain, flow stress & stretching force',
       tex:
         `\\varepsilon = \\ln\\frac{l}{l_0} = ${texNum(eps)}, \\qquad Y_f = K\\varepsilon^n = ${texQ(Yf, 'MPa')}\\\\` +
-        `t = t_0\\frac{l_0}{l} = ${texQ(tNow, 'mm')} \;(\\text{width constant}), \\qquad F = L\\,t\\,Y_f = ${texNum(p.wS)}\\times ${texNum(tNow)}\\times ${texNum(Yf)} = ${texScaled(scaleForce(F))}`,
+        `t = t_0\\frac{l_0}{l} = ${texQ(tNow, 'mm')} \\;(\\text{width constant}), \\qquad F = L\\,t\\,Y_f = ${texNum(p.wS)}\\times ${texNum(tNow)}\\times ${texNum(Yf)} = ${texScaled(scaleForce(F))}`,
       note: 'Groover: F = L t Y_f with L the sheet dimension perpendicular to the stretch direction and t the instantaneous thickness.',
     });
     if (eps > p.n) warnings.push({ level: 'warn', message: `ε = ${fmt(eps, 3)} > n = ${fmt(p.n, 3)}: the sheet would neck under pure tension (uniform-strain limit ε = n).` });
@@ -443,14 +449,14 @@ function compute(v: Values, m: Material): ComputeResult {
     const F = p.pForm * A;
     steps.push({
       title: '1. Press force on the fluid cell / rubber pad',
-      tex: `A = \\frac{\\pi D_b^2}{4} = ${texQ(A, 'mm^2')}, \\qquad F = p A = ${texNum(p.pForm)}\\times ${texNum(A)} = ${texScaled(scaleForce(F))}`,
+      tex: `A = \\frac{\\pi D_0^2}{4} = ${texQ(A, 'mm^2')}, \\qquad F = p A = ${texNum(p.pForm)}\\times ${texNum(A)} = ${texScaled(scaleForce(F))}`,
       note: 'The fluid pressure acts on the whole blank area; the press must hold the chamber closed against it.',
     });
     const Fs = scaleForce(F);
     return done([
       { key: 'A', label: 'Pressurized area', symbol: 'A', value: A, unit: 'mm²' },
       { key: 'F', label: 'Required press force', symbol: 'F', value: Fs.value, unit: Fs.unit, primary: true },
-      { key: 'DR', label: 'Diameter ratio', symbol: 'D_b/D_p', value: p.Db / p.Dp },
+      { key: 'DR', label: 'Diameter ratio', symbol: 'D_0/D_p', value: p.Db / p.Dp },
     ]);
   }
 
@@ -493,7 +499,7 @@ function compute(v: Values, m: Material): ComputeResult {
     const eps3 = -(eps1 + eps2);
     const thinPct = (1 - Math.exp(eps3)) * 100;
     const pathLabel =
-      e2 < -3 ? 'Deep drawing / tension-compression (e_2 < 0)' : e2 <= 3 ? 'Plane-strain stretching (e_2 \\approx 0)' : 'Biaxial stretching (e_2 > 0)';
+      e2 < -3 ? 'Deep drawing: tension in one direction, compression in the other (e₂ < 0).' : e2 <= 3 ? 'Plane-strain stretching (e₂ ≈ 0).' : 'Stretching in both directions (e₂ > 0).';
     steps.push({
       title: '1. Forming-Limit Curve (FLC) & Keeler–Goodwin criterion',
       tex:
@@ -505,7 +511,7 @@ function compute(v: Values, m: Material): ComputeResult {
       title: '2. Thickness strain (volume constancy)',
       tex:
         `\\varepsilon_1 = \\ln\\left(1 + \\frac{${texNum(e1)}}{100}\\right) = ${texNum(eps1)}, \\quad \\varepsilon_2 = \\ln\\left(1 + \\frac{${texNum(e2)}}{100}\\right) = ${texNum(eps2)}\\\\` +
-        `\\varepsilon_3 = -(\\varepsilon_1 + \\varepsilon_2) = ${texNum(eps3)} \\implies \\text{thinning} = ${texQ(thinPct, '\\%')}`,
+        `\\varepsilon_3 = -(\\varepsilon_1 + \\varepsilon_2) = ${texNum(eps3)} \\implies ${thinPct < 0 ? '\\text{thickening}' : '\\text{thinning}'} = ${texQ(Math.abs(thinPct), '\\%')}`,
       note: pathLabel,
     });
     if (margin < 0) warnings.push({ level: 'warn', message: `Major strain e₁ = ${fmt(e1, 3)} % exceeds the forming limit (${fmt(e1Limit, 3)} %): necking or fracture expected.` });
@@ -543,15 +549,17 @@ function compute(v: Values, m: Material): ComputeResult {
     title: '2. Maximum punch force & blank-holder force',
     tex:
       `F_{\\max} = \\pi D_p T\\,(\\text{UTS})\\left(\\frac{D_0}{D_p} - 0.7\\right) = \\pi\\times ${texNum(p.Dp)}\\times ${texNum(p.t)}\\times ${texNum(p.UTS)}\\times(${texNum(DR)} - 0.7) = ${texScaled(scaleForce(F))}\\\\` +
-      `F_h = 0.015\\,Y\\pi\\left[D_0^2 - (D_p + 2.2T + 2R_d)^2\\right] = 0.015\\times ${texNum(p.Y)}\\times\\pi\\left[${texNum(p.Db)}^2 - ${texNum(Dh)}^2\\right] = ${texScaled(scaleForce(Fh))}`,
-    note: 'Blank-holder force: Groover estimate.',
+      (Dh < p.Db
+        ? `F_h = 0.015\\,Y\\pi\\left[D_0^2 - (D_p + 2.2T + 2R_d)^2\\right] = 0.015\\times ${texNum(p.Y)}\\times\\pi\\left[${texNum(p.Db)}^2 - ${texNum(Dh)}^2\\right] = ${texScaled(scaleForce(Fh))}`
+        : `D_p + 2.2T + 2R_d = ${texQ(Dh, 'mm')} \\ge D_0 = ${texQ(p.Db, 'mm')} \\implies F_h = 0`),
+    note: Dh < p.Db ? 'Blank-holder force: Groover estimate.' : 'The die radius takes up the whole flange: no flat ring is left for the blankholder to press on.',
   });
   steps.push({
     title: '3. Deep drawability (normal anisotropy)',
     tex:
       `\\bar{R} = \\frac{R_0 + 2R_{45} + R_{90}}{4} = \\frac{${texNum(p.R0)} + 2\\times ${texNum(p.R45)} + ${texNum(p.R90)}}{4} = ${texNum(dr.Rbar)}\\\\` +
       (p.ldrGiven
-        ? `\\text{LDR} = ${texNum(dr.LDR)} \;(\\text{chart}; \\text{ fit } 2.3\\bar{R}^{0.14} = ${texNum(dr.LDRfit)})\\\\`
+        ? `\\text{LDR} = ${texNum(dr.LDR)} \\;(\\text{chart}; \\text{ fit } 2.3\\bar{R}^{0.14} = ${texNum(dr.LDRfit)})\\\\`
         : `\\text{LDR} = 2.3\\bar{R}^{0.14} = 2.3\\times ${texNum(dr.Rbar)}^{0.14} = ${texNum(dr.LDR)}\\\\`) +
       `\\text{LDR} = \\frac{D_0}{D_p} \\implies D_{p,\\min} = \\frac{D_0}{\\text{LDR}} = ${texQ(dr.Dpmin, 'mm')}, \\qquad D_{0,\\max} = \\text{LDR}\\,D_p = ${texQ(dr.D0max, 'mm')}`,
     note: 'R = ε_w/ε_t (width strain / thickness strain of a tensile strip). A higher R̄ resists thinning, so deeper cups can be drawn.',
@@ -564,7 +572,7 @@ function compute(v: Values, m: Material): ComputeResult {
   const noHolder = p.Db - p.Dp < 5 * p.t;
   steps.push({
     title: '5. Is a blankholder needed?',
-    tex: `D_0 - D_p = ${texQ(p.Db - p.Dp, 'mm')} \; ${noHolder ? '<' : '\\ge'} \; 5T = ${texQ(5 * p.t, 'mm')}`,
+    tex: `D_0 - D_p = ${texQ(p.Db - p.Dp, 'mm')} \\; ${noHolder ? '<' : '\\ge'} \\; 5T = ${texQ(5 * p.t, 'mm')}`,
     note: noHolder ? 'Can be drawn without a blankholder (D₀ − D_p < 5T).' : 'A blankholder is needed to prevent wrinkling of the flange.',
   });
   if (DR > dr.LDR) warnings.push({ level: 'warn', message: `D₀/D_p = ${fmt(DR, 3)} > LDR = ${fmt(dr.LDR, 3)}: the cup wall will tear in one draw — use a punch of at least ${fmt(dr.Dpmin, 4)} mm or redraw.` });
@@ -779,11 +787,12 @@ function SheetView({ values, material, progress, result }: ViewProps) {
   if (!result.ok) return <div className="view-empty">{tr('Adjust sheet-metal parameters to preview the simulation.')}</div>;
   const p = readSheet(values, material);
   const d = sheetDrawing(p, values, progress, strain, result);
+  const named = usesMaterial(sheetModule, values);
   return (
     <div className="proc-view">
-      <Sheet W={W} H={d.H} view={d.view} scale={d.scale} pal={getMetalPalette(material, false)} shapes={d.shapes} label={`Sheet metal ${p.mode.replace(/_/g, ' ')} of ${material.name}`} />
+      <Sheet W={W} H={d.H} view={d.view} scale={d.scale} pal={getMetalPalette(material, false)} shapes={d.shapes} label={`Sheet metal ${p.mode.replace(/_/g, ' ')}${named ? ` of ${material.name}` : ''}`} />
       {d.stages && <StageStrip stages={d.stages} progress={progress} />}
-      <Hud items={[['Material', material.name], ...d.hud]} />
+      <Hud items={named ? [['Material', material.name], ...d.hud] : d.hud} />
       {d.eMax !== undefined && <ContourBar show={strain} onToggle={() => setStrain((v) => !v)} current={d.strainNote} max={d.eMax} />}
     </div>
   );
@@ -810,6 +819,11 @@ export const sheetModule: ProcessModule = {
   inputs,
   materialProps,
   defaultMaterial: 'al5052o',
+  starts: {
+    shearing: { values: { aClear: 0.045 } }, // soft aluminium
+    guillotine: { values: { lambda: 2 } }, // steeper blades push a wide sheet aside
+    roll_bending: { values: { t: 6, Ri: 300, wBend: 1000, Wdie: 200 } }, // a plate, bent far wider than the rolls
+  },
   compute,
   duration: () => 5,
   charts,

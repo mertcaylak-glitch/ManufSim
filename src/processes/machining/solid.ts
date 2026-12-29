@@ -17,16 +17,15 @@ import {
   threadSection,
   translateMesh,
   twistExtrude,
-  wireAlong,
   type SolidLabel,
   type SolidOptions,
   type SolidPart,
   type SolidScene,
-  type SolidVector,
   type TriangleMesh,
   type Vec3,
 } from '../../core/solid3d';
 import { cutterTeeth } from '../../core/cutting';
+import { curl, fluteSection, lathe, plate, turningTool } from '../../core/machine3d';
 import { broachEdge, machiningDrawing, sweepTurns, type EconInputs } from './draw';
 import { passForce, type MachParams, type MachSolution, type PassPlan } from './model';
 import { LATHE, boreFrame, broachFrame, drillFrame, endMillFrame, faceFrame, faceMillFrame, grooveFrame, millFrame, passFrame, revolutions, taperFrame, threadFrame, turnFrame } from './scene';
@@ -39,78 +38,7 @@ const force = (N: number) => fmtScaled(scaleForce(N), 3);
 
 type Body = Pick<SolidScene, 'parts' | 'vectors' | 'labels' | 'viewDir' | 'uncut'> & { name: string; scaleNote?: string };
 
-/** Flat piece seen from above: outline in (x, z), thickness from y0 to y1. */
-const plate = (pts: readonly Pt[], y0: number, y1: number): TriangleMesh => rotateMesh(extrudePolygon(pts, { z0: -y1, z1: -y0 }), 'x', Math.PI / 2);
-
-/** Curled chip that leaves `from` along `dir` and winds with `phase` (turns). */
-function curl(from: Vec3, dir: Vec3, phase: number, o: { len: number; r: number; w: number; pitch?: number }): TriangleMesh {
-  const l = Math.hypot(dir.x, dir.y, dir.z) || 1;
-  const u = V(dir.x / l, dir.y / l, dir.z / l);
-  const h = Math.hypot(u.x, u.z) || 1;
-  const a = h > 0.2 ? V(u.z / h, 0, -u.x / h) : V(1, 0, 0);
-  const b = V(u.y * a.z - u.z * a.y, u.z * a.x - u.x * a.z, u.x * a.y - u.y * a.x);
-  const pitch = o.pitch ?? Math.max(3.2 * o.w, o.r * 1.1);
-  const n = Math.round((o.len / pitch) * 14);
-  return wireAlong(
-    Array.from({ length: n + 1 }, (_, i) => {
-      const s = (i / n) * o.len;
-      const t = (s / pitch) * TAU - phase * TAU;
-      const r = o.r * Math.min(1, s / (2 * o.r));
-      const [c, d] = [r * Math.cos(t), r * Math.sin(t)];
-      return V(from.x + u.x * s + a.x * c + b.x * d, from.y + u.y * s + a.y * c + b.y * d - (s / o.len) ** 2 * o.len * 0.18, from.z + u.z * s + a.z * c + b.z * d);
-    }),
-    o.w / 2,
-    6,
-  );
-}
-
 // ───────────────────────────── lathe ─────────────────────────────
-
-/** Builder for lathe scenes: px of the plan view to mm, x measured from the chuck face. */
-function lathe(k: number, xFace: number, turns: number) {
-  const X = (x: number) => (x - xFace) / k;
-  const R = (r: number) => r / k;
-  const spin = (m: TriangleMesh) => rotateMesh(m, 'x', TAU * turns);
-  const cyl = (x0: number, x1: number, r: number, seg = 60) => cylinderSolid({ x0: X(x0), x1: X(x1), r: R(r), axis: 'x', segments: seg });
-  return {
-    X, R, spin, cyl,
-    /** Solid of revolution from (x, r) points in px. */
-    rev: (pts: readonly Pt[], cutaway = false) => revolveProfile(pts.map((q) => ({ x: X(q.x), r: R(q.y) })), { axis: 'x', cutaway, segments: cutaway ? 54 : 72 }),
-    plan: (pts: readonly Pt[], y0: number, y1: number) => plate(pts.map((q) => P(X(q.x), R(q.y))), R(y0), R(y1)),
-    /** Three-jaw chuck: the jaws hold a bar of radius rb. */
-    chuck: (rb: number, Rc: number): SolidPart[] => {
-      const jaw = Math.max(8, Rc * 0.24);
-      const w = Math.max(7, rb * 0.22);
-      const jaws = [0, 1, 2].map((i) => {
-        const side = extrudePolygon([P(xFace, rb), P(xFace + 18, rb), P(xFace + 18, rb + jaw * 0.55), P(xFace + 8, rb + jaw), P(xFace, rb + jaw)].map((q) => P(X(q.x), R(q.y))), { z0: -R(w), z1: R(w) });
-        return rotateMesh(side, 'x', (i * TAU) / 3);
-      });
-      const sockets = [0, 1, 2].map((i) => rotateMesh(boxSolid({ x0: X(xFace - 35), x1: X(xFace - 23), y0: R(Rc * 0.9), y1: R(Rc * 1.03), z0: -R(5), z1: R(5) }), 'x', ((i + 0.5) * TAU) / 3));
-      return [
-        { id: 'chuck', role: 'frame', mesh: spin(mergeMeshes([cyl(xFace - 46, xFace - 12, Rc), cyl(xFace - 12, xFace, Rc * 0.9), ...sockets])) },
-        { id: 'jaws', role: 'die', mesh: spin(mergeMeshes(jaws)) },
-      ];
-    },
-    /** Chalk line along the bar: makes the rotation visible. */
-    chalk: (id: string, x0: number, x1: number, r: number): SolidPart[] =>
-      x1 - x0 < 3 || r < 2 ? [] : [{ id, role: 'tool', edges: false, mesh: spin(mergeMeshes([0, 1].map((i) => rotateMesh(boxSolid({ x0: X(x0), x1: X(x1), y0: R(r * 0.97), y1: R(r * 1.006), z0: -R(0.9), z1: R(0.9) }), 'x', i * Math.PI)))) }],
-    centre: (x: number, r: number): SolidPart => ({ id: 'tailstock', role: 'ram', mesh: revolveProfile([P(x, 0), P(x + r * 1.35, r * 0.78), P(x + r * 1.35, r), P(x + r * 2.25, r), P(x + r * 2.25, r * 0.8), P(x + r * 4.2, r * 0.8), P(x + r * 4.2, 0)].map((q) => ({ x: X(q.x), r: R(q.y) })), { axis: 'x', segments: 40 }) }),
-    /** Cutting force on the tool tip (down), surface speed over the top of the bar (towards the operator). */
-    forceAt: (x: number, r: number, Fc: number): SolidVector => ({ from: V(X(x + 4), R(50), R(r + 5)), to: V(X(x + 4), R(3), R(r + 5)), kind: 'force', label: `F_c = ${force(Fc)}` }),
-    speedAt: (x: number, r: number, v: number): SolidVector => ({ from: V(X(x), R(r + 6), -R(26)), to: V(X(x), R(r + 6), R(26)), kind: 'velocity', label: `V = ${fmt(v, 4)} m/min` }),
-    at: (x: number, y: number, z: number) => V(X(x), R(y), R(z)),
-  };
-}
-type Lathe = ReturnType<typeof lathe>;
-
-/** Insert holder for turning: nose at (x, r), main edge at κ_r = 90°. */
-const turningTool = (L: Lathe, x: number, r: number): SolidPart[] => {
-  const q = (a: number, b: number) => P(x + a, r + b);
-  return [
-    { id: 'insert', role: 'insert', mesh: L.plan([q(0, 0), q(0, 21), q(21.5, 24), q(21.5, 3)], -6, 0) },
-    { id: 'holder', role: 'ram', mesh: mergeMeshes([L.plan([q(2, 4), q(20, 6), q(29, 14), q(32, 30), q(32, 80), q(1, 80), q(1, 26)], -26, -6), L.plan([q(1, 25), q(29, 27), q(32, 32), q(32, 80), q(1, 80)], -6, 2)]) },
-  ];
-};
 
 const cutting = (progress: number) => progress > 0.005 && progress < 0.999;
 const chipW = (p: MachParams) => clamp(1.4 + p.f * 3, 1.4, 4.5);
@@ -364,16 +292,6 @@ function boringScene(p: MachParams, sol: MachSolution, progress: number, turns: 
 }
 
 // ───────────────────────────── drilling ─────────────────────────────
-
-/** Section of a two-flute drill of radius 1. */
-const fluteSection = (): Pt[] =>
-  Array.from({ length: 44 }, (_, i) => {
-    const a = (i / 44) * TAU;
-    const b = a % Math.PI;
-    const land = 42 * DEG;
-    const r = b <= land ? 1 : 1 - 0.6 * Math.sin((Math.PI * (b - land)) / (Math.PI - land)) ** 0.75;
-    return P(r * Math.cos(a), r * Math.sin(a));
-  });
 
 function drillingScene(p: MachParams, sol: MachSolution, progress: number, turns: number, o: SolidOptions): Body {
   const f = drillFrame(p, progress);

@@ -3,6 +3,7 @@ import { str } from '../../core/values';
 import { POLYMER_GROUPS } from '../../materials/materials';
 import { SceneView } from '../../components/svg/SceneView';
 import { PLASTICX_SCENES, VH, VW, type PlasticXMode } from './scene';
+import { plasticsxSolid } from './solid';
 
 interface Info {
   label: string;
@@ -41,7 +42,7 @@ const INFO: Record<PlasticXMode, Info> = {
       ['Inject preform', 'Parison with finished neck threads is injection-molded on a core pin.'],
       ['Blow & eject', 'Core pin indexes to blow station (air inflates bottle) and then to eject station.'],
     ],
-    facts: ['Produces scrap-free precision bottles (PET beverage bottles, pharma vials).'],
+    facts: ['Produces scrap-free precision bottles (pharma vials, cosmetic jars). PET drink bottles are also stretched lengthwise while they are blown.'],
   },
   rotomolding: {
     label: 'Rotational molding (rotomolding / rotocasting)',
@@ -184,4 +185,5 @@ export const plasticsxModule: ProcessModule = {
   compute,
   frame: (v, _m, progress) => PLASTICX_SCENES[readMode(v)](progress).probe ?? {},
   View: PlasticXView,
+  solid: plasticsxSolid,
 };

@@ -9,7 +9,7 @@ import { DEG, clamp, lerp, linspace } from '../../core/numeric';
 import { rect, shift, type Shape } from '../../core/shapes';
 import { mergeMeshes, revolveProfile, rotateMesh, translateMesh, type SolidLabel, type SolidPart, type SolidRole, type SolidScene, type SolidVector, type TriangleMesh } from '../../core/solid3d';
 import { partial } from '../../core/tech';
-import { band, fillSection, flip, grow, kit3d, rims, ring, tiltedLiquid, type Kit, type Plan } from './kit3d';
+import { band, fillSection, flip, grow, kit3d, rims, ring, tiltedLiquid, type Kit, type Plan } from '../../core/kit3d';
 import { SAND_L, centrifugalLayout, continuousLayout, dieCastDies, dieCastLayout, dieSetLayout, gravityLayout, hotChamberDies, hotChamberLayout, slushLayout, squeezeLayout, vacuumLayout, type DieSet } from './layout';
 import { DEEP, freezeCup, freezeDisc, freezeRect, halfDepth, ladle, mushWidth, ramp, shrinkCavity, smooth, stream, type CastCtx, type CastDrawing } from './parts';
 import { dropBodies, jetBody, meltBody, planNodes, sideMelt } from './melt3d';

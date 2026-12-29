@@ -15,7 +15,7 @@ import type {
 import { fmt, scaleEnergy, scaleForce, texNum, texQ, texScaled } from '../../core/format';
 import { STRAIN_SCALE_MAX, getMetalPalette, strainScale } from '../../core/colormap';
 import { lerp, linspace } from '../../core/numeric';
-import { num, str } from '../../core/values';
+import { num, str, usesMaterial } from '../../core/values';
 import type { Material, MaterialPropKey } from '../../materials/materials';
 import type { Fill } from '../../core/shapes';
 import { ContourBar } from '../../components/svg/ContourBar';
@@ -259,6 +259,7 @@ function materialProps(v: Values): MaterialPropKey[] {
   if (testIs(v, 'point')) return num(v, 'Pr') > 0 ? ['Y', 'UTS', 'E'] : [];
   if (testIs(v, 'compression')) return ['K', 'n'];
   if (testIs(v, 'torsion')) return ['E'];
+  if (testIs(v, 'creep')) return ['Tm'];
   return [];
 }
 
@@ -358,7 +359,7 @@ function computeTensile(p: TensileParams, steps: Step[], warnings: Warning[], do
     const left = p.n - (p.epsPre as number);
     steps.push({
       title: '6. Effect of prior cold work',
-      tex: `Y \\approx K\\varepsilon_{\\text{pre}}^n = ${texNum(p.K)}\\times ${texNum(p.epsPre as number)}^{${texNum(p.n)}} = ${texQ(Ycw, 'MPa')}, \\qquad \\varepsilon_{u,\\text{left}} \\approx n - \\varepsilon_{\\text{pre}} = ${texNum(left)}`,
+      tex: `Y \\approx K\\varepsilon_{\\text{pre}}^n = ${texNum(p.K)}\\times ${texNum(p.epsPre as number)}^{${texNum(p.n)}} = ${texQ(Ycw, 'MPa')}, \\qquad ${left > 0 ? `\\varepsilon_{u,\\text{left}} \\approx n - \\varepsilon_{\\text{pre}} = ${texNum(left)}` : '\\varepsilon_{\\text{pre}} \\ge n \\implies \\varepsilon_{u,\\text{left}} \\approx 0'}`,
     });
     outputs.push(
       { key: 'Ycw', label: 'Yield strength after cold work', symbol: 'Y_{\\text{cw}}', value: Ycw, unit: 'MPa' },
@@ -607,17 +608,22 @@ function compute(v: Values, m: Material): ComputeResult {
         `n = \\frac{N\\sum x_i y_i - (\\sum x_i)(\\sum y_i)}{N\\sum x_i^2 - (\\sum x_i)^2} = ${texNum(nFit)}, \\qquad b = \\frac{\\sum y_i - n\\sum x_i}{N} = ${texNum(bFit)}\\\\` +
         `K = e^b = ${texQ(KFit, 'MPa')}, \\qquad R^2 = ${texNum(r2)}`,
     });
-    steps.push({
+    const rises = nFit > 0;
+    if (rises) steps.push({
       title: `${N > 2 ? 3 : 2}. True stress at necking and UTS`,
       tex: `\\varepsilon_{\\text{neck}} = n: \\; \\sigma = K n^n = ${texQ(sigU, 'MPa')}, \\qquad \\text{UTS} = K n^n e^{-n} = ${texQ(UTS, 'MPa')}`,
       note: 'UTS is an engineering stress (maximum load / A₀); Knⁿ is the true stress at the same moment.',
     });
-    if (nFit <= 0) warnings.push({ level: 'warn', message: 'Fitted slope n ≤ 0: check that stress rises monotonically with strain.' });
+    if (!rises) warnings.push({ level: 'warn', message: 'The stress does not rise with the strain (n ≤ 0): check the points. Without strain hardening there is no UTS to predict.' });
     return done([
       { key: 'n', label: 'Strain-hardening exponent', symbol: 'n', value: nFit, primary: true },
       { key: 'K', label: 'Strength coefficient', symbol: 'K', value: KFit, unit: 'MPa', primary: true },
-      { key: 'UTS', label: 'Predicted UTS (Knⁿe⁻ⁿ)', symbol: '\\text{UTS}', value: UTS, unit: 'MPa', primary: true },
-      { key: 'sigU', label: 'True stress at necking (Knⁿ)', symbol: '\\sigma_{\\text{true,UTS}}', value: sigU, unit: 'MPa' },
+      ...(rises
+        ? [
+            { key: 'UTS', label: 'Predicted UTS (Knⁿe⁻ⁿ)', symbol: '\\text{UTS}', value: UTS, unit: 'MPa', primary: true },
+            { key: 'sigU', label: 'True stress at necking (Knⁿ)', symbol: '\\sigma_{\\text{true,UTS}}', value: sigU, unit: 'MPa' },
+          ]
+        : []),
       ...(N > 2 ? [{ key: 'R2', label: 'Log-log fit R²', symbol: 'R^2', value: r2 }] : []),
     ]);
   }
@@ -658,6 +664,7 @@ function compute(v: Values, m: Material): ComputeResult {
     const Sq = num(v, 'Sqf');
     const Nq = num(v, 'Nqf');
     if (!(N2 > N1 && S1 > S2)) return fail('Set N₂ > N₁ and σ₁ > σ₂ on the downward S–N slope.');
+    if (!(Se < S1)) return fail('The endurance limit σ_e must lie below σ₁.');
     const x1 = Math.log10(N1);
     const x2 = Math.log10(N2);
     const bSlope = (S2 - S1) / (x2 - x1);
@@ -666,10 +673,11 @@ function compute(v: Values, m: Material): ComputeResult {
     const Ne = Math.pow(10, xKnee);
     const finiteLife = Sq > Se;
     const xFail = (Sq - aInt) / bSlope;
-    const Nf = finiteLife ? Math.pow(10, xFail) : Infinity;
+    const atOnce = finiteLife && xFail <= 0;
+    const Nf = finiteLife ? Math.pow(10, Math.max(0, xFail)) : Infinity;
     const Sallow = Math.max(Se, aInt + bSlope * Math.log10(Nq));
     steps.push({
-      title: '1. Basquin / semi-log S–N line & endurance knee',
+      title: '1. S–N line (σ against log₁₀ N) & endurance knee',
       tex:
         `b = \\frac{\\sigma_2 - \\sigma_1}{\\log_{10}(N_2/N_1)} = \\frac{${texNum(S2)} - ${texNum(S1)}}{\\log_{10}(${texNum(N2 / N1)})} = ${texQ(bSlope, 'MPa/decade')}\\\\` +
         `\\sigma_e = ${texQ(Se, 'MPa')} \\implies \\log_{10} N_e = ${texNum(xKnee)} \\implies N_e = ${texNum(Ne)}\\;\\text{cycles}`,
@@ -682,10 +690,11 @@ function compute(v: Values, m: Material): ComputeResult {
           : `\\sigma_q = ${texQ(Sq, 'MPa')} \\le \\sigma_e = ${texQ(Se, 'MPa')} \\implies \\text{infinite life} \\;(N_f \\to \\infty)\\\\`) +
         `\\sigma_{\\text{allow}}(N_q = ${texNum(Nq)}) = ${texQ(Sallow, 'MPa')}`,
     });
+    if (atOnce) warnings.push({ level: 'warn', message: `At σ_q = ${fmt(Sq, 3)} MPa the S–N line ends before the first cycle: the part breaks when it is loaded for the first time.` });
     if (!finiteLife) warnings.push({ level: 'info', message: `Applied stress ${fmt(Sq, 3)} MPa ≤ endurance limit ${fmt(Se, 3)} MPa: no fatigue failure expected (infinite life).` });
     return done([
       { key: 'Nf', label: finiteLife ? 'Predicted fatigue life' : 'Life (> endurance knee)', symbol: 'N_f', value: finiteLife ? Nf : Ne, unit: 'cycles', primary: true },
-      { key: 'logNf', label: finiteLife ? 'log₁₀(N_f)' : 'Endurance knee log₁₀(N_e)', symbol: '\\log_{10} N', value: finiteLife ? xFail : xKnee, primary: true },
+      { key: 'logNf', label: finiteLife ? 'log₁₀(N_f)' : 'Endurance knee log₁₀(N_e)', symbol: '\\log_{10} N', value: finiteLife ? Math.max(0, xFail) : xKnee, primary: true },
       { key: 'Sallow', label: `Allowable stress at N_q`, symbol: '\\sigma_{\\text{allow}}', value: Sallow, unit: 'MPa', primary: true },
       { key: 'Ne', label: 'Endurance knee cycles', symbol: 'N_e', value: Ne, unit: 'cycles' },
     ]);
@@ -704,6 +713,7 @@ function compute(v: Values, m: Material): ComputeResult {
     const t2Onset = Math.min(3 * tau, 0.7 * tr);
     const t3Onset = 0.78 * tr;
     const homol = (Tc + 273.15) / (m.Tm + 273.15);
+    if (!(homol < 1)) return fail('The test temperature must be below the melting temperature of the material.');
     steps.push({
       title: '1. Homologous temperature & three creep stages',
       tex:
@@ -713,8 +723,9 @@ function compute(v: Values, m: Material): ComputeResult {
     steps.push({
       title: '2. Stage transitions & total creep rupture strain',
       tex:
-        `t_{\\text{II,onset}} \\approx ${texQ(t2Onset, 'h')}, \\qquad t_{\\text{III,onset}} \\approx ${texQ(t3Onset, 'h')}, \\qquad ` +
-        `\\varepsilon_r = \\varepsilon(t_r = ${texQ(tr, 'h')}) = ${texNum(eRupt)}\\;(${texQ(eRupt * 100, '\\%')})`,
+        `t_{\\text{II,onset}} \\approx ${texQ(t2Onset, 'h')}, \\qquad t_{\\text{III,onset}} \\approx ${texQ(t3Onset, 'h')}\\\\` +
+        `\\varepsilon_r = \\varepsilon(t_r = ${texQ(tr, 'h')}) = ${texNum(e0)} + ${texNum(e1 * (1 - Math.exp(-tr / tau)))} + ${texNum(edot)}\\times ${texNum(tr)} + 0.02 = ${texNum(eRupt)}\\;(${texQ(eRupt * 100, '\\%')})`,
+      note: 'The last stage is only sketched: it adds 2 % of strain up to rupture.',
     });
     if (homol < 0.4) warnings.push({ level: 'info', message: `T/T_m = ${fmt(homol, 2)} < 0.4 for ${m.name}: thermally activated diffusion creep is usually minor below 0.4 T_m.` });
     return done([
@@ -759,7 +770,7 @@ function compute(v: Values, m: Material): ComputeResult {
     });
     steps.push({
       title: '4. Work done on the specimen',
-      tex: `u = \\frac{K\\varepsilon^{n+1}}{n+1} = ${texQ(u, 'MJ/m^3')}, \\qquad W = uV = ${texNum(u)}\\times ${texQ(V, 'mm^3')} = ${texScaled(scaleEnergy(W))}`,
+      tex: `u = \\frac{K\\varepsilon^{n+1}}{n+1} = ${texQ(u, 'MJ/m^3')}, \\qquad W = uV = ${texQ(u, 'MJ/m^3')}\\times ${texQ(V, 'mm^3')} = ${texScaled(scaleEnergy(W))}`,
       note: 'Frictionless work (1 N/mm² × 1 mm³ = 1 N·mm = 10⁻³ J).',
     });
     if (h0 / p.d0 > 2) warnings.push({ level: 'warn', message: `h₀/d₀ = ${fmt(h0 / p.d0, 3)} > 2: a slender specimen may buckle during the test.` });
@@ -846,8 +857,9 @@ function compute(v: Values, m: Material): ComputeResult {
       { key: 'UTS', label: 'Estimated UTS (steel)', symbol: '\\text{UTS}', value: UTS, unit: 'MPa', primary: true },
       { key: 'Yann', label: 'Yield estimate if annealed', symbol: 'Y_{\\text{ann}}', value: Yann, unit: 'MPa' },
       { key: 'Ycw', label: 'Yield estimate if cold worked', symbol: 'Y_{\\text{cw}}', value: Ycw, unit: 'MPa' },
-      { key: 'dT', label: `Indentation for HB = ${fmt(HBt, 4)}`, symbol: 'd^*', value: dT, unit: 'mm' },
+      ...(Number.isFinite(dT) ? [{ key: 'dT', label: `Indentation for HB = ${fmt(HBt, 4)}`, symbol: 'd^*', value: dT, unit: 'mm' }] : []),
     ];
+    if (!Number.isFinite(dT)) warnings.push({ level: 'warn', message: `A metal with HB = ${fmt(HBt, 4)} is too soft for this load: the ball would sink in completely. Take a smaller load.` });
     if (Ym > 0) {
       const state = Math.abs(Ym - Ycw) < Math.abs(Ym - Yann) ? 'cold worked' : 'annealed';
       outputs.push({ key: 'ratio', label: 'Y_test / UTS', symbol: 'Y/\\text{UTS}', value: Ym / UTS });
@@ -984,7 +996,7 @@ function charts(v: Values, m: Material): ChartSpec[] {
         yLabel: 'True stress σ (MPa)',
         series: [{ label: `σ = ${fmt(K, 4)} ε^${fmt(n, 3)}`, points: es.map((e) => [e, K * Math.pow(e, n)]) }],
         markers: pts,
-        marker: [n, K * Math.pow(n, n)],
+        marker: n > 0 ? [n, K * Math.pow(n, n)] : undefined,
       },
     ];
   }
@@ -1205,7 +1217,7 @@ function buildDrawing(v: Values, m: Material, out: (k: string) => number, progre
     const { h0, hf, d0, mu } = RATE_CYL;
     const f = compressionFrame(h0, hf, d0, mu, progress);
     const A = ((Math.PI * d0 * d0) / 4) * (h0 / f.h);
-    const hot = m.Tm > 750;
+    const hot = true;
     const spec: TestSpec = { kind: 'press', mu, tests: [{ f, hot, load: q.s1 * A, name: `Test 1, ε̇ = ${fmt(q.r1, 3)} s⁻¹` }, { f, hot, load: q.s2 * A, name: `Test 2, ε̇ = ${fmt(q.r2, 3)} s⁻¹` }] };
     return { spec, d: rateDrawing(q, progress, { ...base, eMax, work: hot ? 'hotv' : 'work' }), field: { eMax, name: 'true strain', symbol: 'ε', current: 'Hot compression tests, 30 × 45 mm specimens' } };
   }
@@ -1224,7 +1236,7 @@ function buildDrawing(v: Values, m: Material, out: (k: string) => number, progre
   }
   const c: CreepParams = { e0: num(v, 'eps0c'), e1: num(v, 'eps1c'), tau: num(v, 'tau1c'), rate: num(v, 'epsDotMin'), tr: num(v, 'tRupt') };
   const eMax = creepScale(c);
-  const hot = num(v, 'Tc') > 525 && m.Tm > 750;
+  const hot = num(v, 'Tc') > 525; // a metal starts to glow here
   return {
     spec: { kind: 'creep', f: creepFrame(c, progress), hot, W: num(v, 'sigmaC') * 78.54 },
     d: creepDrawing({ ...c, T: num(v, 'Tc'), sigma: num(v, 'sigmaC'), homol: out('homol'), t3: out('t3') }, progress, { ...base, eMax }, hot),
@@ -1238,11 +1250,12 @@ function TensileView({ values, material, progress, result }: ViewProps) {
   const out = (k: string) => result.outputs.find((o) => o.key === k)?.value ?? NaN;
   const { d, field } = buildDrawing(values, material, out, progress, strain);
   const t = str(values, 'testType') || 'tensile';
+  const named = usesMaterial(tensileModule, values);
   return (
     <div className="proc-view">
-      <Sheet W={W} H={d.H} view={d.view} scale={d.scale} pal={getMetalPalette(material, false)} shapes={d.shapes} label={`${t} test of ${material.name}`} />
+      <Sheet W={W} H={d.H} view={d.view} scale={d.scale} pal={getMetalPalette(material, false)} shapes={d.shapes} label={named ? `${t} test of ${material.name}` : `${t} test`} />
       {d.stages && <StageStrip stages={d.stages} progress={progress} />}
-      <Hud items={[['Material', material.name], ...d.hud]} />
+      <Hud items={named ? [['Material', material.name], ...d.hud] : d.hud} />
       {field && <ContourBar show={strain} onToggle={() => setStrain((s) => !s)} symbol={field.symbol} name={field.name} current={field.current} max={field.eMax} />}
     </div>
   );
@@ -1296,6 +1309,11 @@ export const tensileModule: ProcessModule = {
   inputs,
   materialProps,
   defaultMaterial: 'steel_lowc',
+  starts: {
+    compression: { values: { hc0: 25, hcf: 15 } }, // twice as high as wide: taller specimens buckle
+    torsion: { values: { phiT: 0.14 } },
+    vickers_rockwell: { values: { d1v: 0.217 } }, // as hard as the 40 HRC next to it
+  },
   compute,
   duration: () => 8,
   charts,

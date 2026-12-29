@@ -8,7 +8,8 @@ import type { SolidRole, SolidScene, Vec3 } from '../../core/solid3d';
 import { patch } from '../../film/shading';
 import type { Material } from '../../materials/materials';
 
-type Kind = 'metal' | 'plain' | 'grain' | 'glow';
+/** `light`: shines by itself, no shading. */
+type Kind = 'metal' | 'plain' | 'grain' | 'glow' | 'light';
 /** `heat`: 1 = melt with darker skin floating on it, below = evenly glowing solid. */
 interface Look { color: string; metal: number; rough: number; kind: Kind; opacity?: number; heat?: number }
 
@@ -37,18 +38,43 @@ function lookOf(role: SolidRole, mat: Material, colors: boolean, dark: boolean):
     case 'ram': return { color: pick('#6f88b0', '#aabbd6'), metal: 0.68, rough: 0.38, kind: 'metal' };
     case 'fluid': return { color: pick('#3c8ab8', '#7ac0e4'), metal: 0, rough: 0.08, kind: 'plain', opacity: 0.34 };
     case 'ghost': return { color: pick('#93c5fd', '#2563eb'), metal: 0, rough: 0.5, kind: 'plain', opacity: 0.22 };
+    case 'wheel': return { color: pick('#8a7868', '#b3a08f'), metal: 0, rough: 0.95, kind: 'grain' };
+    case 'grit': return { color: pick('#6b4a3c', '#7b5443'), metal: 0, rough: 0.6, kind: 'plain' };
+    case 'copper': return { color: pick('#b9774f', '#c98760'), metal: 0.8, rough: 0.3, kind: 'metal' };
+    case 'brass': return { color: pick('#b1954f', '#cdb06a'), metal: 0.75, rough: 0.32, kind: 'metal' };
+    case 'polymelt': return { color: pick('#d98f4a', '#e7a25c'), metal: 0, rough: 0.2, kind: 'plain' };
+    case 'clear': return { color: pick('#9cc9d6', '#a9d3de'), metal: 0, rough: 0.12, kind: 'plain', opacity: 0.5 };
+    case 'resin': return { color: pick('#c9a558', '#e0c07c'), metal: 0, rough: 0.28, kind: 'plain' };
+    case 'fiber': return { color: pick('#e6e9ee', '#f2f3f0'), metal: 0, rough: 0.55, kind: 'plain' };
+    case 'foam': return { color: pick('#d7dce4', '#f1f3f6'), metal: 0, rough: 0.95, kind: 'grain' };
+    case 'glass': return { color: pick('#bcd9e6', '#c4deec'), metal: 0, rough: 0.05, kind: 'plain', opacity: 0.38 };
+    case 'powder': return { color: pick('#8d99ab', '#c3cad3'), metal: 0.1, rough: 0.95, kind: 'grain' };
+    case 'laser': return { color: '#e0342a', metal: 0, rough: 1, kind: 'light', opacity: 0.62 };
+    case 'uv': return { color: '#8a63e0', metal: 0, rough: 1, kind: 'light', opacity: 0.4 };
+    case 'ebeam': return { color: '#5b7cf0', metal: 0, rough: 1, kind: 'light', opacity: 0.6 };
+    case 'spark': return { color: '#ff9a2e', metal: 0, rough: 1, kind: 'light' };
+    case 'crack': return { color: '#a3122a', metal: 0, rough: 0.8, kind: 'plain' };
     default: return { color: pick('#65738c', '#7b89a1'), metal: 0.55, rough: 0.5, kind: 'metal' };
   }
 }
 
+/** Bodies one looks through: what lies behind them must stay visible. */
+export const SEE_THROUGH: readonly SolidRole[] = ['fluid', 'ghost', 'clear', 'glass', 'laser', 'uv', 'ebeam'];
+
 /** `inv` turns mm into noise cells and follows the size of the scene. */
-export function roleMaterial(role: SolidRole, mat: Material, colors: boolean, dark: boolean, opacity: number | undefined, planes: THREE.Plane[] | undefined, inv: { value: number }): THREE.Material {
-  const k = lookOf(role, mat, colors && (role === 'work' || role === 'hot'), dark);
+export function roleMaterial(role: SolidRole, mat: Material, colors: boolean, dark: boolean, opacity: number | undefined, planes: THREE.Plane[] | undefined, inv: { value: number }, tint?: [SolidRole, number]): THREE.Material {
+  let k = lookOf(role, mat, colors && (role === 'work' || role === 'hot'), dark);
+  if (tint && !colors) {
+    const [b, u] = [lookOf(tint[0], mat, false, dark), tint[1]];
+    const mix = (x: number, y: number) => x + (y - x) * u;
+    k = { ...k, color: `#${new THREE.Color(k.color).lerp(new THREE.Color(b.color), u).getHexString()}`, metal: mix(k.metal, b.metal), rough: mix(k.rough, b.rough), opacity: mix(k.opacity ?? 1, b.opacity ?? 1) };
+  }
   const alpha = opacity ?? k.opacity ?? 1;
-  const see = role === 'fluid' || role === 'ghost';
+  const see = alpha < 0.75 && (SEE_THROUGH.includes(role) || k.kind === 'light');
+  if (k.kind === 'light') return new THREE.MeshBasicMaterial({ color: k.color, transparent: alpha < 1, opacity: alpha, depthWrite: !see, clippingPlanes: planes, toneMapped: false });
   const m = new THREE.MeshStandardMaterial({
     color: k.color, metalness: k.metal, roughness: k.rough, vertexColors: colors && (role === 'work' || role === 'hot'),
-    transparent: alpha < 1, opacity: alpha, depthWrite: !see, clippingPlanes: planes, clipShadows: true,
+    transparent: alpha < 1, opacity: alpha, depthWrite: !see, clipShadows: true, ...(planes && { clippingPlanes: planes }),
   });
   if (k.kind === 'plain') return m;
   const surface = {

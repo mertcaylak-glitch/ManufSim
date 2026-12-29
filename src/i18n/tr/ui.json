@@ -76,7 +76,6 @@
 "Front": "Ön",
 "Side": "Yan",
 "Drag to orbit · Scroll to zoom": "Döndürmek için sürükleyin · Yakınlaştırmak için kaydırın",
-"WebGL is unavailable in this environment.": "WebGL bu ortamda kullanılamıyor.",
 "{title}. {y} versus {x}.": "{title}. Yatay eksen: {x}, düşey eksen: {y}.",
 "Operating point:": "Çalışma noktası:",
 "Adjust inputs to a physically valid configuration to preview the simulation.": "Simülasyonu görmek için girdileri fiziksel olarak geçerli değerlere getirin.",
@@ -145,5 +144,6 @@
 "The other operations in the menu still work.": "Menüdeki öteki operasyonlar çalışmaya devam ediyor.",
 "A part of the program could not be loaded.": "Programın bir parçası yüklenemedi.",
 "Check the connection. Trying again loads the page again; the inputs are kept.": "Bağlantıyı kontrol edin. Tekrar deneyince sayfa yeniden yüklenir, girdiler korunur.",
-"Try it in the simulator:": "Simülatörde dene:"
+"Try it in the simulator:": "Simülatörde dene:",
+"The #D view cannot be shown on this computer:": "#B görünüş bu bilgisayarda gösterilemiyor:"
 }

@@ -7,7 +7,7 @@ import { arcPts, type Pt } from '../../core/geometry2d';
 import { fmt } from '../../core/format';
 import { clamp, lerp } from '../../core/numeric';
 import { rect, type Fill, type Scene, type Shape } from '../../core/shapes';
-import { DEG, P, TAU, axis, box, circ, clipTo, dim, flow, hash, inset, lead, line, mod, poly, rotArrow, scaleBar, swarf, txt, vec, wheel } from '../../core/tech';
+import { DEG, P, TAU, axis, box, circ, clipTo, dim, flow, group, hash, inset, lead, line, mod, poly, rotArrow, scaleBar, swarf, txt, vec, wheel } from '../../core/tech';
 import { EBM, ECG, ETCH_STAGES, RUN, SHEET, TRAV, USM, WIRE, ebmFrame, ecgFrame, ecgSurface, etchFrame, sinkFrame, traverseFrame, usmFrame, wireFrame, type NtValues } from './scene';
 
 export const W = SHEET.W;
@@ -146,7 +146,7 @@ function volumePanel(g: NtValues, time: number, removed: number): Shape[] {
   return plot(PX, P2.y, PW, P2.h, 'Removed volume, slope = MRR', { xMax: g.t, yMax: g.V, xl: 't (min)', yl: 'V (mm³)', x1: fmt(g.t, 3), y1: fmt(g.V, 3) }, (X, Y) => [
     line([P(X(0), Y(0)), P(X(g.t), Y(g.V))], 'velocity', 1.6),
     line([P(X(time), Y(0)), P(X(time), Y(removed))], 'muted', 0.7, { dash: '3 3' }),
-    txt(X(g.t * 0.5) + 8, Y(g.V * 0.5) + 14, `MRR = ${fmt(g.MRR, 3)} mm³/min`, 'start', 'note'),
+    txt(X(g.t), Y(0) - 8, `MRR = ${fmt(g.MRR, 3)} mm³/min`, 'end', 'note'),
     dot(P(X(time), Y(removed))),
   ]);
 }
@@ -192,7 +192,7 @@ function sinkMain(g: NtValues, progress: number, ecm: boolean): { shapes: Shape[
     out.push(box(cx - bore, eTop, 2 * bore, Le, 'fluid', { op: 0.9 }));
     out.push(...sect(left, 'brass', P(cx, f.face)), ...sect(right, 'brass', P(cx, f.face)));
     for (const s of [-1, 1]) out.push(box(s < 0 ? cx - half - 3 : cx + half, eTop, 3, Le - 9, 'rubber', E(0.6)));
-    out.push(...flow([P(cx, eTop - 30), P(cx, f.face)], progress * 900, { gap: 14, len: 6, w: 1.1 }));
+    if (f.phase !== 'retract') out.push(...flow([P(cx, eTop - 30), P(cx, f.face)], progress * 900, { gap: 14, len: 6, w: 1.1 }));
     if (f.phase === 'machining') {
       for (const s of [-1, 1]) {
         const path = [P(cx + s * 4, f.face + f.gap / 2), P(cx + s * (half + f.gap / 2), f.face + f.gap / 2), P(cx + s * (half + f.gap / 2), f.top - 2), P(cx + s * (half + 40), f.top - 2), P(s < 0 ? xL - 4 : xR + 4, f.top - 2), P(s < 0 ? xL - 10 : xR + 10, bot + 20)];
@@ -223,22 +223,22 @@ function sinkMain(g: NtValues, progress: number, ecm: boolean): { shapes: Shape[
   }
   // supply and wires
   if (ecm) {
-    out.push(...supply(14, 16, 116, 38, 'DC supply', 'low voltage, high current'));
-    out.push(wire([P(130, 26), P(cx - 15, 26)]), txt(136, 20, '−', 'start', 'title'), wire([P(30, 54), P(30, 88), P(12, 88), P(12, bot + 30), P(xL - 30, bot + 30)]), txt(36, 70, '+', 'start', 'title'));
-    out.push(txt(cx - 26, 20, `I = ${fmt(g.I, 3)} A`, 'end', 'note'));
+    out.push(...supply(14, 16, 128, 38, 'DC supply', 'low voltage, high current'));
+    out.push(wire([P(142, 40), P(cx - 15, 40)]), txt(146, 35, '−', 'start', 'title'), wire([P(30, 54), P(30, 88), P(12, 88), P(12, bot + 30), P(xL - 30, bot + 30)]), txt(36, 70, '+', 'start', 'title'));
+    out.push(txt(18, 150, `I = ${fmt(g.I, 3)} A`, 'start', 'note'));
   } else {
     out.push(...supply(14, 16, 116, 38, 'Pulse generator', 'servo-controlled gap'));
     out.push(wire([P(130, 26), P(cx - 15, 26)]), wire([P(14, 46), P(8, 46), P(8, bot + 30), P(xL - 30, bot + 30)]));
   }
   // annotation
   const fRate = g.MRR / (f.b * f.b);
-  out.push(vec(P(cx + half + 12, 60), P(cx + half + 12, 88), 'velocity'), txt(cx + half + 20, 72, `f = MRR/b² = ${fmt(fRate, 3)} mm/min`, 'start', 'note'));
-  out.push(lead(P(cx + half - 4, eTop + Le * 0.45), P(472, clamp(eTop + 20, 108, 140)), ecm ? `Tool (cathode −), ${mm(f.b)} square` : `Electrode (Cu), ${mm(f.b)} square`, 'end'));
+  if (f.phase === 'machining') out.push(vec(P(cx + half + 12, 34), P(cx + half + 12, 62), 'velocity'), txt(cx + half + 20, 51, `f = MRR/b² = ${fmt(fRate, 3)} mm/min`, 'start', 'note'));
+  out.push(lead(P(cx + half - 4, eTop + Le * 0.45), P(472, clamp(eTop + 20, 108, ecm ? 176 : 140)), ecm ? `Tool (cathode −), b = ${mm(f.b)}` : `Electrode (Cu), b = ${mm(f.b)}`, 'end'));
   out.push(txt(xL + 8, bot - 10, ecm ? 'Workpiece (anode +)' : 'Workpiece', 'start'));
   if (f.depth > 3) out.push(dim(P(cx + cw, f.top), P(cx + cw, f.floor), 12, `z = ${mm(f.depth / f.k)}`));
   if (ecm) {
     out.push(lead(P(cx - half - 1.5, eTop + 16), P(52, eTop - 4 > 66 ? eTop - 4 : 76), 'Insulation', 'start'));
-    out.push(vec(P(cx + 60, eTop - 8), P(cx + 16, eTop - 8), 'velocity'), txt(cx + 64, eTop - 4, 'Electrolyte in', 'start', 'note'));
+    if (f.phase !== 'retract') out.push(vec(P(cx + 60, eTop - 8), P(cx + 16, eTop - 8), 'velocity'), txt(cx + 64, eTop - 4, 'Electrolyte in', 'start', 'note'));
     out.push(lead(P(xR + 8, bot + 6), P(472, 290), 'Sludge out', 'end'));
   } else {
     out.push(lead(P(60, 190), P(40, 184), 'Dielectric oil', 'start'));
@@ -350,7 +350,7 @@ function ecmGapPanel(progress: number): Shape[] {
 
 // ───────────────────────────── travelling-wire EDM ─────────────────────────────
 
-function wireMain(progress: number): Shape[] {
+function wireMain(g: NtValues, progress: number): Shape[] {
   const f = wireFrame(progress);
   const xw = WIRE.xw;
   const top = 176;
@@ -398,7 +398,7 @@ function wireMain(progress: number): Shape[] {
   out.push(lead(P(xw, 78), P(250, 70), 'Wire electrode (brass), runs off the spool', 'start'));
   out.push(lead(P(xw + 22, 120), P(300, 112), 'Upper guide and nozzle', 'start'));
   out.push(lead(P(xw + 4, top - 4), P(300, 150), 'Deionised water', 'start'));
-  out.push(lead(P(end - 36, bot - 8), P(470, 294), 'Workpiece', 'end'));
+  out.push(lead(P(end - 36, bot - 8), P(470, 294), `Workpiece, h = ${fmt(g.h, 3)} mm`, 'end'));
   if (f.front - hole > 150) out.push(txt(Math.max(12, hole + 10), (top + bot) / 2 + 4, 'kerf wall beyond the section', 'start', 'note'));
   out.push(txt(60, 90, 'Supply spool', 'start', 'note'), txt(330, 366, 'Take-up', 'end', 'note'));
   out.push(lead(P(hole, bot - 8), P(40, 286), 'Start hole', 'start'));
@@ -406,13 +406,14 @@ function wireMain(progress: number): Shape[] {
   return out;
 }
 
-function kerfPanel(progress: number): Shape[] {
+function kerfPanel(g: NtValues, progress: number): Shape[] {
   const x = PX;
   const y = P1.y;
   const w = PW;
   const c = P(x + 128, y + 92);
   const rw = 16;
-  const gap = 7;
+  // to scale with the wire as far as both can be seen
+  const gap = clamp((g.s * rw) / (g.dw / 2), 4, 16);
   const r = rw + gap;
   const out: Shape[] = [];
   const work = [P(x - 2, y + 18), P(x + w + 2, y + 18), P(x + w + 2, y + P1.h + 2), P(x - 2, y + P1.h + 2), P(x - 2, c.y + r), P(c.x, c.y + r), ...arcPts(c.x, c.y, r, Math.PI / 2, -Math.PI / 2, 24), P(x - 2, c.y - r)];
@@ -426,9 +427,8 @@ function kerfPanel(progress: number): Shape[] {
     const p1 = P(c.x + r * Math.cos(a), c.y + r * Math.sin(a));
     out.push(glow(p1, 6), line([p0, p1], 'spark', 1.4));
   }
-  out.push(dim(P(c.x - 70, c.y - r), P(c.x - 70, c.y + r), 10, 'kerf b'), dim(P(c.x - rw, c.y + r + 22), P(c.x + rw, c.y + r + 22), 0.1, 'd_w'));
-  out.push(lead(P(c.x + r - 2, c.y - 10), P(x + w - 8, y + 34), 'spark gap', 'end'), vec(P(c.x + 40, y + P1.h - 14), P(c.x + 80, y + P1.h - 14), 'velocity'), txt(c.x + 36, y + P1.h - 10, 'wire path in the work', 'end', 'note'));
-  out.push(txt(x + 8, y + 32, 'b = d_w + 2 × spark gap', 'start', 'note'));
+  out.push(dim(P(c.x - 104, c.y - r), P(c.x - 104, c.y + r), 10, `b = ${fmt(g.b, 3)} mm`), dim(P(c.x - rw, c.y + r + 22), P(c.x + rw, c.y + r + 22), 0.1, `d_w = ${fmt(g.dw, 3)} mm`));
+  out.push(lead(P(c.x + r - 2, c.y - 10), P(x + w - 8, y + 34), `spark gap s = ${fmt(g.s, 3)} mm`, 'end'), vec(P(c.x + 40, y + P1.h - 14), P(c.x + 80, y + P1.h - 14), 'velocity'), txt(c.x + 36, y + P1.h - 10, 'wire path in the work', 'end', 'note'));
   return inset(x, y, w, P1.h, 'Plan view at the wire (enlarged)', out);
 }
 
@@ -620,7 +620,7 @@ function jetMain(g: NtValues, progress: number, abrasive: boolean): Shape[] {
     out.push(box(hx - 9, 108, 18, 18, 'water', { op: 0.6 }), box(hx - 5, 98, 10, 6, DIAMOND, E(0.7)));
     // abrasive feed from the side port
     const feed = [P(hx + 90, 40), P(hx + 30, 100), P(hx + 6, 116)];
-    out.push(line([P(hx + 96, 46), P(hx + 30, 112)], 'steel', 10), line(feed.slice(0, 2), 'edge', 0.6), ...carried(feed, progress * 500, 10, 1.6, 'rgb(150 70 60)', 4, 2.5));
+    out.push(line([P(hx + 96, 46), P(hx + 30, 112)], 'steel', 10), line(feed.slice(0, 2), 'edge', 0.6), ...(f.phase === 'stop' ? [] : carried(feed, progress * 500, 10, 1.6, 'rgb(150 70 60)', 4, 2.5)));
     out.push(...sect([P(hx - 12, 126), P(hx - 3, 126), P(hx - 3, exitY), P(hx - 9, exitY)], 'tool', P(hx, 126), 45, 4.6), ...sect([P(hx + 3, 126), P(hx + 12, 126), P(hx + 9, exitY), P(hx + 3, exitY)], 'tool', P(hx, 126), 45, 4.6));
     void body;
   } else {
@@ -629,9 +629,10 @@ function jetMain(g: NtValues, progress: number, abrasive: boolean): Shape[] {
   }
   // jet: stand-off, through the cut front, spray into the catcher
   const jetPath = f.phase === 'pierce' ? [P(hx, exitY), P(hx, yCut)] : [P(hx, exitY), P(hx, top), ...ss.map((s) => P(front(s), lerp(top, bot, s))), P(front(1) - 10, 330)];
-  out.push(line(jetPath, 'fluid', abrasive ? 5 : 3.5, { cap: 'round', op: 0.95 }), ...flow(jetPath, progress * 1600, { gap: 12, len: 6, w: 1, op: 0.9 }));
-  if (abrasive) out.push(...carried(jetPath, progress * 1400, 12, 1.4, 'rgb(150 70 60)', 9, 0.8));
-  if (f.phase !== 'pierce') out.push(...swarf(P(front(1), bot + 2), Math.PI / 2 + 0.35, progress * 40, { n: 10, speed: 40, spread: 0.5, g: 10, stroke: 'velocity' }));
+  const on = f.phase !== 'stop'; // the jet is shut off at the end of the cut
+  if (on) out.push(line(jetPath, 'fluid', abrasive ? 5 : 3.5, { cap: 'round', op: 0.95 }), ...flow(jetPath, progress * 1600, { gap: 12, len: 6, w: 1, op: 0.9 }));
+  if (on && abrasive) out.push(...carried(jetPath, progress * 1400, 12, 1.4, 'rgb(150 70 60)', 9, 0.8));
+  if (f.phase === 'cut') out.push(...swarf(P(front(1), bot + 2), Math.PI / 2 + 0.35, progress * 40, { n: 10, speed: 40, spread: 0.5, g: 10, stroke: 'velocity' }));
   // annotation
   const sd = hx < 250 ? 1 : -1;
   const an = sd > 0 ? 'start' : 'end';
@@ -642,10 +643,10 @@ function jetMain(g: NtValues, progress: number, abrasive: boolean): Shape[] {
     out.push(lead(P(hx + sd * 10, 170), P(hx + sd * 62, 178), 'Focusing tube', an));
   } else {
     out.push(lead(P(hx + sd * 5, 155), P(hx + sd * 50, 140), 'Sapphire orifice', an));
-    out.push(lead(P(hx + sd * 2, exitY + 10), P(hx + sd * 50, exitY - 6), `Jet, v_j = ${fmt(g.vj, 3)} m/s`, an));
+    if (on) out.push(lead(P(hx + sd * 2, exitY + 10), P(hx + sd * 50, exitY - 6), `Jet, v_j = ${fmt(g.vj, 3)} m/s`, an));
   }
   out.push(txt(436, bot - 8, 'Workpiece', 'end'), txt(250, 352, 'Catcher (water)', 'middle', 'note'));
-  out.push(vec(P(hx - 34, top - 14), P(hx - 6, top - 14), 'velocity'), txt(hx - 38, top - 10, abrasive ? 'traverse' : `v = ${fmt(g.vf, 3)} m/min`, 'end', 'note'));
+  if (f.phase === 'cut') out.push(vec(P(hx - 34, top - 14), P(hx - 6, top - 14), 'velocity'), txt(hx - 38, top - 10, abrasive ? 'traverse' : `v = ${fmt(g.vf, 3)} m/min`, 'end', 'note'));
   return out;
 }
 
@@ -707,7 +708,7 @@ function kerfTaperPanel(progress: number): Shape[] {
   const ys = Array.from({ length: 25 }, (_, i) => lerp(top, bot, i / 24));
   const edgeX = (yy: number, s: number) => xc + s * (lerp(wt, wb, (yy - top) / (bot - top)) + (yy > lerp(top, bot, 0.55) ? Math.sin(yy * 0.9) * 1.6 : 0));
   out.push(poly([P(x - 2, top), ...ys.map((yy) => P(edgeX(yy, -1), yy)), P(x - 2, bot)], 'work', E(1)), poly([P(x + w + 2, top), ...ys.map((yy) => P(edgeX(yy, 1), yy)), P(x + w + 2, bot)], 'work', E(1)));
-  out.push(box(xc - 6, y + 20, 12, top - y - 20, 'fluid', { op: 0.9 }), ...carried([P(xc, y + 20), P(xc, bot + 20)], progress * 900, 10, 1.6, 'rgb(150 70 60)', 3, 3));
+  if (progress < TRAV.stop) out.push(box(xc - 6, y + 20, 12, top - y - 20, 'fluid', { op: 0.9 }), ...carried([P(xc, y + 20), P(xc, bot + 20)], progress * 900, 10, 1.6, 'rgb(150 70 60)', 3, 3));
   out.push(line([P(x + 8, lerp(top, bot, 0.55)), P(x + w - 8, lerp(top, bot, 0.55))], 'muted', 0.7, { dash: '3 3' }));
   out.push(txt(x + 8, top + 18, 'smooth zone', 'start', 'note'), txt(x + 8, bot - 8, 'rough zone, striations', 'start', 'note'));
   out.push(dim(P(xc - wt, top - 8), P(xc + wt, top - 8), 0.1, ''), txt(xc + wt + 6, top - 10, 'top kerf', 'start', 'note'), txt(xc + wb + 8, bot + 14, 'exit narrower: taper', 'start', 'note'));
@@ -724,7 +725,7 @@ function particlePanel(progress: number): Shape[] {
     line(us.map((u) => P(X(u), Y(vp(u)))), 'force', 1.5),
     txt(X(0.55), Y(vw(0.55)) - 6, 'water', 'start', 'note'),
     txt(X(0.6), Y(vp(0.6)) + 14, 'garnet particle', 'start', 'note'),
-    dot(P(X(s), Y(vp(s)))),
+    ...(progress < TRAV.stop ? [dot(P(X(s), Y(vp(s))))] : []),
   ]);
 }
 
@@ -763,7 +764,8 @@ function usmMain(progress: number): Shape[] {
   for (let i = 0; i < 9; i++) out.push(line([P(cx - 50 + i * 12.5, hornTop - 38), P(cx - 50 + i * 12.5, hornTop - 6)], 'copper', 3));
   void tr;
   out.push(box(cx - 12, 0, 24, Math.max(0, hornTop - 44), 'steel', { cyl: 'y', ...E() }));
-  out.push(vec(P(cx + 44, hornTop - 82), P(cx + 44, hornTop - 50), 'force'), txt(cx + 50, hornTop - 66, 'static feed force', 'start', 'note'));
+  const pressed = f.phase === 'machining' ? clamp(Math.min(f.u, 1 - f.u) / 0.025, 0, 1) : 0;
+  if (pressed > 0) out.push(group([vec(P(cx + 44, hornTop - 82), P(cx + 44, hornTop - 50), 'force'), txt(cx + 50, hornTop - 66, 'static feed force', 'start', 'note')], { op: pressed }));
   // slurry supply
   out.push(...nozzle(P(70, 170), P(112, top - 8), progress * 600, 'slurry'));
   // annotation
@@ -785,7 +787,8 @@ function usmGapPanel(progress: number): Shape[] {
   const yW = y + 116;
   const gd = 14;
   const A = 12;
-  const face = yW - gd - A * (1 - Math.cos(f.th));
+  const works = f.phase === 'machining';
+  const face = Math.max(y + 52, yW - gd - A * (1 - Math.cos(f.th)) - (f.lift * gd) / USM.grain);
   const out: Shape[] = [box(x, face, w, yW - face, 'slurry', { op: 0.9 })];
   const tool = rect(x - 2, face - 32, w + 4, 32);
   out.push(...sect(tool, 'die2', P(x, face), -45));
@@ -794,14 +797,14 @@ function usmGapPanel(progress: number): Shape[] {
   const gx = (i: number) => x + 22 + i * 30;
   const surf = xs.map((xx) => P(xx, yW + Math.max(...[0, 1, 2, 3, 4, 5, 6].map((i) => pits(xx - gx(i))))));
   out.push(poly([...surf, P(x + w + 2, y + P1.h + 2), P(x - 2, y + P1.h + 2)], 'work', E(1)));
-  const hit = Math.cos(f.th) > 0.96;
+  const hit = works && Math.cos(f.th) > 0.96;
   for (let i = 0; i < 7; i++) {
     const c = P(gx(i), yW - gd / 2 + 2);
     out.push(poly([P(c.x - 7, c.y - 2), P(c.x - 2, c.y - 7), P(c.x + 6, c.y - 5), P(c.x + 7, c.y + 3), P(c.x, c.y + 5), P(c.x - 5, c.y + 4)], 'rgb(90 90 96)', E(0.6)));
     if (hit) for (let j = 0; j < 3; j++) out.push(poly([P(c.x - 9 - j * 3, yW + 1), P(c.x - 12 - j * 4, yW - 3 - j), P(c.x - 8 - j * 3, yW - 2)], 'work', E(0.5)));
   }
-  out.push(dim(P(x + w - 16, yW - gd - 2 * A), P(x + w - 16, yW - gd), -6, '2a'));
-  out.push(lead(P(gx(1), yW - gd + 2), P(x + 40, y + 32), 'abrasive grain', 'start'), txt(x + 8, y + P1.h - 6, hit ? 'impact: grains chip the brittle work' : 'tool lifts, fresh slurry flows in', 'start', 'note'));
+  if (works) out.push(dim(P(x + w - 16, yW - gd - 2 * A), P(x + w - 16, yW - gd), -6, '2a'));
+  out.push(lead(P(gx(1), yW - gd + 2), P(x + 40, works ? y + 32 : y + 68), 'abrasive grain', 'start'), txt(x + 8, y + P1.h - 6, hit ? 'impact: grains chip the brittle work' : works ? 'tool lifts, fresh slurry flows in' : 'tool clear of the work', 'start', 'note'));
   return inset(x, y, w, P1.h, 'Tool face, grains and work (enlarged)', out);
 }
 
@@ -841,31 +844,30 @@ function lbmMain(progress: number): Shape[] {
     out.push(poly([P(x0 - 2, top), ...fr, P(x0 - 2, bot)], 'work', { op: 0.42 }));
     for (let xs = x0 + 9; xs < hx - 4; xs += 9) out.push(line(ss.map((s) => P(xs - lag * Math.pow(s, 1.5), lerp(top, bot, s))), 'shade', 0.5, { op: 0.5 }));
     out.push(line([P(x0 - 2, top), P(hx, top)], 'heat', 1.6, { op: 0.6 }), line([P(x0 - 2, bot), P(front(1), bot)], 'edge', 0.7));
-    out.push(poly([...fr, P(440, bot), P(440, top)], 'work', E()), line(fr, 'melt', 3));
+    out.push(poly([...fr, P(440, bot), P(440, top)], 'work', E()), ...(f.phase === 'cut' ? [line(fr, 'melt', 3)] : []));
     if (f.phase === 'cut') out.push(...swarf(P(front(1), bot + 1), Math.PI / 2 + 0.45, progress * 36, { n: 12, speed: 60, spread: 0.5, g: 20 }));
   }
   // beam, lens, nozzle
   const lensY = 96;
-  out.push(box(hx - 12, 0, 24, lensY, LASER, { op: 0.35 }), line([P(hx - 12, 0), P(hx - 12, lensY)], LASER, 0.8), line([P(hx + 12, 0), P(hx + 12, lensY)], LASER, 0.8));
-  const fy = f.phase === 'pierce' ? top : top;
-  out.push(poly([P(hx - 12, lensY), P(hx + 12, lensY), P(hx, fy)], LASER, { op: 0.35 }), line([P(hx - 12, lensY), P(hx, fy)], LASER, 0.8), line([P(hx + 12, lensY), P(hx, fy)], LASER, 0.8));
+  const on = f.phase !== 'stop'; // beam and gas are shut off at the end of the cut
+  if (on) out.push(box(hx - 12, 0, 24, lensY, LASER, { op: 0.35 }), line([P(hx - 12, 0), P(hx - 12, lensY)], LASER, 0.8), line([P(hx + 12, 0), P(hx + 12, lensY)], LASER, 0.8));
+  if (on) out.push(poly([P(hx - 12, lensY), P(hx + 12, lensY), P(hx, top)], LASER, { op: 0.35 }), line([P(hx - 12, lensY), P(hx, top)], LASER, 0.8), line([P(hx + 12, lensY), P(hx, top)], LASER, 0.8));
   out.push(poly([...arcPts(hx, lensY + 30, 34, -Math.PI * 0.66, -Math.PI * 0.34, 10), ...arcPts(hx, lensY - 30, 34, Math.PI * 0.34, Math.PI * 0.66, 10)], GLASS, E(0.9)));
   out.push(box(hx - 40, lensY - 4, 22, 8, 'frame', E(0.8)), box(hx + 18, lensY - 4, 22, 8, 'frame', E(0.8)));
   const nz = (s: 1 | -1) => [P(hx + s * 34, 120), P(hx + s * 16, 120), P(hx + s * 4, 222), P(hx + s * 9, 222)];
   out.push(...sect(nz(-1), 'copper', P(hx, 222)), ...sect(nz(1), 'copper', P(hx, 222)));
   out.push(box(hx - 34, 112, 68, 8, 'frame', E(0.8)));
   const sd = hx < 250 ? 1 : -1; // labels on the side with room, the gas on the other
-  out.push(vec(P(hx - sd * 74, 132), P(hx - sd * 36, 132), 'gas'), ...flow([P(hx, 124), P(hx, 222)], progress * 900, { gap: 16, len: 6, w: 1, stroke: 'gas', op: 0.8 }));
-  out.push(glow(P(hx, top), 10));
+  if (on) out.push(vec(P(hx - sd * 74, 132), P(hx - sd * 36, 132), 'gas'), ...flow([P(hx, 124), P(hx, 222)], progress * 900, { gap: 16, len: 6, w: 1, stroke: 'gas', op: 0.8 }), glow(P(hx, top), 10));
   // point P for the temperature panel
   out.push(line([P(XP, top - 10), P(XP, top - 2)], 'ink', 1), txt(XP, top - 13, 'P', 'middle', 'title'));
-  out.push(lead(P(hx + sd * 12, 40), P(hx + sd * 70, 30), 'Laser beam', sd > 0 ? 'start' : 'end'));
+  if (on) out.push(lead(P(hx + sd * 12, 40), P(hx + sd * 70, 30), 'Laser beam', sd > 0 ? 'start' : 'end'));
   out.push(lead(P(hx + sd * 30, lensY), P(hx + sd * 80, 80), 'Focusing lens', sd > 0 ? 'start' : 'end'));
   out.push(lead(P(hx + sd * 20, 170), P(hx + sd * 80, 160), 'Nozzle (Cu)', sd > 0 ? 'start' : 'end'));
-  out.push(txt(hx - sd * 56, 124, 'Assist gas', 'middle', 'note'));
+  if (on) out.push(txt(hx - sd * 40, 124, 'Assist gas', sd > 0 ? 'end' : 'start', 'note'));
   out.push(txt(436, bot - 8, 'Workpiece', 'end'));
   if (f.phase === 'cut') out.push(lead(P(front(1) - 2, bot + 8), P(Math.max(100, front(1) - 60), 330), 'Melt blown out', 'end'));
-  out.push(vec(P(hx + 30, top - 30), P(hx + 60, top - 30), 'velocity'), txt(hx + 64, top - 26, 'v', 'start', 'note'));
+  if (f.phase === 'cut') out.push(vec(P(hx + 30, top - 30), P(hx + 60, top - 30), 'velocity'), txt(hx + 64, top - 26, 'v', 'start', 'note'));
   return out;
 }
 
@@ -897,16 +899,17 @@ function lbmKerfPanel(progress: number): Shape[] {
     const eat = clamp((f.x - XP + 10) / 10, 0, 1); // the front of the kerf arrives
     if (eat > 0) out.push(poly([P(xc - wt, top), P(xc + wt, top), P(xc + lerp(1, wb, eat), top + eat * (bot - top)), P(xc - lerp(1, wb, eat), top + eat * (bot - top))], 'melt'));
   }
-  if (near || (!cut && f.x > XP - 30)) {
-    const op = near ? 0.5 : 0.25;
-    out.push(poly([P(xc - 30, y + 22), P(xc + 30, y + 22), P(xc + 2, top), P(xc - 2, top)], LASER, { op }), poly([P(xc - 2, top), P(xc + 2, top), P(xc + 16, bot + 20), P(xc - 16, bot + 20)], LASER, { op: op * 0.6 }));
-  }
+  const lit = clamp((10 - Math.abs(f.x - XP)) / 5, 0, 1); // the beam passes through the section
+  if (lit > 0) out.push(poly([P(xc - 30, y + 22), P(xc + 30, y + 22), P(xc + 2, top), P(xc - 2, top)], LASER, { op: 0.5 * lit }), poly([P(xc - 2, top), P(xc + 2, top), P(xc + 16, bot + 20), P(xc - 16, bot + 20)], LASER, { op: 0.3 * lit }));
   out.push(lead(P(xc, top), P(x + w - 8, y + 40), 'focus on the top surface', 'end'));
   if (cut) {
     out.push(lead(P(xc - wt - 12, top + 12), P(x + 8, y + 50), 'HAZ', 'start'), lead(P(xc + wt + 1, top + 20), P(x + w - 8, y + 62), 'recast layer', 'end'), lead(P(xc - wb - 3, bot + 4), P(x + 8, y + 156), 'dross', 'start'), txt(xc, bot + 22, 'kerf', 'middle', 'note'));
   } else out.push(txt(x + 8, y + 156, near ? 'the beam arrives at P' : 'beam has not reached P yet', 'start', 'note'));
   return inset(x, y, w, P1.h, 'Section across the kerf at P (enlarged)', out);
 }
+
+/** The sheet in the laser view: melting point of steel, °C. */
+const T_STEEL = 1500;
 
 function lbmTempPanel(Tm: number, progress: number): Shape[] {
   const f = traverseFrame(progress);
@@ -923,7 +926,7 @@ function lbmTempPanel(Tm: number, progress: number): Shape[] {
     line(qs.map((q) => P(X(q + span), Y(edge(q)))), 'force', 1.5),
     line(qs.map((q) => P(X(q + span), Y(haz(q)))), 'heat', 1.4),
     txt(X(span) + 10, Y(1.45 * Tm) + 4, 'kerf edge: melts', 'start', 'note'),
-    txt(X(span) + 22, Y(0.5 * Tm), 'HAZ: below T_m', 'start', 'note'),
+    txt(X(span) - 26, Y(0.5 * Tm), 'HAZ: solid', 'end', 'note'),
     dot(P(X(qn + span), Y(edge(qn)))),
     dot(P(X(qn + span), Y(haz(qn))), 'heat'),
   ]);
@@ -941,7 +944,7 @@ function ebmMain(progress: number): Shape[] {
   const out: Shape[] = [];
   // chamber
   out.push(box(40, 206, cx - 44 - 40, 10, 'die', E()), box(cx + 44, 206, 440 - cx - 44, 10, 'die', E()), box(40, 216, 10, 148, 'die', E()), box(430, 216, 10, 82, 'die', E()), box(430, 322, 10, 42, 'die', E()), box(40, 354, 400, 10, 'die', E()));
-  out.push(box(440, 298, 34, 24, 'steel', { cyl: 'x', ...E() }), vec(P(446, 290), P(478, 290), 'velocity'));
+  out.push(box(440, 298, 34, 24, 'steel', { cyl: 'x', ...E() }), ...(f.phase === 'vent' ? [] : [vec(P(446, 290), P(478, 290), 'velocity')]));
   out.push(box(50, 216, 380, 138, 'bg', { op: f.phase === 'evacuate' ? 0.25 * (1 - f.evac) : f.phase === 'vent' ? 0.25 : 0 }));
   // column: cathode, grid cup, anode, lens, deflection coils
   out.push(box(cx - 56, 78, 12, 128, 'die', E()), box(cx + 44, 78, 12, 128, 'die', E()));
@@ -1009,7 +1012,9 @@ function ebmHolePanel(progress: number): Shape[] {
     out.push(...swarf(P(xc, top - 2), -Math.PI / 2, progress * 60, { n: 10, speed: 40, spread: 0.9, g: 30 }));
     if (f.depth >= 0.99) out.push(...swarf(P(xc, top + thick), -Math.PI / 2, progress * 40, { n: 8, speed: 60, spread: 0.2, g: 0, stroke: 'heat' }));
   }
-  out.push(lead(P(xc + wt + 2, top + D * 0.4 + 2), P(x + w - 8, y + 42), 'recast layer', 'end'), lead(P(xc - 20, top + 8), P(x + 8, y + 52), 'HAZ', 'start'), lead(P(xc - 40, top + thick + 10), P(x + 8, y + 156), 'backing vaporises at breakthrough', 'start'));
+  // the layers beside the hole exist as soon as there is a hole
+  if (D > 2) out.push(lead(P(xc + half(top + D * 0.4) + 2, top + D * 0.4), P(x + w - 8, y + 26), 'recast layer', 'end'), lead(P(xc - 20, top + Math.min(8, D * 0.5)), P(x + 8, y + 26), 'HAZ', 'start'));
+  out.push(lead(P(xc - 40, top + thick + 10), P(x + 8, y + P1.h - 3), 'backing vaporises at breakthrough', 'start'));
   return inset(x, y, w, P1.h, `Hole ${f.hole + 1}, drilled by pulses (enlarged)`, out);
 }
 
@@ -1026,10 +1031,10 @@ function ebmPulsePanel(progress: number): Shape[] {
 // ───────────────────────────── abrasive jet ─────────────────────────────
 
 /** Stand-off (relative) along the traverse, removal rate peaks at an intermediate stand-off. */
-const sod = (u: number) => 0.15 + 0.85 * u;
+export const sod = (u: number) => 0.15 + 0.85 * u;
 const rate = (s: number) => (s / 0.5) * Math.exp(1 - s / 0.5);
-const width = (s: number) => 10 + 36 * s;
-const gDepth = (s: number) => (14 * rate(s) * 14) / width(s);
+export const ajmWidth = (s: number) => 10 + 36 * s;
+export const ajmDepth = (s: number) => (14 * rate(s) * 14) / ajmWidth(s);
 
 function ajmMain(progress: number): Shape[] {
   const f = traverseFrame(progress);
@@ -1045,21 +1050,22 @@ function ajmMain(progress: number): Shape[] {
     if (f.phase === 'pierce' || xx < x0 - 4) return 0;
     const uu = clamp((xx - x0) / TRAV.span, 0, 1);
     const ahead = xx - hx;
-    const k = ahead <= -width(s) / 2 ? 1 : ahead >= width(s) / 2 ? 0 : 0.5 - ahead / width(s);
-    return gDepth(sod(uu)) * clamp(k, 0, 1);
+    const k = ahead <= -ajmWidth(s) / 2 ? 1 : ahead >= ajmWidth(s) / 2 ? 0 : 0.5 - ahead / ajmWidth(s);
+    return ajmDepth(sod(uu)) * clamp(k, 0, 1);
   };
   out.push(poly([P(50, bot), ...xs.map((xx) => P(xx, top + z(xx))), P(440, bot)], 'work', E(1.1)));
   // supply: gas, mixing chamber with powder and vibrator, hose to the nozzle
   out.push(box(40, 40, 62, 50, 'frame', E()), box(46, 52, 50, 34, 'powder'), txt(71, 32, 'mixing chamber', 'middle', 'note'));
   out.push(line([P(48, 96), P(56, 104), P(64, 96), P(72, 104), P(80, 96), P(88, 104), P(96, 96)], 'edge', 1), txt(71, 120, 'vibrator', 'middle', 'note'));
-  out.push(vec(P(4, 66), P(38, 66), 'gas'), txt(6, 58, 'dry air', 'start', 'note'));
-  out.push(line([P(102, 64), P(hx, 64), P(hx, exitY - 58)], 'rubber', 6, { join: 'round' }), ...flow([P(102, 64), P(hx, 64), P(hx, exitY - 58)], progress * 900, { gap: 16, len: 6, w: 1, stroke: 'gas' }));
+  const on = f.phase !== 'stop'; // the air is shut off at the end of the groove
+  if (on) out.push(vec(P(4, 66), P(38, 66), 'gas'), txt(6, 58, 'dry air', 'start', 'note'));
+  out.push(line([P(102, 64), P(hx, 64), P(hx, exitY - 58)], 'rubber', 6, { join: 'round' }), ...(on ? flow([P(102, 64), P(hx, 64), P(hx, exitY - 58)], progress * 900, { gap: 16, len: 6, w: 1, stroke: 'gas' }) : []));
   const nz = (sg: 1 | -1) => [P(hx + sg * 12, exitY - 58), P(hx + sg * 3, exitY - 58), P(hx + sg * 3, exitY), P(hx + sg * 7, exitY)];
   out.push(...sect(nz(-1), 'die', P(hx, exitY)), ...sect(nz(1), 'die', P(hx, exitY)));
   // diverging jet
-  const wj = width(s) / 2;
-  out.push(poly([P(hx - 3, exitY), P(hx + 3, exitY), P(hx + wj, top + z(hx)), P(hx - wj, top + z(hx))], 'gas', { op: 0.25 }));
-  for (const sg of [-1, 0.5, 0, -0.5, 1]) out.push(...carried([P(hx + sg * 2, exitY), P(hx + sg * wj * 0.9, top + z(hx) - 1)], progress * 1200, 4, 1.3, 'rgb(120 120 130)', 3 + sg * 4));
+  const wj = ajmWidth(s) / 2;
+  if (on) out.push(poly([P(hx - 3, exitY), P(hx + 3, exitY), P(hx + wj, top + z(hx)), P(hx - wj, top + z(hx))], 'gas', { op: 0.25 }));
+  if (on) for (const sg of [-1, 0.5, 0, -0.5, 1]) out.push(...carried([P(hx + sg * 2, exitY), P(hx + sg * wj * 0.9, top + z(hx) - 1)], progress * 1200, 4, 1.3, 'rgb(120 120 130)', 3 + sg * 4));
   // dust hood
   // it travels with the nozzle, next to the jet
   out.push(poly([P(hx + 58, 112), P(hx + 76, 112), P(hx + 76, 160), P(hx + 104, 196), P(hx + 104, 204), P(hx + 32, 204), P(hx + 32, 196), P(hx + 58, 160)], 'frame', E()), vec(P(hx + 67, 156), P(hx + 67, 122), 'velocity'), txt(hx + 67, 104, 'to dust collector', 'middle', 'note'));
@@ -1078,12 +1084,12 @@ function ajmSectionPanel(progress: number): Shape[] {
   const xc = x + w / 2;
   const top = y + 110;
   const exitY = top - lerp(20, 76, f.u);
-  const wj = width(s) * 1.2;
-  const D = f.phase === 'pierce' ? 0 : gDepth(s) * 1.3;
+  const wj = ajmWidth(s) * 1.2;
+  const D = f.phase === 'pierce' ? 0 : ajmDepth(s) * 1.3;
   const xs = Array.from({ length: 61 }, (_, i) => lerp(x - 2, x + w + 2, i / 60));
   const prof = xs.map((xx) => P(xx, top + D * Math.exp(-(((xx - xc) / (wj * 0.55)) ** 2))));
   const out: Shape[] = [poly([...prof, P(x + w + 2, y + P1.h + 2), P(x - 2, y + P1.h + 2)], 'work', E(1))];
-  out.push(poly([P(xc - 4, exitY), P(xc + 4, exitY), P(xc + wj, top), P(xc - wj, top)], 'gas', { op: 0.25 }));
+  if (f.phase !== 'stop') out.push(poly([P(xc - 4, exitY), P(xc + 4, exitY), P(xc + wj, top), P(xc - wj, top)], 'gas', { op: 0.25 }));
   out.push(...sect([P(xc - 18, y + 20), P(xc - 4, y + 20), P(xc - 4, exitY), P(xc - 9, exitY)], 'die', P(xc, exitY)), ...sect([P(xc + 4, y + 20), P(xc + 18, y + 20), P(xc + 9, exitY), P(xc + 4, exitY)], 'die', P(xc, exitY)));
   out.push(dim(P(xc + 40, exitY), P(xc + 40, top), -6, 'SOD'), dim(P(xc - wj, top + 30), P(xc + wj, top + 30), 0.1, 'groove width'));
   out.push(txt(x + 8, y + P1.h - 8, 'larger stand-off: wider, shallower groove', 'start', 'note'));
@@ -1131,15 +1137,15 @@ export function nontradDrawing(g: NtValues, progress: number): NtDrawing {
     const f = wireFrame(p);
     return {
       H,
-      shapes: [main(wireMain(p)), ...kerfPanel(p), ...volumePanel(g, g.t * f.u, g.V * f.u)],
+      shapes: [main(wireMain(g, p)), ...kerfPanel(g, p), ...volumePanel(g, g.t * f.u, g.V * f.u)],
       view: 'Section along the cut, travelling-wire EDM',
       scale: 'Schematic, wire and kerf enlarged',
       phase: f.phase === 'approach' ? 'wire threaded through the start hole' : f.phase === 'machining' ? 'contour cutting' : 'cut finished',
       stages: [['Thread wire', RUN.a], ['Cut the contour', RUN.r], ['Done', 1]],
       hud: [
-        ['Current I', `${fmt(g.I, 3)} A`],
-        ['MRR = 4·10⁴ I T_m^−1.23', `${fmt(g.MRR, 3)} mm³/min`],
-        ['Removed', `${fmt(g.V * f.u, 3)} of ${fmt(g.V, 3)} mm³`],
+        ['Kerf b = d_w + 2s', `${fmt(g.b, 3)} mm`],
+        ['MRR = V_f h b', `${fmt(g.MRR, 3)} mm³/min`],
+        ['Contour cut', `${fmt(g.L * f.u, 3)} of ${fmt(g.L, 3)} mm`],
         ['Time', `${fmt(g.t * f.u, 3)} of ${fmt(g.t, 3)} min`],
       ],
     };
@@ -1155,7 +1161,7 @@ export function nontradDrawing(g: NtValues, progress: number): NtDrawing {
       stages: RUN_STAGES('Grind'),
       hud: [
         ['Current I', `${fmt(g.I, 3)} A`],
-        ['MRR = C I (C ≤ 1.5)', `${fmt(g.MRR, 3)} mm³/min`],
+        ['MRR = C I', `${fmt(g.MRR, 3)} mm³/min`],
         ['Removed', `${fmt(g.V * f.u, 3)} of ${fmt(g.V, 3)} mm³`],
         ['Time', `${fmt(g.t * f.u, 3)} of ${fmt(g.t, 3)} min`],
       ],
@@ -1166,8 +1172,9 @@ export function nontradDrawing(g: NtValues, progress: number): NtDrawing {
     const panel = plot(PX, P2.y, PW, P2.h, 'Depth and undercut against time', { xMax: g.t, yMax: Math.max(g.d, g.u) * 1.1, xl: 't (min)', yl: 'mm', x1: fmt(g.t, 3) }, (X, Y) => [
       line([P(X(0), Y(0)), P(X(g.t), Y(g.d))], 'velocity', 1.6),
       line([P(X(0), Y(0)), P(X(g.t), Y(g.u))], 'force', 1.4, { dash: '5 3' }),
-      txt(X(g.t) - 4, Y(g.d) + (g.d >= g.u ? -6 : 14), `d, r_e = ${fmt(g.re, 3)} mm/min`, 'end', 'note'),
-      txt(X(g.t) - 4, Y(g.u) + (g.u > g.d ? -6 : 14), 'u = E_f d', 'end', 'note'),
+      // the label of the upper line stands above its end, the other one below the whole line
+      txt(X(g.t) - 4, Y(g.d) + (g.d >= g.u ? -6 : 13 + ((Y(0) - Y(g.d)) / (X(g.t) - X(0))) * 118), `d, r_e = ${fmt(g.re, 3)} mm/min`, 'end', 'note'),
+      txt(X(g.t) - 4, Y(g.u) + (g.u > g.d ? -6 : 13 + ((Y(0) - Y(g.u)) / (X(g.t) - X(0))) * 56), 'u = E_f d', 'end', 'note'),
       dot(P(X(f.time), Y(f.depth)), 'velocity'),
       dot(P(X(f.time), Y(f.under))),
     ]);
@@ -1232,7 +1239,7 @@ export function nontradDrawing(g: NtValues, progress: number): NtDrawing {
     const f = traverseFrame(p);
     return {
       H,
-      shapes: [main(lbmMain(p)), ...lbmKerfPanel(p), ...lbmTempPanel(g.Tm, p)],
+      shapes: [main(lbmMain(p)), ...lbmKerfPanel(p), ...lbmTempPanel(T_STEEL, p)],
       view: 'Section along the cut, laser-beam machining',
       scale: 'Schematic, kerf enlarged',
       phase: f.phase === 'pierce' ? 'piercing' : f.phase === 'cut' ? 'laser cutting the kerf' : 'beam off',
@@ -1240,7 +1247,7 @@ export function nontradDrawing(g: NtValues, progress: number): NtDrawing {
       hud: [
         ['Cutting speed (typical)', '0.5–7.5 m/min'],
         ['Atmosphere', 'air, assist gas O₂ or N₂, no vacuum'],
-        ['Melting point T_m', `${fmt(g.Tm, 4)} °C`],
+        ['Work', `steel, T_m = ${T_STEEL} °C`],
         ['Head travel', `${fmt(f.u * 100, 3)} %`],
       ],
     };
@@ -1257,7 +1264,7 @@ export function nontradDrawing(g: NtValues, progress: number): NtDrawing {
       hud: [
         ['Chamber', f.phase === 'evacuate' ? 'pumping down' : f.phase === 'drill' ? 'high vacuum' : 'venting'],
         ['Hole', `${f.hole + 1} of ${EBM.holes}`],
-        ['Pulses on this hole', `${f.phase === 'drill' ? Math.min(EBM.pulses, Math.ceil(f.depth * EBM.pulses)) : 0} of ${EBM.pulses}`],
+        ['Pulses on this hole', `${Math.min(EBM.pulses, Math.ceil(f.depth * EBM.pulses))} of ${EBM.pulses}`],
         ['MRR (typical)', '1–2 mm³/min'],
       ],
     };

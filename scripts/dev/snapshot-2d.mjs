@@ -14,14 +14,13 @@ const { renderToStaticMarkup } = require('react-dom/server');
 const [mode, file, ...ids] = process.argv.slice(2);
 const s = await createServer({ root: ROOT, configFile: false, plugins: [react()], server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true }, cacheDir: `node_modules/.vite-dev/${process.pid}` });
 const { PROCESS_MODULES } = await s.ssrLoadModule('/src/processes/registry.ts');
-const { defaultValues } = await s.ssrLoadModule('/src/core/values.ts');
+const { startMaterial, startValues } = await s.ssrLoadModule('/src/core/values.ts');
 const { getMaterial } = await s.ssrLoadModule('/src/materials/materials.ts');
 const out = {};
 for (const mod of PROCESS_MODULES.filter((m) => ids.includes(m.id))) {
-  const m = getMaterial(mod.defaultMaterial ?? 'al1100o');
   const sel = mod.inputs.find((f) => f.kind === 'select');
   for (const o of sel.options) {
-    const base = { ...defaultValues(mod.inputs), [sel.key]: o.value };
+    const base = startValues(mod, o.value), m = getMaterial(startMaterial(mod, o.value));
     const cases = [base, ...mod.inputs.filter((f) => f.kind === 'number' && (f.showIf?.(base) ?? true)).flatMap((f) => [f.min, f.max].filter((x) => x !== undefined).map((x) => ({ ...base, [f.key]: x })))];
     for (const v of cases) {
       const r = mod.compute(v, m);

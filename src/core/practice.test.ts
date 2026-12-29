@@ -3,7 +3,7 @@ import { getMaterial } from '../materials/materials';
 import { PROCESS_MODULES } from '../processes/registry';
 import { checkAnswer, inUnit, makeQuestion, plainLabel, POLYMER_META, practiceOps, random, ruleOf, type Question } from './practice';
 import type { ProcessModule, Values } from './types';
-import { isVisible } from './values';
+import { isVisible, startValues } from './values';
 
 const SEEDS = 50;
 const ops = practiceOps(PROCESS_MODULES);
@@ -25,8 +25,8 @@ const solve = (mod: ProcessModule, q: Question, v: Values, m = getMaterial(q.sta
 describe('exercises', () => {
   it('exist for every operation with a formula, and only for those', () => {
     const off = PROCESS_MODULES.flatMap((m) => (m.inputs[0].kind === 'select' ? m.inputs[0].options : []).filter((o) => m.inputs.length > 1 && ruleOf(m, o.value) === false).map((o) => `${m.id}/${o.value}`));
-    expect(off).toEqual(['rolling/shape', 'rolling/thread', 'rolling/piercing', 'abrasive/wheel_code', 'nontrad/usm', 'nontrad/lbm', 'nontrad/ebm', 'nontrad/awjm', 'nontrad/ajm']);
-    expect(ops.length).toBe(104);
+    expect(off).toEqual(['rolling/shape', 'abrasive/wheel_code', 'nontrad/usm', 'nontrad/lbm', 'nontrad/ebm', 'nontrad/awjm', 'nontrad/ajm']);
+    expect(ops.length).toBe(106);
   });
 
   describe.each(cases)('%s', (_, mod) => {
@@ -42,7 +42,7 @@ describe('exercises', () => {
             if (f.max !== undefined) expect(x, `${name(q)} ${f.key}`).toBeLessThanOrEqual(f.max);
             if ((f.step ?? 0) >= 1) expect(Number.isInteger(x), `${name(q)} ${f.key}`).toBe(true);
             // short numbers, easy to type
-            if (isVisible(f, q.state.values) && x !== f.default) expect(Number(Number(x).toPrecision(f.step && f.step >= 1 ? 12 : 2)), `${name(q)} ${f.key}`).toBe(x);
+            if (isVisible(f, q.state.values) && x !== startValues(mod, q.op)[f.key]) expect(Number(Number(x).toPrecision(f.step && f.step >= 1 ? 12 : 2)), `${name(q)} ${f.key}`).toBe(x);
           }
         }
       }

@@ -174,7 +174,7 @@ export const machx: AboutModule = {
   ],
   boring_mill: [
     "A lathe that stands upright: the heavy part lies on a rotating table.",
-    "The table turns around a vertical axis, and the tools come from above and from the side. The weight presses the part onto the table and does not have to be clamped against falling.",
+    "The table turns around a vertical axis, and the tools come from above and from the side. The weight of the part presses it onto the table, so nothing has to hold it up.",
     "Large, heavy and short parts such as turbine housings, flanges and wheels.",
     "Not suitable for long shafts. The machine is large, and chips stay lying in the holes.",
   ],

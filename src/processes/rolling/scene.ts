@@ -406,13 +406,15 @@ export interface ThreadFrame {
 /** Mean r² of a rod with 60° V-grooves from the crest rc down to the root rr (volume per unit length / π). */
 const threadedR2 = (rc: number, rr: number, pitch: number) => rc * rc - (2 * (rc - (rc - rr) / 3) * (rc - rr) ** 2) / (Math.sqrt(3) * pitch);
 
+/** Volume constancy of a symmetric thread: the blank has the pitch diameter, so the crest rises as far as the root sinks. */
+export const threadOf = (p: Pick<RollingParams, 'h0' | 'hf'>) => ({ crest: 2 * p.h0 - p.hf, depth: p.h0 - p.hf });
+
 export function threadFrame(p: RollingParams, progress: number): ThreadFrame {
   const rBlank = clamp(18 + Math.sqrt(p.h0) * 3.8, 22, 42);
   const ratio = clamp(p.hf / p.h0, 0.6, 0.98);
   const schematic = ratio !== p.hf / p.h0;
   const rRoot = rBlank * ratio;
-  // volume constancy of a symmetric V-thread: pitch Ø ≈ blank Ø ⇒ major = 2·blank − root
-  const rMajor = 2 * rBlank - rRoot;
+  const rMajor = threadOf({ h0: rBlank, hf: rRoot }).crest;
   const x0 = 200;
   const travel = 250;
   const xc = progress * travel; // blank centre moves at v/2 ...
@@ -490,11 +492,18 @@ export interface PiercingScene {
   betaDeg: number;
 }
 
+/** The pierced shell: about 5 % wider than the billet, with the wall `hf`; at `tMax` it would be as heavy as the billet. */
+export function shellOf(p: Pick<RollingParams, 'h0' | 'hf'>): { D: number; bore: number; lambda: number; tMax: number } {
+  const D = 1.05 * p.h0;
+  const bore = D - 2 * p.hf;
+  return { D, bore, lambda: p.h0 ** 2 / (D ** 2 - bore ** 2), tMax: (D - Math.sqrt(D ** 2 - p.h0 ** 2)) / 2 };
+}
+
 export function piercingScene(p: RollingParams): PiercingScene {
   const rB = clamp(20 + Math.sqrt(p.h0) * 3, 24, 40);
   const rO = rB * 1.05;
-  // wall/OD as given (h0 = billet Ø, hf = tube wall), but the tube area must stay below the billet area
-  const wallWanted = (2 * rO * p.hf) / p.h0;
+  const wallWanted = (2 * rB * p.hf) / p.h0;
+  // the tube area must stay below the billet area
   const wallMax = rO - Math.sqrt(rO * rO - (rB * rB) / 1.15);
   const wall = clamp(wallWanted, 4, wallMax);
   const schematic = Math.abs(wall - wallWanted) > 0.5;

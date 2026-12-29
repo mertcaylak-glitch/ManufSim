@@ -156,7 +156,7 @@ const inputs: InputField[] = [
     kind: 'number',
     min: 1,
     max: 10000,
-    default: 150,
+    default: 100,
   },
   {
     key: 'shape',
@@ -422,15 +422,15 @@ function compute(v: Values, m: Material): ComputeResult {
   } else {
     const af1 =
       p.shape === 'round'
-        ? `\\frac{\\pi D_f^2}{4} = \\frac{\\pi(${texNum(p.Df)})^2}{4}`
+        ? `\\frac{\\pi D_f^2}{4} = \\frac{\\pi(${texNum(p.Df)})^2}{4} = `
         : p.shape === 'square'
-          ? `a^2 = ${texNum(p.sa)}^2`
+          ? `a^2 = ${texNum(p.sa)}^2 = `
           : p.shape === 'rect'
-            ? `a b = ${texNum(p.sa)}\\times ${texNum(p.sb)}`
-            : 'A_{f,1}';
+            ? `a b = ${texNum(p.sa)}\\times ${texNum(p.sb)} = `
+            : '';
     areaTex =
       `A_0 = \\frac{\\pi D_0^2}{4} = \\frac{\\pi(${texNum(p.D0)})^2}{4} = ${texQ(sol.A0, 'mm^2')}\\\\` +
-      `A_{f,1} = ${af1} = ${texQ(sol.AfSingle, 'mm^2')}` +
+      `A_{f,1} = ${af1}${texQ(sol.AfSingle, 'mm^2')}` +
       (p.holes > 1 ? `, \\qquad A_f = n_{\\text{ports}} A_{f,1} = ${p.holes}\\times ${texNum(sol.AfSingle)} = ${texQ(sol.Af, 'mm^2')}` : '');
   }
   steps.push({
@@ -460,12 +460,11 @@ function compute(v: Values, m: Material): ComputeResult {
       steps.push({
         title: '3b. Billet–container friction (start of stroke)',
         tex:
-          `\\Delta p = \\bar{Y}\\frac{2 l_0}{D_0} = ${texNum(sol.Ybar)}\\times\\frac{2\\times ${texNum(p.L0)}}{${texNum(p.D0)}} = ${texQ(sol.pContainer0, 'MPa')}\\\\` +
-          `p_{\\max} = p + \\Delta p = ${texQ(sol.pMax, 'MPa')}`,
-        note:
-          p.type === 'tube'
-            ? 'Tube: Δp = Ȳ·π·D₀·l/(2A₀) because the billet area is an annulus.'
-            : 'Δp falls linearly to zero as the billet is pushed out (direct extrusion only).',
+          (p.type === 'tube'
+            ? `\\Delta p = \\bar{Y}\\frac{\\pi D_0 l_0}{2 A_0} = ${texNum(sol.Ybar)}\\times\\frac{\\pi\\times ${texNum(p.D0)}\\times ${texNum(p.L0)}}{2\\times ${texNum(sol.A0)}} = ${texQ(sol.pContainer0, 'MPa')}\\\\`
+            : `\\Delta p = \\bar{Y}\\frac{2 l_0}{D_0} = ${texNum(sol.Ybar)}\\times\\frac{2\\times ${texNum(p.L0)}}{${texNum(p.D0)}} = ${texQ(sol.pContainer0, 'MPa')}\\\\`) +
+          `p_{\\max} = p + \\Delta p = ${texNum(sol.p)} + ${texNum(sol.pContainer0)} = ${texQ(sol.pMax, 'MPa')}`,
+        note: `${p.type === 'tube' ? 'The billet is a ring: its smaller section carries the same wall friction as a solid billet. ' : ''}Δp falls linearly to zero as the billet is pushed out.`,
       });
       if (p.model === 'empirical') {
         warnings.push({
@@ -506,7 +505,7 @@ function compute(v: Values, m: Material): ComputeResult {
     const rows = (['ideal', 'slab', 'empirical', 'efficiency'] as Model[]).map((mdl) => {
       const d = pressureFor(mdl, p, sol.R);
       const F = scaleForce((d.p + sol.pContainer0) * sol.Aload);
-      return `\\text{${MODEL_NAME[mdl].replace(/·/g, '-')}}: \\; p = ${texQ(d.p, 'MPa')}, \\; F = ${texScaled(F)}`;
+      return `\\text{${MODEL_NAME[mdl].replace(/·/g, '-')}}: \\; p${sol.useContainer ? ' + \\Delta p' : ''} = ${texQ(d.p + sol.pContainer0, 'MPa')}, \\; F = ${texScaled(F)}`;
     });
     steps.push({
       title: 'Comparison of the cold-extrusion formulations',
@@ -542,7 +541,7 @@ function compute(v: Values, m: Material): ComputeResult {
           { key: 'pIdeal', label: 'Ideal pressure', symbol: 'p_{\\text{ideal}}', value: sol.pIdeal, unit: 'MPa' },
         ]
       : []),
-    { key: 'p', label: 'Extrusion pressure (max)', symbol: 'p', value: sol.pMax, unit: 'MPa', primary: true },
+    { key: 'p', label: 'Extrusion pressure (max)', symbol: sol.useContainer ? 'p_{\\max}' : 'p', value: sol.pMax, unit: 'MPa', primary: true },
     { key: 'F', label: 'Ram force', symbol: 'F', value: Fscaled.value, unit: Fscaled.unit, primary: true },
     { key: 'P', label: 'Ram power', symbol: 'P', value: Pscaled.value, unit: Pscaled.unit, primary: true },
     { key: 'vExit', label: 'Product exit speed', symbol: 'v_{\\text{exit}}', value: sol.vExit, unit: 'mm/s' },
@@ -579,11 +578,15 @@ function compute(v: Values, m: Material): ComputeResult {
     const smallest = minProductForPress(p, maxR);
     outputs.push({ key: 'util', label: 'Press utilization', symbol: 'F/F_{\\text{cap}}', value: (sol.Fmax / capN) * 100, unit: '%' });
     if (Number.isFinite(maxR)) outputs.push({ key: 'Rmax', label: 'Max ratio on this press', symbol: 'R_{\\max}', value: maxR });
-    if (!cold) {
+    if (!cold && Number.isFinite(maxR)) {
       steps.push({
         title: 'Press capacity: largest extrusion ratio',
-        tex: `\\ln R_{\\max} = \\frac{F_{\\text{cap}}}{A_0 K_e} = \\frac{${texNum(capN)}}{${texNum(sol.A0)}\\times ${texNum(p.k)}} = ${texNum(Math.log(maxR))} \\implies R_{\\max} = ${texNum(maxR)}`,
-        note: smallest ? `Same billet → ${smallest}.` : undefined,
+        // in impact extrusion the punch face grows with the ratio, so the force is no longer proportional to ln R
+        tex:
+          p.type === 'impact'
+            ? `F_{\\text{cap}} = K_e\\ln R_{\\max}\\,A_0\\left(1 - \\frac{1}{R_{\\max}}\\right) = ${texQ(p.pressCap, 'MN')} \\implies R_{\\max} = ${texNum(maxR)}`
+            : `\\ln R_{\\max} = \\frac{F_{\\text{cap}}}{A_0 K_e} = \\frac{${texNum(capN)}}{${texNum(sol.A0)}\\times ${texNum(p.k)}} = ${texNum(Math.log(maxR))} \\implies R_{\\max} = ${texNum(maxR)}`,
+        note: [p.type === 'impact' ? 'The punch face is A₀ − A_f = A₀(1 − 1/R). Solved numerically.' : '', smallest ? `Same billet → ${smallest}.` : ''].filter(Boolean).join(' ') || undefined,
       });
     } else if (Number.isFinite(maxR)) {
       steps.push({
@@ -717,6 +720,14 @@ export const extrusionModule: ProcessModule = {
   inputs,
   materialProps,
   defaultMaterial: 'al1100o',
+  starts: {
+    // the billet slides along the container wall
+    direct: { values: { container: 'on' } },
+    lateral: { values: { container: 'on' } },
+    hydrostatic: { values: { mu: 0.03 } }, // the fluid also lubricates the die
+    impact: { values: { model: 'empirical', D0: 60, L0: 15, Dp: 54, butt: 3, v: 100 } },
+    tube: { values: { container: 'on', D0: 60, Dm: 20, Df: 30 } },
+  },
   compute,
   duration: (v, m) => solve(readParams(v, m)).t,
   charts,
@@ -727,7 +738,7 @@ export const extrusionModule: ProcessModule = {
   solid: (v, m, progress, opts) => {
     const p = readParams(v, m);
     const sol = solve(p);
-    return extrusionSolid(p, sol, p.temp === 'hot' && m.Tm > 750, progress, opts);
+    return extrusionSolid(p, sol, p.temp === 'hot', progress, opts);
   },
   View: ExtrusionView,
 };

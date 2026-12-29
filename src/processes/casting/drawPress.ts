@@ -308,7 +308,7 @@ export function squeezeDrawing(c: CastCtx): CastDrawing {
       ['Eject', 1],
     ],
     hud: [
-      ['Pressure', solidifying && ej <= 0 ? `${fmt((p.pDie ?? 0) * pressureFrac(c, c.progress, 0.98), 3)} MPa on the melt` : 'none yet'],
+      ['Pressure', ej > 0 ? 'released' : solidifying ? `${fmt((p.pDie ?? 0) * pressureFrac(c, c.progress, 0.98), 3)} MPa on the melt` : 'none yet'],
       ['Solid layer', `${pct(tm.castSolidFrac)} at ${fmt(tm.tNow, 3)} of ${fmt(sol.tsCast, 3)} s`],
       ['Punch follows shrinkage', `${fmt((solidifying ? hMelt - hNow : 0) / k, 2)} of ${fmt((hMelt - h) / k, 2)} mm`],
       ['Result', 'fine grain, no shrinkage porosity'],

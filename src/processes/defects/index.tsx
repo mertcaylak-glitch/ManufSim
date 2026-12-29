@@ -1,11 +1,16 @@
 /** Two galleries: the defects of casting and of bulk forming, each beside the sound practice. */
 import { SceneView } from '../../components/svg/SceneView';
+import { clamp } from '../../core/numeric';
+import { galleryScene, type Body } from '../../core/pieces3d';
 import type { Scene } from '../../core/shapes';
+import type { SolidOptions } from '../../core/solid3d';
 import type { ProcessModule, Values } from '../../core/types';
 import { str } from '../../core/values';
 import { BULK_DEFECTS, type BulkDefect } from './bulk';
 import { CAST_DEFECTS, type CastDefect } from './cast';
 import { CH, VH, VW } from './parts';
+import { BULK_BODIES } from './solidBulk';
+import { CAST_BODIES } from './solidCast';
 
 interface Info {
   label: string;
@@ -40,7 +45,7 @@ const BULK: Record<BulkDefect, Info> = {
   chevron: { label: 'Extrusion: chevron cracking (centre burst)', forms: 'With a large die angle and a small reduction only the outer layers yield. The rigid centre is in tension and breaks into arrowhead cracks.', avoid: 'A smaller die angle, a larger reduction and clean material.', ref: 'The Extrusion module warns about the risk.' },
 };
 
-function gallery<K extends string>(o: { id: string; name: string; category: ProcessModule['category']; chapter: string; summary: string; label: string; material: string; info: Record<K, Info>; scenes: Record<K, (p: number) => Scene>; extra?: string; height?: number }): ProcessModule {
+function gallery<K extends string>(o: { id: string; name: string; category: ProcessModule['category']; chapter: string; summary: string; label: string; material: string; info: Record<K, Info>; scenes: Record<K, (p: number) => Scene>; bodies: Record<K, (p: number, o: SolidOptions) => Body>; extra?: string; height?: number }): ProcessModule {
   const modes = Object.keys(o.info) as K[];
   const read = (v: Values): K => {
     const m = str(v, 'op') as K;
@@ -64,6 +69,7 @@ function gallery<K extends string>(o: { id: string; name: string; category: Proc
         warnings: [...(i.ref ? [{ level: 'info' as const, message: i.ref }] : []), ...(o.extra ? [{ level: 'info' as const, message: o.extra }] : []), { level: 'info', message: 'Animation only: left with the defect, right the same process without it. The defects are enlarged.' }],
       };
     },
+    solid: (v, _m, progress, q) => { const p = clamp(progress, 0, 1); return galleryScene(o.scenes[read(v)](p), o.bodies[read(v)](p, q), q); },
     frame: (v, _m, progress) => o.scenes[read(v)](progress).probe ?? {},
     warm: (v, _m, progress) => void o.scenes[read(v)](progress),
     View: ({ values, material, progress }) => <SceneView scene={o.scenes[read(values)](progress)} W={VW} H={o.height ?? VH} pal={material.palette} label={o.info[read(values)].label} progress={progress} />,
@@ -80,6 +86,7 @@ export const castDefectsModule = gallery({
   material: 'al6061o',
   info: CAST,
   scenes: CAST_DEFECTS,
+  bodies: CAST_BODIES,
   height: CH,
   extra: 'Classes of casting defects: metallic projections, cavities, discontinuities, defective surfaces, incomplete castings, incorrect dimensions, inclusions.',
 });
@@ -94,5 +101,6 @@ export const bulkDefectsModule = gallery({
   material: 'steel1045',
   info: BULK,
   scenes: BULK_DEFECTS,
+  bodies: BULK_BODIES,
   height: CH,
 });

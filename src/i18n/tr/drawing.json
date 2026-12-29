@@ -160,5 +160,9 @@
 "Friction + redundant (# + # h/L)": "Sürtünme + fazlalık (# + # h/L)",
 "μ/α uses α in radians. Two forms of Φ are in use: # + # h/L and # + # h/L (Kalpakjian).": "μ/α'da α radyandır. Φ'nin iki biçimi kullanılır: # + # h/L ve # + # h/L (Kalpakjian).",
 "True strain in every die": "Her kalıptaki gerçek gerinim",
-"the same": "aynı"
+"the same": "aynı",
+"The plug stands still and rubs on the bore, so the real drawing stress is somewhat higher.": "Tapa sabit durur ve deliğe sürtünür, bu yüzden gerçek çekme gerilmesi biraz daha yüksektir.",
+"The plug finds its own place in the die and rubs on the bore less than a fixed one.": "Tapa kalıptaki yerini kendi bulur ve deliğe sabit tapadan daha az sürtünür.",
+"The mandrel runs along with the tube and helps to pull it, so the real drawing stress is somewhat lower.": "Mandrel boruyla birlikte ilerler ve onu çekmeye yardım eder, bu yüzden gerçek çekme gerilmesi biraz daha düşüktür.",
+"The drawn part yields at the exit: this pass is not possible, and p_exit = Y_f − σ_d has no meaning.": "Çekilen parça çıkışta akar: bu paso mümkün değildir ve p_çıkış = Y_f − σ_d anlamsızdır."
 }

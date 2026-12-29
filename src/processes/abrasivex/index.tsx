@@ -2,6 +2,7 @@ import type { ComputeResult, InputField, ProcessModule, Values, ViewProps } from
 import { str } from '../../core/values';
 import { SceneView } from '../../components/svg/SceneView';
 import { ABRASIVEX_SCENES, VH, VW, type AbrasiveXMode } from './scene';
+import { abrasivexSolid } from './solid';
 
 interface Info {
   label: string;
@@ -133,4 +134,5 @@ export const abrasivexModule: ProcessModule = {
   compute,
   frame: (v, _m, progress) => ABRASIVEX_SCENES[readMode(v)](progress).probe ?? {},
   View: AbrasiveXView,
+  solid: abrasivexSolid,
 };

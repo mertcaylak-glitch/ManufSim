@@ -4,9 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { defaultValues } from '../core/values';
-import { getMaterial } from '../materials/materials';
 import { PROCESS_MODULES } from './registry';
+import { materialOf, starts } from './testUtils';
 
 /** Filled panel boxes outside a `tk-panel` group. */
 function strayPanels(html: string): number {
@@ -28,12 +27,10 @@ function strayPanels(html: string): number {
 describe('labels can be switched off', () => {
   for (const mod of PROCESS_MODULES) {
     it(`${mod.id}: every panel beside the drawing is marked as one`, () => {
-      const m = getMaterial(mod.defaultMaterial ?? 'al1100o');
-      const sel = mod.inputs.find((f) => f.kind === 'select');
-      for (const o of sel && sel.kind === 'select' ? sel.options : []) {
-        const v = { ...defaultValues(mod.inputs), [sel!.key]: o.value };
+      for (const v of starts(mod)) {
+        const m = materialOf(mod, v);
         const html = renderToStaticMarkup(<mod.View values={v} material={m} progress={0.5} result={mod.compute(v, m)} />);
-        expect(strayPanels(html), o.value).toBe(0);
+        expect(strayPanels(html), String(v[mod.inputs[0].key])).toBe(0);
       }
     });
   }

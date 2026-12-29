@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { linspace } from '../../core/numeric';
-import { FORM, GSHAPE, TAP, formDepth, gearShapeFrame, profileR, tapFrame, PROF } from './scene';
+import { FORM, GSHAPE, TAP, formDepth, gearShapeFrame, profileR, tapFrame, PROF } from './frames';
 
 describe('machining animations', () => {
   it('tapping: depth = turns × pitch at every instant; threads cut only while feeding in', () => {

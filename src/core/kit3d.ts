@@ -1,10 +1,10 @@
 /**
- * Mesh builders for the 3D casting scenes. Input is the drawn sheet (px, y down) with the depth z in px, output is mm.
- * Moulds are symmetric about the section plane z = 0: `half` gives everything behind that plane (z ≤ 0) with the section
+ * Mesh builders for 3D scenes that are drawn from a 2D sheet. Input is the drawn sheet (px, y down) with the depth z in px, output is mm.
+ * Bodies are symmetric about the section plane z = 0: `half` gives everything behind that plane (z ≤ 0) with the section
  * in it, otherwise the bodies are whole.
  */
-import { polygonArea, type Pt } from '../../core/geometry2d';
-import { linspace } from '../../core/numeric';
+import { polygonArea, type Pt } from './geometry2d';
+import { linspace } from './numeric';
 import {
   extrudePolygon,
   loftX,
@@ -16,7 +16,7 @@ import {
   triangulateCCW,
   type TriangleMesh,
   type Vec3,
-} from '../../core/solid3d';
+} from './solid3d';
 
 const P = (x: number, y: number): Pt => ({ x, y });
 const TAU = 2 * Math.PI;
@@ -27,20 +27,32 @@ const EMPTY: TriangleMesh = { positions: new Float32Array(0), normals: new Float
 interface Span { a: number; b: number; m: number }
 interface Gap { l: Span; r: Span }
 
+/** Several loops as one polygon; a loop inside another one is a hole. `BREAK` stands between them. */
+const BREAK = P(NaN, NaN);
+export const weave = (loops: readonly (readonly Pt[])[]): Pt[] => loops.filter((l) => l.length > 2).flatMap((l, i) => (i ? [BREAK, ...l] : [...l]));
+function split(pts: readonly Pt[]): Pt[][] {
+  const out: Pt[][] = [[]];
+  for (const q of pts) if (q.x === q.x) out[out.length - 1].push(q); else out.push([]);
+  return out;
+}
+
 /**
  * Triangles of the plane region "inside any polygon of A but in none of B" (y-monotone slabs between all corners and
- * crossings). Neighbouring triangles share whole edges, so that no line is drawn inside the face.
+ * crossings). A polygon may consist of several loops, see `weave`. Neighbouring triangles share whole edges, so that no line is drawn inside the face.
  */
-export function region(A: readonly (readonly Pt[])[], B: readonly (readonly Pt[])[]): { pts: Pt[]; tris: [number, number, number][] } {
-  const polys = [...A, ...B].map((pts) => ({ pts, x0: Math.min(...pts.map((q) => q.x)), x1: Math.max(...pts.map((q) => q.x)), y0: Math.min(...pts.map((q) => q.y)), y1: Math.max(...pts.map((q) => q.y)) }));
+export function region(A: readonly (readonly Pt[])[], B: readonly (readonly Pt[])[], self = false): { pts: Pt[]; tris: [number, number, number][] } {
+  const polys = [...A, ...B].map((all) => {
+    const pts = all.filter((q) => q.x === q.x);
+    return { all, pts, x0: Math.min(...pts.map((q) => q.x)), x1: Math.max(...pts.map((q) => q.x)), y0: Math.min(...pts.map((q) => q.y)), y1: Math.max(...pts.map((q) => q.y)) };
+  });
   const nA = A.length;
   const lo = Math.min(...polys.slice(0, nA).map((p) => p.y0));
   const hi = Math.max(...polys.slice(0, nA).map((p) => p.y1));
   const size = Math.max(1e-9, hi - lo);
   const eps = 1e-7 * size;
-  const edges = polys.map(({ pts }) => pts.map((q, i): [Pt, Pt] => [q, pts[(i + 1) % pts.length]]).map(([p, q]): [Pt, Pt] => (p.y <= q.y ? [p, q] : [q, p])).filter(([p, q]) => q.y - p.y > eps));
+  const edges = polys.map(({ all }) => split(all).flatMap((l) => l.map((q, i): [Pt, Pt] => [q, l[(i + 1) % l.length]])).map(([p, q]): [Pt, Pt] => (p.y <= q.y ? [p, q] : [q, p])).filter(([p, q]) => q.y - p.y > eps));
   const raw = polys.flatMap((p) => p.pts.map((q) => q.y));
-  for (let i = 0; i < polys.length; i++) for (let j = i + 1; j < polys.length; j++) {
+  for (let i = 0; i < polys.length; i++) for (let j = self ? i : i + 1; j < polys.length; j++) {
     const [p, q] = [polys[i], polys[j]];
     if (p.x1 < q.x0 || q.x1 < p.x0 || p.y1 < q.y0 || q.y1 < p.y0) continue;
     for (const [a, b] of edges[i]) for (const [c, d] of edges[j]) {
@@ -56,10 +68,12 @@ export function region(A: readonly (readonly Pt[])[], B: readonly (readonly Pt[]
   const ys: number[] = [];
   for (const y of raw.filter((v) => v >= lo && v <= hi).sort((a, b) => a - b)) if (!ys.length || y - ys[ys.length - 1] > eps) ys.push(y);
 
+  let crossed = false;
   const spans = (i: number, ya: number, yb: number): Gap[] => {
     const m = (ya + yb) / 2;
     const at = (e: [Pt, Pt], y: number) => e[0].x + ((e[1].x - e[0].x) * (y - e[0].y)) / (e[1].y - e[0].y);
     const hit = edges[i].filter(([p, q]) => p.y < m && q.y > m).map((e): Span => ({ a: at(e, ya), b: at(e, yb), m: at(e, m) })).sort((p, q) => p.m - q.m);
+    for (let n = 0; n + 1 < hit.length; n++) if (hit[n].a > hit[n + 1].a + eps || hit[n].b > hit[n + 1].b + eps) crossed = true;
     return Array.from({ length: hit.length >> 1 }, (_, k) => ({ l: hit[2 * k], r: hit[2 * k + 1] }));
   };
   const union = (g: Gap[]): Gap[] => {
@@ -83,6 +97,14 @@ export function region(A: readonly (readonly Pt[])[], B: readonly (readonly Pt[]
       }
       if (g.r.m > l.m + eps) cells.push({ k, l, r: g.r });
     }
+  }
+  // sides that change places within a slab: an outline crosses itself, its crossings are levels too
+  if (crossed && !self) return region(A, B, true);
+  // what is left lies closer to a level than two levels may: such sides meet there
+  for (const c of cells) for (const e of ['a', 'b'] as const) if (c.l[e] > c.r[e]) {
+    const m = (c.l[e] + c.r[e]) / 2;
+    c.l = { ...c.l, [e]: m };
+    c.r = { ...c.r, [e]: m };
   }
   // corners on every level, shared by the cells above and below it
   const xs = ys.map((): number[] => []);

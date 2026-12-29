@@ -1,6 +1,6 @@
 /** Diagrams and drawing options shared by the material-test drawings. Pure, no React. */
 import { strainColor } from '../../core/colormap';
-import { fmt, fmtScaled, scaleForce } from '../../core/format';
+import { fmt, fmtScaled, pow10, scaleForce } from '../../core/format';
 import type { Pt } from '../../core/geometry2d';
 import { clamp, lerp, niceTicks } from '../../core/numeric';
 import type { Fill, Grad, Scene, Shape } from '../../core/shapes';
@@ -42,10 +42,6 @@ export interface PlotOpts {
   val?: string;
 }
 
-const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
-/** 10 to an integer power with superscript digits. */
-export const pow10 = (k: number) => `10${k < 0 ? '⁻' : ''}${String(Math.abs(k)).replace(/\d/g, (c) => SUP[Number(c)])}`;
-
 /** Ticks of a log10 axis between lo and hi (log values): decades, or 1-2-5 steps when the range is short. */
 export function logTicks(lo: number, hi: number): [number, string][] {
   const out: [number, string][] = [];
@@ -53,7 +49,7 @@ export function logTicks(lo: number, hi: number): [number, string][] {
   for (let k = Math.floor(lo); k <= Math.ceil(hi); k++)
     for (const m of short ? [1, 2, 5] : [1]) {
       const v = k + Math.log10(m);
-      if (v >= lo - 1e-9 && v <= hi + 1e-9) out.push([v, Math.abs(k) <= 3 ? String(Number((m * Math.pow(10, k)).toPrecision(2))) : m === 1 ? pow10(k) : `${m}·${pow10(k)}`]);
+      if (v >= lo - 1e-9 && v <= hi + 1e-9) out.push([v, Math.abs(k) <= 3 ? String(Number((m * Math.pow(10, k)).toPrecision(2))) : m === 1 ? pow10(k) : `${m}×${pow10(k)}`]);
     }
   return out;
 }

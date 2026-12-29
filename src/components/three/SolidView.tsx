@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Material } from '../../materials/materials';
-import { creaseEdges, sameMesh, type SolidPart, type SolidScene, type TriangleMesh, type Vec3 } from '../../core/solid3d';
+import { creaseEdges, sameMesh, type Instance, type SolidPart, type SolidScene, type TriangleMesh, type Vec3 } from '../../core/solid3d';
 import { arrowTag, extentPoints, fitCamera, layoutTags, occupancy, type PlacedTag, type Tag } from '../../core/solidView';
 import { tr, useLang } from '../../i18n';
 import { ContourBar } from '../svg/ContourBar';
 import { Hud, StageStrip } from '../svg/SceneView';
-import { roleMaterial, ViewStudio } from './look';
+import { roleMaterial, SEE_THROUGH, ViewStudio } from './look';
 
 export type CamPreset = 'iso' | 'front' | 'right';
 
@@ -49,11 +49,26 @@ function makeClipPlanes(clipBox?: { min: Vec3; max: Vec3 }): THREE.Plane[] | und
   ];
 }
 
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+/** Places every copy of a small body. */
+function placeInstances(mesh: THREE.InstancedMesh, list: readonly Instance[]) {
+  const [m, q, at, size, dir] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  list.forEach((i, k) => {
+    const s = i.s ?? 1;
+    if (i.dir) q.setFromUnitVectors(X_AXIS, dir.set(i.dir.x, i.dir.y, i.dir.z).normalize());
+    else q.identity();
+    mesh.setMatrixAt(k, m.compose(at.set(i.at.x, i.at.y, i.at.z), q, size.set(s * (i.l ?? 1), s, s)));
+  });
+  mesh.count = list.length;
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
 /** Frees the meshes of a group; `materials` = false for parts, whose materials are shared and stay. */
 function disposeGroup(group: THREE.Group, materials = true) {
   group.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (mesh.geometry) mesh.geometry.dispose();
+    if ((obj as THREE.InstancedMesh).isInstancedMesh) (obj as THREE.InstancedMesh).dispose();
     const m = materials ? mesh.material : undefined;
     if (Array.isArray(m)) m.forEach((x) => x.dispose());
     else if (m) m.dispose();
@@ -68,6 +83,8 @@ export interface SolidViewProps {
   extent?: readonly Vec3[];
   preset?: CamPreset;
   material: Material;
+  /** False: the operation has no material to choose, so none is named. */
+  named?: boolean;
   progress: number;
   cutaway: boolean;
   onToggleCutaway: () => void;
@@ -82,7 +99,8 @@ export default function SolidView({
   scene,
   extent,
   preset: firstPreset = 'iso',
-  material,
+  material: chosen,
+  named = true,
   progress,
   cutaway,
   onToggleCutaway,
@@ -90,6 +108,7 @@ export default function SolidView({
   onToggleStrain,
   labels = true,
 }: SolidViewProps) {
+  const material = scene.stock ?? chosen;
   const lang = useLang();
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -217,7 +236,7 @@ export default function SolidView({
     try {
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     } catch (e) {
-      setWebglError((e as Error).message || 'WebGL is unavailable in this environment.');
+      setWebglError((e as Error).message || 'WebGL');
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -318,29 +337,45 @@ export default function SolidView({
     ctx.studio.heat(scene);
 
     for (const part of scene.parts) {
-      if (part.mesh.indices.length === 0) continue;
+      if (part.mesh.indices.length === 0 || part.instances?.length === 0) continue;
       seen.add(part.id);
-      const key = `${part.role}|${part.opacity}|${part.edges}|${Boolean(part.mesh.colors)}`;
+      const key = `${part.role}|${part.opacity}|${part.edges}|${Boolean(part.mesh.colors)}|${part.instances ? 'many' : ''}|${part.tint ? `${part.tint[0]}${Math.round(part.tint[1] * 24)}` : ''}`;
       const old = partsRef.current.get(part.id);
-      if (old && old.key === key && sameMesh(old.mesh, part.mesh)) continue; // stands still: keep it on the GPU
+      if (part.instances) {
+        const have = old?.group.children[0] as THREE.InstancedMesh | undefined;
+        if (old && have && old.key === key && have.instanceMatrix.count >= part.instances.length && sameMesh(old.mesh, part.mesh)) {
+          placeInstances(have, part.instances); // the same bodies at new places
+          continue;
+        }
+      } else if (old && old.key === key && sameMesh(old.mesh, part.mesh)) continue; // stands still: keep it on the GPU
       if (old) {
         disposeGroup(old.group, false);
         ctx.content.remove(old.group);
       }
       const group = new THREE.Group();
-      const mat = shared(`part|${key}`, () => roleMaterial(part.role, material, Boolean(part.mesh.colors), dark, part.opacity, clipPlanes, ctx.studio.inv));
+      const mat = shared(`part|${key}`, () => roleMaterial(part.role, material, Boolean(part.mesh.colors), dark, part.opacity, clipPlanes, ctx.studio.inv, part.tint && [part.tint[0], Math.round(part.tint[1] * 24) / 24]));
+      if (part.instances) {
+        const many = new THREE.InstancedMesh(buildBufferGeometry(part), mat, Math.ceil(part.instances.length * 1.5) + 8);
+        many.frustumCulled = false; // the copies move, their common box is not kept up to date
+        many.castShadow = !SEE_THROUGH.includes(part.role) && part.role !== 'spark' && part.instances.length < 400;
+        placeInstances(many, part.instances);
+        group.add(many);
+        ctx.content.add(group);
+        partsRef.current.set(part.id, { key, mesh: part.mesh, group });
+        continue;
+      }
       const mesh = new THREE.Mesh(buildBufferGeometry(part), mat);
-      mesh.castShadow = part.role !== 'fluid' && part.role !== 'ghost' && (part.opacity ?? 1) > 0.6;
+      mesh.castShadow = !SEE_THROUGH.includes(part.role) && part.role !== 'spark' && (part.opacity ?? 1) > 0.6;
       mesh.receiveShadow = true;
       group.add(mesh);
-      if (part.edges !== false && part.role !== 'fluid') {
+      if (part.edges !== false && (part.role === 'ghost' || !SEE_THROUGH.includes(part.role)) && part.role !== 'spark') {
         const lines = new THREE.BufferGeometry();
         lines.setAttribute('position', new THREE.BufferAttribute(creaseEdges(part.mesh), 3));
         const lineMat = shared(`line|${part.role === 'ghost'}`, () => new THREE.LineBasicMaterial({
           color: edgeColor,
           transparent: true,
           opacity: part.role === 'ghost' ? 0.35 : dark ? 0.26 : 0.4,
-          clippingPlanes: clipPlanes,
+          ...(clipPlanes && { clippingPlanes: clipPlanes }),
         }));
         group.add(new THREE.LineSegments(lines, lineMat));
       }
@@ -354,7 +389,8 @@ export default function SolidView({
       partsRef.current.delete(id);
     }
 
-    disposeGroup(ctx.arrows);
+    // the colours of the arrows stay: a material made new for every picture is compiled again every time (about 6 ms)
+    disposeGroup(ctx.arrows, false);
     // 3D velocity (blue) & force (red) vector arrows
     for (const vec of scene.vectors ?? []) {
       const from = new THREE.Vector3(vec.from.x, vec.from.y, vec.from.z);
@@ -369,13 +405,13 @@ export default function SolidView({
       const rShaft = headLen * 0.2;
 
       const arrowGroup = new THREE.Group();
-      const arrowMat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.1 });
+      const arrowMat = shared(`arrow|${vec.kind}`, () => new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.1 }));
       const shaftGeom = new THREE.CylinderGeometry(rShaft, rShaft, shaftLen, 14);
       shaftGeom.translate(0, shaftLen * 0.5, 0);
       const headGeom = new THREE.ConeGeometry(rShaft * 2.4, headLen, 16);
       headGeom.translate(0, shaftLen + headLen * 0.5, 0);
 
-      arrowGroup.add(new THREE.Mesh(shaftGeom, arrowMat), new THREE.Mesh(headGeom, arrowMat.clone()));
+      arrowGroup.add(new THREE.Mesh(shaftGeom, arrowMat), new THREE.Mesh(headGeom, arrowMat));
       arrowGroup.position.copy(from);
       arrowGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
       ctx.arrows.add(arrowGroup);
@@ -384,10 +420,10 @@ export default function SolidView({
     renderOnce();
   }, [scene, material, dark, renderOnce]);
 
-  const ariaLabel = useMemo(() => `${tr(scene.view)} (${tr(material.name)})`, [scene.view, material.name, lang]);
+  const ariaLabel = useMemo(() => (named ? `${tr(scene.view)} (${tr(material.name)})` : tr(scene.view)), [scene.view, material.name, named, lang]);
 
   if (webglError) {
-    return <div className="view-empty">{tr(webglError)}</div>;
+    return <div className="view-empty">{tr('The 3D view cannot be shown on this computer:')} {webglError}</div>;
   }
 
   return (
@@ -444,7 +480,7 @@ export default function SolidView({
         </div>
       </figure>
       {scene.stages && <StageStrip stages={scene.stages} progress={progress} />}
-      <Hud items={[['Material', material.name], ...scene.hud]} />
+      <Hud items={named ? [['Material', material.name], ...scene.hud] : scene.hud} />
       {scene.strainMax !== undefined && (
         <ContourBar
           show={strain}

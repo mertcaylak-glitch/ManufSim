@@ -11,8 +11,8 @@ import type {
 } from '../../core/types';
 import { fmt, scaleForce, scalePower, texNum, texQ, texScaled } from '../../core/format';
 import { linspace } from '../../core/numeric';
-import { num, str } from '../../core/values';
-import type { Material } from '../../materials/materials';
+import { num, str, usesMaterial } from '../../core/values';
+import type { Material, MaterialPropKey } from '../../materials/materials';
 import { getMetalPalette } from '../../core/colormap';
 import { Hud, Sheet, StageStrip } from '../../components/svg/SceneView';
 import { W as MACH_W, machiningDrawing, type EconInputs } from './draw';
@@ -44,7 +44,12 @@ const rotary = (v: Values) => !modeIs(v, 'broaching');
 const speeds = (v: Values) => !modeIs(v, 'broaching', 'economics');
 const givenV = (v: Values) => str(v, 'speedBasis') === 'V';
 const milling = (v: Values) => isMilling(str(v, 'mode') as MachMode);
-const tests = (v: Values) => str(v, 'taylorFrom') === 'tests';
+/** Tool life by Taylor: not for a broach, which cuts so slowly that the formula gives years. */
+const taylor = (v: Values) => !modeIs(v, 'broaching');
+const tests = (v: Values) => taylor(v) && str(v, 'taylorFrom') === 'tests';
+/** Economics only needs the time of the cut, no force. */
+const cuts = (v: Values) => !modeIs(v, 'economics');
+const materialProps = (v: Values): MaterialPropKey[] => (cuts(v) && str(v, 'powerBasis') !== 'Fc' ? ['ut'] : []);
 
 const inputs: InputField[] = [
   {
@@ -194,7 +199,7 @@ const inputs: InputField[] = [
   { key: 'hClear', label: 'Starting height of the drill above the surface', symbol: 'h', unit: 'mm', group: 'Cutting Conditions', kind: 'number', min: 0, max: 1000, default: 12.5, showIf: (v) => modeIs(v, 'drilling') && str(v, 'drillPath') !== 'point' },
   { key: 'nHoles', label: 'Number of holes', symbol: 'n_h', group: 'Cutting Conditions', kind: 'number', min: 1, max: 1000, step: 1, default: 1, showIf: (v) => modeIs(v, 'drilling') },
   { key: 'fRapid', label: 'Feed of retraction and moves (0 = not given)', symbol: 'f_{\\text{rapid}}', unit: 'mm/rev', group: 'Cutting Conditions', kind: 'number', min: 0, max: 1000, default: 0, help: 'Adds the way back out of every hole and the moves between the holes to the total time.', showIf: (v) => modeIs(v, 'drilling') },
-  { key: 'moveLen', label: 'Total way between the holes (0 = not given)', symbol: 's', unit: 'mm', group: 'Cutting Conditions', kind: 'number', min: 0, max: 100000, default: 0, help: 'Holes on a bolt circle: π·D_bc.', showIf: (v) => modeIs(v, 'drilling') },
+  { key: 'moveLen', label: 'Total way between the holes (0 = not given)', symbol: 's', unit: 'mm', group: 'Cutting Conditions', kind: 'number', min: 0, max: 100000, default: 0, help: 'Holes on a bolt circle: π·D_bc.', showIf: (v) => modeIs(v, 'drilling') && num(v, 'fRapid') > 0 },
   { key: 'dRough', label: 'Largest depth of cut, roughing', symbol: 'd_r', unit: 'mm', group: 'Roughing Passes', kind: 'number', min: 0.001, max: 200, default: 2, showIf: (v) => modeIs(v, 'passes') },
   { key: 'fRough', label: 'Feed, roughing', symbol: 'f_r', unit: 'mm/rev', group: 'Roughing Passes', kind: 'number', min: 0.0001, max: 20, default: 0.3, showIf: (v) => modeIs(v, 'passes') },
   { key: 'NRough', label: 'Spindle speed, roughing', symbol: 'N_r', unit: 'rpm', group: 'Roughing Passes', kind: 'number', min: 0.1, max: 100000, default: 600, showIf: (v) => modeIs(v, 'passes') && !givenV(v) },
@@ -214,15 +219,16 @@ const inputs: InputField[] = [
     kind: 'select',
     default: 'ut',
     help: 'Problems often give U in J/cm³: 1000 J/cm³ = 1 W·s/mm³.',
+    showIf: cuts,
     options: [
       { value: 'ut', label: 'Specific energy: P = u_t · MRR (material)' },
       { value: 'Fc', label: 'Given cutting force: P = F_c · V_avg' },
     ],
   },
-  { key: 'FcGiven', label: 'Cutting force', symbol: 'F_c', unit: 'N', group: 'Power', kind: 'number', min: 0.01, max: 1e7, default: 1000, help: 'Torque = F_c·D_avg/2 and Power = Torque·ω.', showIf: (v) => str(v, 'powerBasis') === 'Fc' },
-  { key: 'eta', label: 'Machine efficiency', symbol: '\\eta', unit: '%', group: 'Power', kind: 'number', min: 1, max: 100, default: 90, help: 'Motor (gross) power = cutting power / η.' },
-  { key: 'rake', label: 'Tool rake angle', symbol: '\\alpha', unit: '°', group: 'Chip Formation & Tool Life', kind: 'number', min: -30, max: 40, default: 10 },
-  { key: 'muTool', label: 'Tool–chip friction coefficient', symbol: '\\mu', group: 'Chip Formation & Tool Life', kind: 'number', min: 0.01, max: 2, default: 0.5 },
+  { key: 'FcGiven', label: 'Cutting force', symbol: 'F_c', unit: 'N', group: 'Power', kind: 'number', min: 0.01, max: 1e7, default: 1000, help: 'Torque = F_c·D_avg/2 and Power = Torque·ω.', showIf: (v) => cuts(v) && str(v, 'powerBasis') === 'Fc' },
+  { key: 'eta', label: 'Machine efficiency', symbol: '\\eta', unit: '%', group: 'Power', kind: 'number', min: 1, max: 100, default: 90, help: 'Motor (gross) power = cutting power / η.', showIf: cuts },
+  { key: 'rake', label: 'Tool rake angle', symbol: '\\alpha', unit: '°', group: 'Chip Formation & Tool Life', kind: 'number', min: -30, max: 40, default: 10, showIf: cuts },
+  { key: 'muTool', label: 'Tool–chip friction coefficient', symbol: '\\mu', group: 'Chip Formation & Tool Life', kind: 'number', min: 0.01, max: 2, default: 0.5, showIf: cuts },
   {
     key: 'taylorFrom',
     label: 'Taylor constants',
@@ -233,12 +239,13 @@ const inputs: InputField[] = [
       { value: 'given', label: 'C and n given' },
       { value: 'tests', label: 'From two tool-life tests (V₁, T₁), (V₂, T₂)' },
     ],
+    showIf: taylor,
   },
   { key: 'VT1', label: 'Test 1: cutting speed', symbol: 'V_1', unit: 'm/min', group: 'Chip Formation & Tool Life', kind: 'number', min: 0.1, max: 10000, default: 150, showIf: tests },
   { key: 'TT1', label: 'Test 1: tool life', symbol: 'T_1', unit: 'min', group: 'Chip Formation & Tool Life', kind: 'number', min: 0.01, max: 100000, default: 40, showIf: tests },
   { key: 'VT2', label: 'Test 2: cutting speed', symbol: 'V_2', unit: 'm/min', group: 'Chip Formation & Tool Life', kind: 'number', min: 0.1, max: 10000, default: 200, showIf: tests },
   { key: 'TT2', label: 'Test 2: tool life', symbol: 'T_2', unit: 'min', group: 'Chip Formation & Tool Life', kind: 'number', min: 0.01, max: 100000, default: 10, showIf: tests },
-  { key: 'C_taylor', label: 'Taylor constant (V at T = 1 min)', symbol: 'C', unit: 'm/min', group: 'Chip Formation & Tool Life', kind: 'number', min: 1, max: 5000, default: 300, showIf: (v) => !tests(v) },
+  { key: 'C_taylor', label: 'Taylor constant (V at T = 1 min)', symbol: 'C', unit: 'm/min', group: 'Chip Formation & Tool Life', kind: 'number', min: 1, max: 5000, default: 300, showIf: (v) => taylor(v) && !tests(v) },
   {
     key: 'n_taylor',
     label: 'Taylor exponent',
@@ -249,9 +256,9 @@ const inputs: InputField[] = [
     max: 1,
     default: 0.25,
     help: 'HSS 0.08–0.2 · cast alloys 0.1–0.15 · carbides 0.2–0.5 · ceramics 0.5–0.7.',
-    showIf: (v) => !tests(v),
+    showIf: (v) => taylor(v) && !tests(v),
   },
-  { key: 'TWant', label: 'Find V for this tool life (0 = not given)', symbol: 'T', unit: 'min', group: 'Chip Formation & Tool Life', kind: 'number', min: 0, max: 100000, default: 0, showIf: (v) => !modeIs(v, 'economics') },
+  { key: 'TWant', label: 'Find V for this tool life (0 = not given)', symbol: 'T', unit: 'min', group: 'Chip Formation & Tool Life', kind: 'number', min: 0, max: 100000, default: 0, showIf: (v) => cuts(v) && taylor(v) },
   { key: 'rNose', label: 'Tool nose radius (for R_a / R_t)', symbol: 'R', unit: 'mm', group: 'Economics & Surface Finish', kind: 'number', min: 0.05, max: 5, default: 0.8, showIf: (v) => modeIs(v, 'economics') },
   { key: 'tLoad', label: 'Handling / setup time per part', symbol: 't_l', unit: 'min', group: 'Economics & Surface Finish', kind: 'number', min: 0, max: 60, default: 1.5, showIf: (v) => modeIs(v, 'economics') },
   { key: 'tChange', label: 'Tool change time per edge', symbol: 't_c', unit: 'min', group: 'Economics & Surface Finish', kind: 'number', min: 0.1, max: 30, default: 2.0, showIf: (v) => modeIs(v, 'economics') },
@@ -366,7 +373,8 @@ function compute(v: Values, m: Material): ComputeResult {
   const steps: Step[] = [];
   const warnings: Warning[] = [];
   const cutOff = p.mode === 'grooving' && p.d >= p.D / 2 - 1e-9;
-  const want = num(v, 'TWant') || 0;
+  const life = taylor(v);
+  const want = life ? num(v, 'TWant') || 0 : 0;
   /** Step number: the pass plan takes the first four. */
   const k = (i: number) => (p.mode === 'passes' ? i + 3 : i);
 
@@ -456,7 +464,7 @@ function compute(v: Values, m: Material): ComputeResult {
       `\\text{MRR} = \\pi D_{\\text{avg}} d f N = ${texQ(sol.MRR_mm3min, 'mm^3/min')}, \\qquad t = \\frac{l}{f N} = ${texQ(sol.tm_s / 60, 'min')}`,
     facing:
       nLine +
-      `V_{\\max} = \\pi D N = ${texQ(sol.V_mmin, 'm/min')} \;(\\to 0 \\text{ at the centre}), \\qquad t = \\frac{D/2}{f N} = ${texQ(sol.tm_s / 60, 'min')}\\\\` +
+      `V_{\\max} = \\pi D N = ${texQ(sol.V_mmin, 'm/min')} \\;(\\to 0 \\text{ at the centre}), \\qquad t = \\frac{D/2}{f N} = ${texQ(sol.tm_s / 60, 'min')}\\\\` +
       `\\text{MRR}_{\\text{avg}} = \\frac{\\pi D^2 d/4}{t} = \\frac{\\pi D d f N}{2} = ${texQ(sol.MRR_mm3min, 'mm^3/min')}`,
     grooving:
       nLine +
@@ -466,7 +474,7 @@ function compute(v: Values, m: Material): ComputeResult {
     threading:
       nLine +
       `f = p = ${texQ(p.threadPitch, 'mm/rev')}, \\qquad v = pN = ${texQ(sol.feedRate_mmmin, 'mm/min')}, \\qquad V = \\pi D N = ${texQ(sol.V_mmin, 'm/min')}\\\\` +
-      `h = 0.6134\\,p = ${texQ(sol.threadDepth, 'mm')} \;(\\text{ISO metric}), \\qquad \\text{depth per pass} = \\frac{h}{n_p} = ${texQ(sol.threadDepth / p.passes, 'mm')}\\\\` +
+      `h = 0.6134\\,p = ${texQ(sol.threadDepth, 'mm')} \\;(\\text{ISO metric}), \\qquad \\text{depth per pass} = \\frac{h}{n_p} = ${texQ(sol.threadDepth / p.passes, 'mm')}\\\\` +
       `t = \\frac{n_p\\,l}{pN} = \\frac{${texNum(p.passes)}\\times ${texNum(p.Lcut)}}{${texNum(p.threadPitch)}\\times ${texNum(p.N)}} = ${texQ(sol.tm_s / 60, 'min')}, \\qquad \\text{MRR}_{\\text{avg}} = \\frac{\\pi D_{\\text{avg}}(h/2)\\,l}{t} = ${texQ(sol.MRR_mm3min, 'mm^3/min')}`,
     drilling:
       nLine +
@@ -497,7 +505,7 @@ function compute(v: Values, m: Material): ComputeResult {
       nLine +
       fLine +
       `V = \\pi D N = ${texQ(sol.V_mmin, 'm/min')}, \\qquad v = f N n = ${texQ(sol.feedRate_mmmin, 'mm/min')}, \\qquad \\text{MRR} = w d v = ${texQ(sol.MRR_mm3min, 'mm^3/min')}\\\\` +
-      `l_c = \\frac{D}{2} = ${texQ(sol.approach, 'mm')} \;(\\text{both ends}), \\qquad t = \\frac{l + 2l_c}{v} = ${texQ(sol.tm_s / 60, 'min')}`,
+      `l_c = \\frac{D}{2} = ${texQ(sol.approach, 'mm')} \\;(\\text{both ends}), \\qquad t = \\frac{l + 2l_c}{v} = ${texQ(sol.tm_s / 60, 'min')}`,
     broaching:
       `n_{\\text{teeth}} = \\left\\lceil\\frac{d}{f}\\right\\rceil = ${sol.teeth}, \\qquad n_{\\text{engaged}} = \\left\\lfloor\\frac{l}{p}\\right\\rfloor = ${sol.engaged}\\\\` +
       `\\text{MRR} = n_{\\text{engaged}}\\,w f V = ${texQ(sol.MRR_mm3min, 'mm^3/min')}, \\qquad t = \\frac{n_{\\text{teeth}} p + l}{V} = ${texQ(sol.tm_s, 's')}`,
@@ -527,9 +535,9 @@ function compute(v: Values, m: Material): ComputeResult {
     title: `${k(2)}. Cutting power, torque & cutting force${p.mode === 'passes' ? ' (first pass)' : ''}`,
     tex: p.powerFromFc
       ? `P = F_c V_{\\text{avg}} = ${texNum(p.FcGiven)}\\times ${texQ(sol.Vavg_ms, 'm/s')} = ${texScaled(Pscaled)}, \\qquad P_{\\text{motor}} = \\frac{P}{\\eta} = ${texScaled(Pg)}\\\\` +
-        (p.mode === 'broaching' ? '' : `\\text{Torque} = F_c\\frac{D_{\\text{avg}}}{2} = ${texQ(sol.Torque_Nm, 'N·m')}, \\qquad P = \\text{Torque}\\cdot\\omega, \;${omegaTex}\\\\`) +
+        (p.mode === 'broaching' ? '' : `\\text{Torque} = F_c\\frac{D_{\\text{avg}}}{2} = ${texQ(sol.Torque_Nm, 'N·m')}, \\qquad P = \\text{Torque}\\cdot\\omega, \\;${omegaTex}\\\\`) +
         `u_t = \\frac{P}{\\text{MRR}} = ${texQ(sol.utUsed, 'W·s/mm³')}`
-      : `P = u_t\\,\\text{MRR} = ${texNum(p.ut)}\\times ${texQ(sol.MRR_mm3s, 'mm^3/s')} = ${texScaled(Pscaled)}, \\qquad P_{\\text{motor}} = \\frac{P}{\\eta} = ${texScaled(Pg)}\\\\` +
+      : `P = u_t\\,\\text{MRR} = ${texQ(p.ut, 'W·s/mm³')}\\times ${texQ(sol.MRR_mm3s, 'mm^3/s')} = ${texScaled(Pscaled)}, \\qquad P_{\\text{motor}} = \\frac{P}{\\eta} = ${texScaled(Pg)}\\\\` +
         (p.mode === 'broaching'
           ? `F_c = \\frac{P}{V} = ${texScaled(Fscaled)}`
           : `\\text{Torque} = \\frac{P}{\\omega} = \\frac{${texNum(sol.Pc)}}{2\\pi\\times ${texNum(p.N)}/60} = ${texQ(sol.Torque_Nm, 'N·m')}, \\qquad F_c = \\frac{2\\,\\text{Torque}}{D_{\\text{avg}}} = \\frac{P}{V_{\\text{avg}}} = ${texScaled(Fscaled)}`),
@@ -552,7 +560,7 @@ function compute(v: Values, m: Material): ComputeResult {
       : undefined,
   });
 
-  steps.push({
+  if (life) steps.push({
     title: `${k(4)}. Tool life (Taylor)`,
     tex:
       (tests(v)
@@ -564,7 +572,7 @@ function compute(v: Values, m: Material): ComputeResult {
     note: p.mode === 'passes' ? `Tool life of the ${(p.plan as PassPlan).groups[0].kind === 'rough' ? 'roughing' : 'finishing'} tool at V = π·D_avg·N of its passes.` : undefined,
   });
 
-  if (sol.T_life_min < 5) warnings.push({ level: 'warn', message: `Short tool life T = ${fmt(sol.T_life_min, 3)} min at V = ${fmt(sol.V_tool, 3)} m/min: lower the speed or use a better tool grade (larger C).` });
+  if (life && sol.T_life_min < 5) warnings.push({ level: 'warn', message: `Short tool life T = ${fmt(sol.T_life_min, 3)} min at V = ${fmt(sol.V_tool, 3)} m/min: lower the speed or use a better tool grade (larger C).` });
   if (sol.phiDeg <= 0) warnings.push({ level: 'error', message: 'The shear angle is not positive: check the rake angle and the friction coefficient.' });
   if ((p.mode === 'milling' || p.mode === 'end_milling') && p.climb) warnings.push({ level: 'info', message: 'Climb milling needs a rigid machine without backlash in the table feed (the cutter pulls the work in).' });
 
@@ -597,7 +605,7 @@ function compute(v: Values, m: Material): ComputeResult {
     { key: 'phi', label: 'Shear angle', symbol: '\\phi', value: sol.phiDeg, unit: '°' },
     { key: 'rc', label: 'Chip thickness ratio', symbol: 'r_c', value: sol.rc },
     ...(tests(v) ? [{ key: 'nT', label: 'Taylor exponent', symbol: 'n', value: p.n_taylor, primary: true }, { key: 'CT', label: 'Taylor constant', symbol: 'C', value: p.C_taylor, unit: 'm/min', primary: true }] : []),
-    { key: 'Tlife', label: 'Tool life', symbol: 'T', value: sol.T_life_min, unit: 'min', primary: true },
+    ...(life ? [{ key: 'Tlife', label: 'Tool life', symbol: 'T', value: sol.T_life_min, unit: 'min', primary: true }] : []),
     ...(want > 0 ? [{ key: 'VT', label: `Cutting speed for T = ${fmt(want, 4)} min`, symbol: 'V', value: p.C_taylor / Math.pow(want, p.n_taylor), unit: 'm/min', primary: true }] : []),
   ];
   return { ok: true, outputs, steps, warnings };
@@ -646,15 +654,16 @@ function charts(v: Values, m: Material): ChartSpec[] {
     ];
   }
   if (p.mode === 'broaching') {
-    const Vs = linspace(Math.max(0.5, p.Vbroach * 0.3), p.Vbroach * 2, 50);
+    // every step of the pitch puts one tooth more into the cut
+    const Ls = linspace(0, p.Lcut * 2, 200);
     return [
       {
-        id: 'mach-taylor',
-        title: 'Tool Life vs. Cutting Speed (V Tⁿ = C)',
-        xLabel: 'Cutting speed V (m/min)',
-        yLabel: 'Tool life T (min)',
-        series: [{ label: 'T(V)', points: Vs.map((V) => [V, Math.min(1e4, Math.pow(p.C_taylor / V, 1 / p.n_taylor))]) }],
-        marker: [sol.V_mmin, Math.min(1e4, sol.T_life_min)],
+        id: 'mach-broach-force',
+        title: 'Cutting Force vs. Length of Cut',
+        xLabel: 'Length of cut l (mm)',
+        yLabel: 'Cutting force F_c (kN)',
+        series: [{ label: 'F_c(l)', points: Ls.map((l) => [l, (Math.max(1, Math.floor(l / p.pitch)) * sol.Fc) / sol.engaged / 1000]) }],
+        marker: [p.Lcut, sol.Fc / 1000],
       },
     ];
   }
@@ -694,11 +703,12 @@ function MachiningView({ values, material, progress, result }: ViewProps) {
   const p = readMach(values, material);
   const sol = solveMachining(p);
   const d = machiningDrawing(p, sol, progress, econInputs(values));
+  const named = usesMaterial(machiningModule, values);
   return (
     <div className="proc-view">
-      <Sheet W={MACH_W} H={d.H} view={d.view} scale={d.scale} pal={getMetalPalette(material, false)} shapes={d.shapes} label={`Machining (${p.mode}) of ${material.name}`} />
+      <Sheet W={MACH_W} H={d.H} view={d.view} scale={d.scale} pal={getMetalPalette(material, false)} shapes={d.shapes} label={`Machining (${p.mode})${named ? ` of ${material.name}` : ''}`} />
       {d.stages && <StageStrip stages={d.stages} progress={progress} />}
-      <Hud items={[['Material', material.name], ...d.hud]} />
+      <Hud items={named ? [['Material', material.name], ...d.hud] : d.hud} />
     </div>
   );
 }
@@ -715,8 +725,14 @@ export const machiningModule: ProcessModule = {
     'end milling, face milling and broaching; power P = u_t·MRR or from a given cutting force (Torque = F_c·D_avg/2, Power = Torque·ω), motor power, ' +
     'Merchant shear angle, chip ratio, thrust force and shear stress; Taylor tool life V·Tⁿ = C (also from two tests) and parts per edge.',
   inputs,
-  materialProps: ['ut'],
+  materialProps,
   defaultMaterial: 'steel1045',
+  starts: {
+    grooving: { values: { d: 5, wMill: 4, f: 0.1, N: 500 } },
+    drilling: { values: { D: 12, Lcut: 40, N: 800, Vin: 30, f: 0.2, C_taylor: 45, n_taylor: 0.125 } }, // high-speed steel drill
+    end_milling: { values: { D: 20, zTeeth: 4, wMill: 8, d: 10, f: 0.05, N: 2000 } },
+    broaching: { values: { Lcut: 60, wMill: 10, d: 2.5, f: 0.05 } },
+  },
   compute,
   duration: (v, m) => solveMachining(readMach(v, m)).tm_s,
   timeAt: (v, m, progress) => {

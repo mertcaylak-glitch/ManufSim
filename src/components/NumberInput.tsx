@@ -14,12 +14,21 @@ interface Props {
   onChange: (v: number) => void;
 }
 
+const SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+
 /**
- * Accepts "0.5" as well as "0,5" (comma decimal separator, e.g. Turkish keyboards), "1e3", "+2".
+ * Accepts "0.5" as well as "0,5" (comma decimal separator, e.g. Turkish keyboards), "1e3", "+2" and numbers as the
+ * results show them: "8×10⁻⁴", also typed as "8*10^-4".
  * Returns null when the text is not a finite number.
  */
 export function parseNumber(text: string): number | null {
-  const t = text.trim().replace(/\s/g, '');
+  const t = text
+    .trim()
+    .replace(/\s/g, '')
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, (c) => String(SUPERSCRIPTS.indexOf(c)))
+    .replace(/[−⁻]/g, '-')
+    .replace(/⁺/g, '+')
+    .replace(/[×x*·]10\^?(?=[+-]?\d+$)/i, 'e');
   if (!t) return null;
   // A single comma is treated as the decimal separator; reject ambiguous "1,2.3" / "1,2,3".
   if ((t.match(/,/g)?.length ?? 0) > 1 || (t.includes(',') && t.includes('.'))) return null;

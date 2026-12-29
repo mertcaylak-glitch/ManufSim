@@ -56,6 +56,10 @@ function paint(f: Exclude<Fill, Grad>, pal: MetalPalette): string {
   return FLAT[f as Paint] ?? f;
 }
 
+/** Lines take one colour: a gradient follows the box of the shape, and the box of a straight line has no area, so browsers leave the line out. */
+const LINE_COLOR: Partial<Record<Paint, string>> = { steel: 'var(--t-steel-d)', hot: '#dd7a34', hotv: '#dd7a34', melt: '#f4a047', polymelt: '#e7a25c', water: 'var(--t-water-d)' };
+const linePaint = (f: Exclude<Fill, Grad>, pal: MetalPalette): string => LINE_COLOR[f as Paint] ?? paint(f, pal);
+
 const isGrad = (f: Fill | undefined): f is Grad => typeof f === 'object';
 const isPattern = (f: Fill | undefined): boolean => typeof f === 'string' && f in PATTERN_PAINTS;
 
@@ -232,7 +236,7 @@ function One({ s, id, ctx }: { s: Shape; id: string; ctx: Ctx }) {
             className={s.note ? 'tk-pointer' : undefined}
             points={polyPoints(s.pts)}
             fill="none"
-            stroke={g ? `url(#${gid})` : paint(s.stroke as Exclude<Fill, Grad>, pal)}
+            stroke={g ? `url(#${gid})` : linePaint(s.stroke as Exclude<Fill, Grad>, pal)}
             strokeWidth={s.w ?? 1.5}
             opacity={s.op}
             strokeDasharray={s.dash}

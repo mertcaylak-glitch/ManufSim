@@ -4,10 +4,10 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ProcessModule, Values } from '../core/types';
-import { defaultValues } from '../core/values';
+import { materialGroups, startValues, str } from '../core/values';
 import { POLYMER_META, ruleOf } from '../core/practice';
-import { getMaterial, MATERIALS, MATERIAL_PROP_META } from '../materials/materials';
-import { selectCombos } from '../processes/testUtils';
+import { MATERIALS, MATERIAL_PROP_META } from '../materials/materials';
+import { materialOf, selectCombos, starts } from '../processes/testUtils';
 import { keyOf } from './key';
 
 export type Found = Map<string, string>;
@@ -33,11 +33,11 @@ export function collectShared(): Found {
   return found;
 }
 
-/** Inputs moved away from their defaults, one at a time: this is where most warnings appear. */
+/** Inputs moved away from their start, one at a time: this is where most warnings appear. */
 function* extremes(mod: ProcessModule, base: Values): Generator<Values> {
   for (const f of mod.inputs) {
     if (f.kind !== 'number' || (f.showIf && !f.showIf(base))) continue;
-    const d = f.default;
+    const d = Number(base[f.key]);
     for (const x of new Set([f.min, f.max, 0, d * 0.3, d * 0.6, d * 1.6, d * 3, 1, 10, 100, 1000])) {
       if (x === undefined || (f.min !== undefined && x < f.min) || (f.max !== undefined && x > f.max)) continue;
       yield { ...base, [f.key]: (f.step ?? 0) >= 1 ? Math.round(x) : x };
@@ -48,23 +48,25 @@ function* extremes(mod: ProcessModule, base: Values): Generator<Values> {
 /** Same sequence for the same seed. */
 const randomFrom = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
+/** Every material that can be chosen for these values. */
+const materialsOf = (mod: ProcessModule, v: Values) => MATERIALS.filter((m) => materialGroups(mod, str(v, mod.inputs[0].key)).includes(m.group));
+
 /** Several inputs, choices and the material changed at once. */
 function* mixes(mod: ProcessModule, count: number, rnd: () => number): Generator<[Values, typeof MATERIALS[number]]> {
   const pick = <T,>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
-  const mats = MATERIALS.filter((m) => !mod.allowedMaterialGroups || mod.allowedMaterialGroups.includes(m.group));
   const [op, ...rest] = mod.inputs;
   for (let n = 0; n < count; n++) {
-    const v = { ...defaultValues(mod.inputs) };
-    if (op.kind === 'select') v[op.key] = op.options[n % op.options.length].value;
+    const v = startValues(mod, op.kind === 'select' ? op.options[n % op.options.length].value : '');
     for (const f of rest) {
       if (f.kind === 'select') { if (rnd() < 0.4) v[f.key] = pick(f.options).value; }
       else if (rnd() < 0.3) {
-        const x = f.default === 0 ? pick([0, 0.1, 1, 10, 100, 500]) : f.default * pick([0.3, 0.6, 0.85, 1.2, 1.7, 3]);
+        const d = Number(v[f.key]);
+        const x = d === 0 ? pick([0, 0.1, 1, 10, 100, 500]) : d * pick([0.3, 0.6, 0.85, 1.2, 1.7, 3]);
         const y = Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, x));
         v[f.key] = (f.step ?? 0) >= 1 ? Math.round(y) : y;
       }
     }
-    yield [v, rnd() < 0.5 ? getMaterial(mod.defaultMaterial ?? 'al1100o') : pick(mats)];
+    yield [v, rnd() < 0.5 ? materialOf(mod, v) : pick(materialsOf(mod, v))];
   }
 }
 
@@ -85,8 +87,7 @@ export function collectModule(mod: ProcessModule, count = 60, seed = 7, moments 
     }
   }
   if (mod.id === 'plastics') for (const x of Object.values(POLYMER_META)) { add('prop', x.label); add('unit', x.unit); }
-  const m = getMaterial(mod.defaultMaterial ?? 'al1100o');
-  const numbers = (v: Values, mat = m) => {
+  const numbers = (v: Values, mat = materialOf(mod, v)) => {
     let r;
     try { r = mod.compute(v, mat); } catch (e) { return undefined; }
     for (const o of r.outputs) { add('output', o.label); add('unit', o.unit); }
@@ -98,7 +99,7 @@ export function collectModule(mod: ProcessModule, count = 60, seed = 7, moments 
     }
     return r;
   };
-  const draw = (v: Values, ps: number[], mat = m, cuts = [true]) => {
+  const draw = (v: Values, ps: number[], mat = materialOf(mod, v), cuts = [true]) => {
     const r = numbers(v, mat);
     if (!r?.ok) return;
     for (const p of ps) {
@@ -116,15 +117,14 @@ export function collectModule(mod: ProcessModule, count = 60, seed = 7, moments 
       }
     }
   };
-  const sel = mod.inputs.find((f) => f.kind === 'select');
-  const variants: Values[] = sel?.kind === 'select' ? sel.options.map((o) => ({ ...defaultValues(mod.inputs), [sel.key]: o.value })) : [defaultValues(mod.inputs)];
+  const variants = starts(mod);
   for (const v of variants) draw(v, moments);
   for (const v of selectCombos(mod, 300)) { numbers(v); }
   for (const v of selectCombos(mod, 60)) draw(v, [0.45]);
-  for (const v of variants) draw(v, [0.45], m, [false]);
+  for (const v of variants) draw(v, [0.45], undefined, [false]);
   const rnd = randomFrom(seed);
   for (const [v, mat] of mixes(mod, count, rnd)) draw(v, [rnd()], mat, [rnd() < 0.5]);
   for (const v of variants) for (const x of extremes(mod, v)) numbers(x);
-  for (const mat of MATERIALS) if (!mod.allowedMaterialGroups || mod.allowedMaterialGroups.includes(mat.group)) for (const v of variants) numbers(v, mat);
+  for (const v of variants) for (const mat of materialsOf(mod, v)) numbers(v, mat);
   return found;
 }

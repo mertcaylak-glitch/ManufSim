@@ -3,9 +3,9 @@
  * walls thin by volume constancy, rolls and winders turn at the web speed and filaments are laid along the
  * true machine kinematics.
  */
-import { arcPts, clipBelow, polygonArea, settle, type Pt } from '../../core/geometry2d';
+import { arcPts, type Pt } from '../../core/geometry2d';
 import { clamp, lerp } from '../../core/numeric';
-import { rect, rotate, type Scene, type Shape } from '../../core/shapes';
+import { rect, type Scene, type Shape } from '../../core/shapes';
 import { inside } from '../../core/contour';
 import { liquid, liquidAt } from '../flow/liquid';
 import insertFlow from '../flow/liquid/insert.json';
@@ -14,6 +14,7 @@ import rimFlow from '../flow/liquid/rim.json';
 import transferFlow from '../flow/liquid/transfer.json';
 import twinFlow from '../flow/liquid/twinMould.json';
 import { DEG, P, TAU, along, axis, box, circ, clipTo, dim, flow, group, hash, heaterBands, hopper, inset, lead, line, mod, panel, pathLen, poly, roll, rotArrow, scatter, screw, txt, vec } from '../../core/tech';
+import { HULL, ramp, smooth, plungerFrame, insertFrame, rimFrame, injBlowFrame, rotoFrame, tubeFrame, transferFrame, calenderFrame, pottingFrame, spinningFrame, smcFrame, layupFrame, bagFrame, windingFrame, pultrusionFrame } from './frames';
 
 export const VW = 760;
 export const VH = 320;
@@ -36,9 +37,6 @@ export type PlasticXMode =
   | 'pultrusion';
 
 const r3 = (v: number) => Number(v.toPrecision(3));
-const ramp = (p: number, a: number, b: number) => clamp((p - a) / (b - a), 0, 1);
-const smooth = (u: number) => u * u * (3 - 2 * u);
-const sat = (p: number, a: number, b: number, c: number, d: number) => smooth(ramp(p, a, b)) * (1 - smooth(ramp(p, c, d)));
 const MELT = '#e3a05c' as const;
 const MELT_EDGE = '#a5652a' as const;
 /** Colour between two rgb values. */
@@ -50,23 +48,8 @@ const cureBar = (x: number, y: number, u: number): Shape[] => [txt(x, y - 7, `Cu
 // ───────────────────────────── plunger injection, mould types ─────────────────────────────
 
 function plungerInjectionScene(p: number): Scene {
-  const inj = ramp(p, 0.1, 0.36); // the melt runs through sprue, runner and gates, then the cavities fill
-  const back = smooth(ramp(p, 0.62, 0.78));
-  const open = sat(p, 0.64, 0.76, 0.92, 1) * 62;
-  const eject = sat(p, 0.74, 0.82, 0.88, 0.95) * 18;
-  const cool = ramp(p, 0.36, 0.62);
-  const xPl = 250; // parting line
-  const y = 104;
-  const stroke = 46;
-  const xP = 560 - stroke * Math.min(1, inj / twinFlow.filled) + stroke * back; // plunger face
-  const fill = Math.min(1, inj / twinFlow.filled);
+  const { inj, back, eject, cool, xPl, y, stroke, xP, fill, cav, dxM, feed, under, runner, runnerDx, xB, barrel, o } = plungerFrame(p);
   const colour = mix(HOT, [159, 195, 201], smooth(cool));
-  const cav = [rect(xPl - 22, 42, 22, 40), rect(xPl - 22, 126, 22, 40)];
-  const dxM = -open;
-  // upper half of the melt: sprue, runner in the fixed half, gate, cavity (scripts/sim, case twinMould)
-  const feed = [P(332, 98.5), P(258, 100), P(258, 76), P(250, 76), P(250, 42), P(228, 42), P(228, 82), P(250, 82), P(250, 104), P(332, 104)];
-  const under = (q: Pt) => P(q.x, 2 * y - q.y);
-  const runner = [...feed.slice(0, 4), P(250, 82), P(250, 126), P(250, 132), P(258, 132), P(258, 108), P(332, 109.5)];
   const shapes: Shape[] = [
     // moving half
     group(
@@ -85,11 +68,8 @@ function plungerInjectionScene(p: number): Scene {
     box(xPl + 64, 22, 18, 164, 'steel', { stroke: 'edge' }),
     poly(runner, 'bg', { stroke: 'edge', w: 0.8 }),
   ];
-  const runnerDx = dxM * ramp(p, 0.64, 0.76) + eject;
   if (inj > 0 && inj < 1) shapes.push(...liquid(twinFlow, inj, [feed], colour, { stroke: MELT_EDGE }), ...liquid(twinFlow, inj, [feed.map(under)], colour, { stroke: MELT_EDGE, map: under }), box(256, y - 1.5, 74, 3, inj > 0.3 ? colour : 'none'));
   else if (inj >= 1 && p < 0.95) shapes.push(...[runner, ...cav].map((l) => poly(l.map((q) => P(q.x + (l === runner ? runnerDx : dxM + eject), q.y)), colour, { stroke: 'edge', w: 0.8 })));
-  const xB = xPl + 82;
-  const barrel = [P(xB, y - 10), P(xB + 22, y - 34), P(600, y - 34), P(600, y - 21), P(xB + 40, y - 21), P(xB + 22, y - 6), P(xB, y - 5)];
   shapes.push(
     poly([P(xB + 2, y - 5), P(xB + 22, y - 6), P(xB + 40, y - 21), P(xP, y - 21), P(xP, y + 21), P(xB + 40, y + 21), P(xB + 22, y + 6), P(xB + 2, y + 5)], 'polymelt'),
     clipTo(rect(470, y - 21, Math.max(0, xP - 470), 42), scatter(470, y - 21, 110, 42, 7).map((q) => circ(P(q.x - stroke * (inj - back), q.y), 2.6, 'pellet', { stroke: 'edge', w: 0.4 }))),
@@ -107,7 +87,6 @@ function plungerInjectionScene(p: number): Scene {
   );
   if (p > 0.1 && p < 0.36) shapes.push(vec(P(742, y), P(700, y), 'force', undefined, 2.4));
   // mould types, all opening with the machine
-  const o = open / 62;
   const ty = 238;
   const t2 = 96;
   shapes.push(
@@ -155,7 +134,7 @@ function plungerInjectionScene(p: number): Scene {
       ['Close', 1],
     ],
     hud: [
-      ['Shot', `${Math.round(fill * 100)} % injected`],
+      ['Melt shot', `${Math.round(fill * 100)} % injected`],
       ['Torpedo', 'spreads the melt into a thin annulus against the heated barrel'],
       ['Limit vs. screw', 'poorer mixing, pressure lost in the pellet bed'],
     ],
@@ -166,18 +145,7 @@ function plungerInjectionScene(p: number): Scene {
 // ───────────────────────────── insert moulding ─────────────────────────────
 
 function insertMoldingScene(p: number): Scene {
-  const y = 160;
-  const load = smooth(ramp(p, 0.02, 0.18));
-  const close = smooth(ramp(p, 0.2, 0.32));
-  const run = ramp(p, 0.34, 0.58);
-  const fill = clamp((run / insertFlow.filled - 0.18) / 0.82, 0, 1);
-  const cool = ramp(p, 0.58, 0.76);
-  const open = 1 - close + smooth(ramp(p, 0.78, 0.9));
-  const ej = smooth(ramp(p, 0.9, 1));
-  const xPl = 380;
-  const gap = open * 110;
-  const cav = [P(xPl - 70, 100), P(xPl - 6, 100), P(xPl, 106), P(xPl, 214), P(xPl - 6, 220), P(xPl - 70, 220)];
-  const insX = xPl - 78 - gap;
+  const { y, run, fill, cool, xPl, gap, cav, insX, sprue, px, insNow } = insertFrame(p);
   const insertShape = (x: number): Shape[] => [
     poly([P(x, y - 17), P(x + 8, y - 17), P(x + 8, y - 24), P(x + 20, y - 24), P(x + 20, y - 17), P(x + 30, y - 17), P(x + 30, y - 24), P(x + 44, y - 24), P(x + 44, y - 10), P(x, y - 10)], 'brass', { stroke: 'edge', w: 1 }),
     poly([P(x, y + 17), P(x + 8, y + 17), P(x + 8, y + 24), P(x + 20, y + 24), P(x + 20, y + 17), P(x + 30, y + 17), P(x + 30, y + 24), P(x + 44, y + 24), P(x + 44, y + 10), P(x, y + 10)], 'brass', { stroke: 'edge', w: 1 }),
@@ -185,8 +153,6 @@ function insertMoldingScene(p: number): Scene {
     ...Array.from({ length: 10 }, (_, i) => line([P(x + 2 + i * 4.2, y + 10), P(x + 4 + i * 4.2, y + 7.6)], 'edge', 0.8)),
   ];
   const colour = mix(HOT, [159, 195, 201], smooth(cool));
-  const sprue = [P(xPl, 152), P(xPl + 140, 154), P(xPl + 140, 166), P(xPl, 164)].map((q) => P(q.x, q.y + 34));
-  const px = -gap + ej * 40;
   const shapes: Shape[] = [
     poly([P(170, 70), P(xPl, 70), P(xPl, 250), P(170, 250)].map((q) => P(q.x - gap, q.y)), 'die', { holes: [cav.map((q) => P(q.x - gap, q.y))], stroke: 'edge', w: 1.2 }),
     box(146 - gap, 58, 24, 204, 'steel', { stroke: 'edge' }),
@@ -202,7 +168,6 @@ function insertMoldingScene(p: number): Scene {
   ];
   if (run > 0 && run < 1) shapes.push(...liquid(insertFlow, run, [cav, sprue], colour, { stroke: MELT_EDGE }));
   else if (run >= 1) shapes.push(poly(sprue.map((q) => P(q.x + (p > 0.78 ? px : 0), q.y)), colour, { stroke: 'edge', w: 0.8 }), poly(cav.map((q) => P(q.x + (p > 0.78 ? px : -gap), q.y)), colour, { stroke: 'edge', w: 1 }));
-  const insNow = p > 0.78 ? xPl - 78 + px : p < 0.2 ? lerp(insX + 70, insX, load) : insX;
   if (p < 0.2) shapes.push(...insertShape(insNow), vec(P(348, y - 48), P(302, y - 48), 'velocity'), txt(325, y - 58, 'load insert', 'middle'));
   else shapes.push(...insertShape(p > 0.78 ? xPl - 78 + px : insX), ...(p <= 0.9 ? [] : []));
   if (p > 0.2) shapes.push(box(xPl - 110 - gap, y - 9.4, Math.max(8, 78), 18.8, 'steel', { cyl: 'x', stroke: 'edge', w: 0.9 }));
@@ -234,12 +199,7 @@ function insertMoldingScene(p: number): Scene {
 // ───────────────────────────── reaction injection moulding ─────────────────────────────
 
 function rimScene(p: number): Scene {
-  const run = ramp(p, 0.14, 0.5);
-  const shot = Math.min(1, run / rimFlow.filled);
-  const cure = smooth(ramp(p, 0.46, 0.84));
-  const open = smooth(ramp(p, 0.88, 1)) * 46;
-  const running = p > 0.14 && p < 0.5;
-  const t = p * 420;
+  const { run, shot, cure, open, running, t, cav, runner, space, pumpA, pumpB, head, pathA, pathB } = rimFrame(p);
   const tank = (x: number, name: string, fill: 'fluid' | 'resin', lvl: number): Shape[] => [
     box(x - 40, 44, 80, 82, 'frame', { stroke: 'edge', w: 1.2 }),
     box(x - 35, 48, 70, 73, 'bg'),
@@ -249,15 +209,7 @@ function rimScene(p: number): Scene {
     line([P(x - 22 * Math.cos(p * 70), 104), P(x + 22 * Math.cos(p * 70), 104)], 'edge', 4),
     txt(x + 10, 142, name, 'start', 'note'),
   ];
-  const cav = [P(470, 208), P(470, 108), P(484, 94), P(662, 94), P(676, 108), P(676, 208), P(660, 208), P(660, 116), P(650, 110), P(496, 110), P(486, 116), P(486, 208)];
-  const runner = [P(398, 204), P(470, 204), P(470, 186), P(486, 186), P(486, 216), P(398, 216)];
-  const space = [P(398, 204), P(470, 204), ...cav.slice(1, 11), P(486, 216), P(398, 216)];
   const col = `rgb(${Math.round(lerp(236, 196, cure))} ${Math.round(lerp(214, 160, cure))} ${Math.round(lerp(160, 92, cure))})` as const;
-  const pumpA = P(104, 190);
-  const pumpB = P(252, 190);
-  const head = P(392, 208);
-  const pathA = [P(104, 126), P(104, 190), P(104, 208), P(378, 208)];
-  const pathB = [P(252, 126), P(252, 250), P(392, 250), P(392, 222)];
   const shapes: Shape[] = [
     ...tank(104, 'Isocyanate', 'fluid', 58 + 14 * shot),
     ...tank(252, 'Polyol + catalyst', 'resin', 58 + 14 * shot),
@@ -324,40 +276,7 @@ function rimScene(p: number): Scene {
 // ───────────────────────────── injection blow moulding ─────────────────────────────
 
 function injectionBlowScene(p: number): Scene {
-  const cyc = 2;
-  const q = Math.min(cyc - 1e-6, p * cyc);
-  const k = Math.floor(q);
-  const u = q - k;
-  const index = smooth(ramp(u, 0.8, 1));
-  const work = ramp(u, 0.08, 0.5);
-  const close = 1 - smooth(ramp(u, 0.6, 0.78)) + 0;
-  const closing = smooth(ramp(u, 0, 0.08));
-  const gap = (1 - Math.min(closing, close)) * 26;
-  const X = [136, 360, 584];
-  const top = 62;
-  const neckH = 24;
-  const Lp = 122; // preform body length
-  const rc = 9; // core rod
-  const tp = 8; // preform wall
-  const bottle = (blow: number) => {
-    // outer radius along the body; wall from constant cross-section area (plane hoop stretch)
-    const n = 22;
-    const out: Pt[] = [];
-    const inn: Pt[] = [];
-    const L = Lp + 12 * blow;
-    for (let i = 0; i <= n; i++) {
-      const s = i / n;
-      const y = top + neckH + s * L;
-      const full = s < 0.14 ? lerp(17, 44, smooth(s / 0.14)) : s > 0.94 ? lerp(44, 37, (s - 0.94) / 0.06) : 44;
-      const ro = lerp(rc + tp, full, blow);
-      const ri = Math.sqrt(Math.max(0, ro * ro - (((rc + tp) ** 2 - rc ** 2) * Lp) / L));
-      out.push(P(ro, y));
-      inn.push(P(ri, y));
-    }
-    const yB = top + neckH + L;
-    const tb = lerp(tp, 3.2, blow);
-    return { out, inn, yB, tb };
-  };
+  const { cyc, u, index, gap, X, top, neckH, Lp, rc, tp, bottle, dx, blowU, strip, pre, bot, f } = injBlowFrame(p);
   const partShapes = (x: number, blow: number, mat: 'polymelt' | 'polymer', dy = 0): Shape[] => {
     const b = bottle(blow);
     const rB = b.out[b.out.length - 1].x;
@@ -368,13 +287,8 @@ function injectionBlowScene(p: number): Scene {
     return [poly(outline.map(off), mat, { holes: [hole.map(off)], stroke: 'edge', w: 1 }), ...thread];
   };
   const core = (x: number, dy = 0): Shape => poly([P(x - rc + 0.5, 26 + dy), P(x + rc - 0.5, 26 + dy), P(x + rc - 0.5, top + neckH + Lp - 6 + dy), P(x, top + neckH + Lp + dy - 1), P(x - rc + 0.5, top + neckH + Lp - 6 + dy)], 'steel', { cyl: 'y', stroke: 'edge', w: 0.9 });
-  const dx = index * 224;
-  const blowU = smooth(work);
-  const strip = smooth(ramp(u, 0.3, 0.62)) * 120;
   const shapes: Shape[] = [box(40, 12, 680, 14, 'steel', { stroke: 'edge', w: 1.1 })];
   // moulds of station 1 and 2
-  const pre = bottle(0);
-  const bot = bottle(1);
   const halfMould = (x: number, b: ReturnType<typeof bottle>, s: 1 | -1, w: number): Shape => {
     const r = b.out[b.out.length - 1].x;
     const pts = [P(17, top), P(17, top + neckH), ...b.out, P(r - 3, b.yB + b.tb), P(0, b.yB + b.tb), P(0, 262), P(w, 262), P(w, top)];
@@ -384,7 +298,6 @@ function injectionBlowScene(p: number): Scene {
   // the core rods and what hangs on them; while the head turns they pass behind the open moulds
   const head: Shape[] = [X[0] - 224, ...X].map((x) => core(x + dx));
   // station 1: melt fills the preform cavity from the bottom gate
-  const f = u < 0.5 ? ramp(u, 0.1, 0.36) : 1;
   if (f > 0) {
     const full = partShapes(X[0] + dx, 0, u > 0.55 ? 'polymer' : 'polymelt');
     head.unshift(f < 1 ? clipTo(rect(X[0] - 30, lerp(pre.yB + pre.tb, top, f), 60, 240), full) : group(full));
@@ -435,28 +348,7 @@ function injectionBlowScene(p: number): Scene {
 // ───────────────────────────── rotational moulding ─────────────────────────────
 
 function rotomoldingScene(p: number): Scene {
-  const c = P(270, 158);
-  const heat = ramp(p, 0.08, 0.56);
-  const cool = ramp(p, 0.6, 0.9);
-  const ang = p < 0.92 ? p * 7 * 360 : 0.92 * 7 * 360;
-  const a = 96;
-  const b = 58;
-  const w = 7;
-  const oct = (x: number, y: number, k: number) => [P(-x + k, -y), P(x - k, -y), P(x, -y + k), P(x, y - k), P(x - k, y), P(-x + k, y), P(-x, y - k), P(-x, -y + k)].map((q) => P(c.x + q.x, c.y + q.y));
-  const outer = oct(a + w, b + w, 24);
-  const inner = oct(a, b, 20);
-  const A0 = polygonArea(inner) * 0.2;
-  const tF = 7.2; // final wall: perimeter × t = powder area (solid fraction included)
-  const t = tF * Math.sqrt(clamp(heat * 1.15 - 0.15, 0, 1));
-  const lin = oct(a - t, b - t, 20 - t * 0.6);
-  const wallA = polygonArea(inner) - polygonArea(lin);
-  const wallF = polygonArea(inner) - polygonArea(oct(a - tF, b - tF, 20 - tF * 0.6));
-  const powder = A0 * Math.max(0, 1 - wallA / wallF);
-  const rot = (pts: Pt[]) => rotate(pts, c, ang * DEG);
-  const pool = powder > 4 ? settle(rot(lin), powder).pts : [];
-  const T = p < 0.08 ? 25 : p < 0.6 ? lerp(25, 205, 1 - (1 - ramp(p, 0.08, 0.6)) ** 1.5) : lerp(205, 50, ramp(p, 0.6, 1) ** 0.8);
-  const inOven = p >= 0.06 && p < 0.58;
-  const oven = smooth(ramp(p, 0.03, 0.09)) * (1 - smooth(ramp(p, 0.56, 0.62))); // the mould comes into the oven and leaves it
+  const { c, cool, ang, a, outer, inner, A0, tF, t, lin, powder, rot, pool, T, inOven, oven } = rotoFrame(p);
   const shapes: Shape[] = [
     box(96, 14, 348, 288, 'refractory', { stroke: 'edge', w: 1.2 }),
     box(112, 30, 316, 256, 'bg', { stroke: 'edge', w: 0.8 }),
@@ -518,19 +410,7 @@ function rotomoldingScene(p: number): Scene {
 // ───────────────────────────── tube extrusion & coextrusion ─────────────────────────────
 
 function tubeCoextrusionScene(p: number): Scene {
-  const cy = 150;
-  const t = p * 420;
-  const xL = 300; // die lips
-  const ro = 34;
-  const ri = 22;
-  const rl = 29; // interface of the two layers at the lips
-  const xF = xL + 20 + t; // tube front
-  const rT = 40; // sized radius
-  const draw = (x: number) => smooth(clamp((x - xL) / 60, 0, 1));
-  const oR = (x: number) => lerp(ro, rT, draw(x));
-  const A = ro * ro - ri * ri;
-  const iR = (x: number) => Math.sqrt(oR(x) ** 2 - A * lerp(1, 0.86, draw(x)));
-  const mR = (x: number) => Math.sqrt(iR(x) ** 2 + (oR(x) ** 2 - iR(x) ** 2) * ((rl * rl - ri * ri) / A));
+  const { cy, t, xL, ro, ri, rl, xF, rT, oR, iR, mR } = tubeFrame(p);
   const xs = Array.from({ length: 22 }, (_, i) => xL + ((Math.min(xF, 780) - xL) * i) / 21);
   const layer = (f: (x: number) => number, g: (x: number) => number, s: 1 | -1) => [...xs.map((x) => P(x, cy - s * f(x))), ...xs.map((x) => P(x, cy - s * g(x))).reverse()];
   const shapes: Shape[] = [];
@@ -599,27 +479,8 @@ function tubeCoextrusionScene(p: number): Scene {
 // ───────────────────────────── transfer moulding ─────────────────────────────
 
 function transferMoldingScene(p: number): Scene {
-  const c = 330;
-  const run = ramp(p, 0.14, 0.56);
-  const push = Math.min(1, run / transferFlow.filled);
-  const cure = ramp(p, 0.56, 0.8);
-  const open = smooth(ramp(p, 0.82, 0.94));
-  const potW = 132;
-  const potBot = 128;
-  const h0 = 66;
-  const cavA = 78 * 46 * 2 - 2 * 14 * 46;
-  const runA = 10 * 62 + 6 * 200;
-  const hEnd = h0 - (cavA + runA) / potW; // volume constancy in the pot
-  const h = lerp(h0, hEnd, push);
-  const moved = (h0 - h) * potW;
-  const cavU = clamp((moved - runA) / cavA, 0, 1);
-  const yPl = potBot - h;
-  const yRam = p < 0.14 ? potBot - lerp(99, 79, ramp(p, 0, 0.06)) + (79 - h0) * smooth(ramp(p, 0.06, 0.14)) : yPl;
-  const lift = open * 30;
-  const drop = open * 34;
+  const { c, run, push, cure, open, potW, potBot, h0, h, cavU, yPl, yRam, lift, drop, cavs, pins, half, at } = transferFrame(p);
   const colour = mix([217, 160, 102], [168, 106, 58], smooth(cure));
-  const cavs = [-1, 1].map((s) => rect(s < 0 ? c - 152 : c + 74, 196, 78, 46));
-  const pins = [-1, 1].map((s) => rect(s < 0 ? c - 120 : c + 106, 196, 14, 46));
   const shapes: Shape[] = [
     // plunger
     box(c - potW / 2 + 1, yRam - 34 - lift * 1.6, potW - 2, 34, 'tool', { stroke: 'edge', w: 1.1 }),
@@ -643,8 +504,6 @@ function transferMoldingScene(p: number): Scene {
     const w = (potW * h0) / hc;
     shapes.push(box(c - w / 2, potBot - hc, w, hc, colour, { stroke: 'edge', w: 0.9 }));
   } else shapes.push(box(c - potW / 2, yPl - lift, potW, h, colour, { stroke: 'edge', w: 0.8 }));
-  const half = [P(0, 128), P(5, 128), P(5, 190), P(100, 190), P(100, 196), P(152, 196), P(152, 242), P(74, 242), P(74, 196), P(0, 196)];
-  const at = (s: 1 | -1) => (q: Pt) => P(c + s * q.x, q.y);
   if (run > 0 && run < 1) shapes.push(...([1, -1] as const).flatMap((s) => liquid(transferFlow, run, [half.map(at(s))], colour, { stroke: MELT_EDGE, map: at(s) })), box(c - 1.5, potBot - 1, 3, Math.min(62, 62 * (run / 0.09)), colour));
   else if (run >= 1) shapes.push(box(c - 5, potBot - lift, 10, open > 0 ? 40 : 62, colour, { stroke: 'edge', w: 0.7 }), box(c - 100, 190 + drop * 0.4, 200, 6, colour, { stroke: 'edge', w: 0.7 }), ...cavs.map((q) => poly(q.map((v) => P(v.x, v.y + drop * 0.4)), colour, { stroke: 'edge', w: 0.9 })));
   shapes.push(...pins.map((q) => poly(q.map((v) => P(v.x, v.y + drop * 0.4)), 'brass', { stroke: 'edge', w: 0.8 })));
@@ -680,25 +539,7 @@ function transferMoldingScene(p: number): Scene {
 // ───────────────────────────── calendering ─────────────────────────────
 
 function calenderingScene(p: number): Scene {
-  const R = 36;
-  const g1 = 13;
-  const g2 = 8;
-  const g3 = 4.6;
-  const x2 = 196;
-  const c1 = P(x2 - 2 * R - g1, 74);
-  const c2 = P(x2, 74);
-  const c3 = P(x2, 74 + 2 * R + g2);
-  const c4 = P(x2, c3.y + 2 * R + g3);
-  const yOut = c4.y + R + g3 / 2;
-  const v = p * 620; // exit sheet travel
-  const wrap2 = arcPts(c2.x, c2.y, R + g2 / 2, Math.PI, Math.PI / 2, 14);
-  const wrap3 = arcPts(c3.x, c3.y, R + g2 / 2, -Math.PI / 2, Math.PI / 2, 22);
-  const wrap4 = arcPts(c4.x, c4.y, R + g3 / 2, -Math.PI / 2, (-3 * Math.PI) / 2, 22);
-  const xW = 660;
-  const L = 560;
-  const rW = Math.sqrt(16 * 16 + (v * g3) / Math.PI); // wound roll grows with the web area
-  const yW = yOut - rW;
-  const out = [P(c4.x, yOut), P(xW, yOut)];
+  const { R, g1, g2, g3, x2, c1, c2, c3, c4, yOut, v, wrap2, wrap3, wrap4, xW, rW, yW, out } = calenderFrame(p);
   const shapes: Shape[] = [
     // kneaded feed and the bank above the first nip
     poly([P(c1.x + 24, 46), P(c1.x + 34, 38), P((c1.x + c2.x) / 2, 35), P(c2.x - 34, 38), P(c2.x - 24, 46), P(c2.x - 32, 58), P(c2.x - R, 74), P(c1.x + R, 74), P(c1.x + 32, 58)], 'polymelt', { stroke: 'edge', w: 0.9 }),
@@ -734,7 +575,6 @@ function calenderingScene(p: number): Scene {
     txt(440, 196, 'Chill rolls', 'middle', 'note'),
     txt(xW, yOut + 22, 'Winder', 'middle', 'note'),
   );
-  void L;
   return {
     shapes,
     view: 'Side view, inverted-L four-roll calender',
@@ -753,32 +593,8 @@ function calenderingScene(p: number): Scene {
 // ───────────────────────────── potting ─────────────────────────────
 
 function pottingScene(p: number): Scene {
-  const run = ramp(p, 0.06, 0.48);
-  const pour = Math.min(1, run / pottingFlow.filled);
-  const degas = ramp(p, 0.59, 0.76);
-  const cure = smooth(ramp(p, 0.78, 1));
-  const bell = smooth(ramp(p, 0.5, 0.59)) - smooth(ramp(p, 0.77, 0.87)); // vacuum bell comes down and goes up
-  const ladle = -78 * (1 - smooth(ramp(p, 0, 0.055)) + smooth(ramp(p, 0.46, 0.52)));
-  const x0 = 200;
-  const x1 = 500;
-  const yB = 264;
-  const yT = 96;
-  const core = [P(270, 232), P(270, 138), P(290, 138), P(290, 152), P(410, 152), P(410, 138), P(430, 138), P(430, 232), P(410, 232), P(410, 218), P(290, 218), P(290, 232)];
-  const A = (x1 - x0) * 148;
-  const solidA = polygonArea(core);
-  // level by volume: the component displaces resin
-  let lvl = yB;
-  let lo = yT;
-  let hi = yB;
-  for (let i = 0; i < 26; i++) {
-    const m = (lo + hi) / 2;
-    const free = (yB - m) * (x1 - x0) - polygonArea(clipBelow(core, m));
-    if (free > (A - solidA) * pour) lo = m;
-    else hi = m;
-  }
-  lvl = (lo + hi) / 2;
+  const { run, pour, degas, cure, bell, ladle, x0, x1, yB, yT, core, lvl, calm } = pottingFrame(p);
   const col = mix([233, 205, 140], [186, 140, 78], cure);
-  const calm = smooth(ramp(p, 0.48, 0.54)); // the last ripples die away
   // the resin closes over the component; it creeps between the windings up to its level
   const wet = (r: [number, number, number, number]): Shape[] => (lvl < r[1] + r[3] - 0.5 && pour > 0 ? [box(r[0], Math.max(r[1], lvl), r[2], r[1] + r[3] - Math.max(r[1], lvl), col)] : []);
   const shapes: Shape[] = [
@@ -841,17 +657,7 @@ function pottingScene(p: number): Scene {
 // ───────────────────────────── fibre melt spinning ─────────────────────────────
 
 function fiberSpinningScene(p: number): Scene {
-  const t = p * 60;
-  const cx = 190;
-  const yS = 92;
-  const yF = 190; // freeze line
-  const yG = 268;
-  const n = 7;
-  const vRatio = 18;
-  // velocity grows to the take-up speed at the freeze line, d ∝ 1/√v
-  const vel = (y: number) => (y >= yF ? 1 : lerp(1 / vRatio, 1, smooth(clamp((y - yS) / (yF - yS), 0, 1)) ** 1.6));
-  const dia = (y: number) => 7 / Math.sqrt(vel(y) * vRatio);
-  const ys = Array.from({ length: 24 }, (_, i) => yS + ((yG - yS) * i) / 23);
+  const { t, cx, yS, yF, yG, n, vRatio, dia, ys, gA, gB, v1, DR, path1, bob, rB } = spinningFrame(p);
   const shapes: Shape[] = [
     ...hopper(62, 34, 44, 28, p * 2),
     box(20, 34, 112, 26, 'die', { stroke: 'edge' }),
@@ -870,17 +676,7 @@ function fiberSpinningScene(p: number): Scene {
   for (let i = 0; i < 6; i++) shapes.push(...flow([P(64, 104 + i * 14), P(140, 104 + i * 14)], t * 14, { stroke: 'velocity', gap: 20 }));
   shapes.push(box(44, 96, 14, 88, 'frame', { stroke: 'edge' }), line([P(128, yF), P(256, yF)], 'force', 1, { dash: '4 3' }), txt(262, yF + 4, 'freeze line', 'start', 'note'));
   // godets and draw zone
-  const gA = P(cx + 24, yG);
-  const gB = P(430, 150);
-  const gC = P(430, 226);
-  const v1 = t * 22;
-  const DR = 3;
-  const path1 = [P(cx, yG - 10), ...arcPts(gA.x, gA.y, 24, Math.PI, Math.PI / 2, 8), P(330, yG + 24), ...arcPts(340, yG, 24, Math.PI / 2, -0.9, 10), ...arcPts(gB.x, gB.y, 24, Math.PI + 0.5, TAU + 0.3, 12)];
-  const path2 = [...arcPts(gB.x, gB.y, 24, 0.3, 0.3, 1), ...arcPts(gC.x, gC.y, 24, -0.2, Math.PI + 0.1, 12).slice(0, 4)];
-  void path2;
   shapes.push(line(path1, '#6f979e', 3.2));
-  const bob = P(612, 196);
-  const rB = Math.sqrt(18 * 18 + v1 * DR * 0.9 * 1.1);
   shapes.push(line([P(gB.x + 24 * Math.cos(0.3 - 1.4), gB.y + 24 * Math.sin(0.3 - 1.4)), P(bob.x - 6, bob.y - rB)], '#6f979e', 1.8));
   shapes.push(
     ...roll(gA, 22.5, -v1 / 22.5 / DEG, { neck: 6 }),
@@ -932,14 +728,7 @@ function clipScrew(x0: number, x1: number, y: number, R: number, t: number): Sha
 // ───────────────────────────── SMC / prepreg line ─────────────────────────────
 
 function prepregSmcScene(p: number): Scene {
-  const v = p * 640;
-  const y0 = 214;
-  const xE = 640;
-  const deg = (s: number, r: number) => s / r / DEG;
-  const rU = Math.sqrt(38 ** 2 - (v * 2.4) / Math.PI);
-  const rU2 = Math.sqrt(34 ** 2 - (v * 2.4) / Math.PI);
-  const tS = 13;
-  const rW = Math.sqrt(16 ** 2 + (v * 5) / Math.PI);
+  const { v, y0, xE, deg, rU, rU2, tS, rW, compX, thick } = smcFrame(p);
   const fibres = (x0: number, x1: number, y: number, h: number, seed: number): Shape[] => {
     const out: Shape[] = [];
     const n = Math.round((x1 - x0) / 5);
@@ -957,8 +746,6 @@ function prepregSmcScene(p: number): Scene {
     box(x - 28, y - 24, 48, 22, 'resin'),
     ...(label ? [txt(x - 4, y - 40, label, 'middle', 'note')] : []),
   ];
-  const compX = [452, 496, 540, 584];
-  const thick = (x: number) => lerp(24, tS, ramp(x, 440, 590));
   const shapes: Shape[] = [
     // lower film, paste, fibres
     line([P(62, y0 + 34 - 38 + 38 - rU + 4), P(94, y0)], 'velocity', 1.6),
@@ -1017,26 +804,8 @@ function prepregSmcScene(p: number): Scene {
 
 // ───────────────────────────── hand lay-up & spray-up ─────────────────────────────
 
-const HULL = (off: number): Pt[] => {
-  // open female mould surface, offset inwards (up) by `off`
-  const pts: Pt[] = [];
-  for (let i = 0; i <= 40; i++) {
-    const u = -1 + i / 20;
-    const x = 218 + u * (150 - off * 0.9 * Math.abs(u) ** 5);
-    const y = 118 + 132 * (1 - Math.abs(u) ** 3.2) - off;
-    pts.push(P(x, Math.min(y, 250 - off)));
-  }
-  return pts;
-};
-
 function handLayupScene(p: number): Scene {
-  const plies = 4;
-  const q = clamp((p - 0.1) / 0.8, 0, 1) * plies;
-  const k = Math.min(plies - 1, Math.floor(q));
-  const u = p < 0.1 ? 0 : p >= 0.9 ? 1 : q - k;
-  const tp = 5.5;
-  const lay = ramp(u, 0, 0.4);
-  const rollU = ramp(u, 0.45, 1);
+  const { plies, k, u, tp, lay, rollU, base, total, sx, sy, t, gunX } = layupFrame(p);
   const shapes: Shape[] = [
     poly([P(40, 118), ...HULL(0), P(396, 118), P(396, 284), P(40, 284)], 'die', { stroke: 'edge', w: 1.2 }),
     line(HULL(1), '#e8edf2', 3),
@@ -1048,7 +817,6 @@ function handLayupScene(p: number): Scene {
     const n = Math.max(2, Math.round(a.length * frac));
     return [...a.slice(0, n), ...b.slice(0, n).reverse()];
   };
-  const base = 2.5;
   for (let i = 0; i < plies; i++) {
     const done = i < k || p >= 0.9;
     const cur = i === k && p >= 0.1 && p < 0.9;
@@ -1061,7 +829,6 @@ function handLayupScene(p: number): Scene {
       shapes.push(line(HULL(o0 + tp * 0.5).slice(0, Math.max(2, Math.round(41 * frac))), 'fiber', 1.2, { dash: i % 2 ? '1.5 3' : '9 2' }));
     }
   }
-  const total = base + (k + (u >= 1 ? 1 : 1)) * tp;
   if (p >= 0.1 && p < 0.9) {
     const surf = HULL(total);
     if (rollU > 0) {
@@ -1077,10 +844,6 @@ function handLayupScene(p: number): Scene {
     }
   }
   // spray-up detail
-  const sx = 600;
-  const sy = 196;
-  const t = p * 22;
-  const gunX = sx + 40 * Math.sin(p * TAU * 3);
   shapes.push(
     box(470, 238, 262, 28, 'die2', { stroke: 'edge' }),
     ...(() => {
@@ -1129,28 +892,7 @@ function handLayupScene(p: number): Scene {
 // ───────────────────────────── vacuum bag / autoclave ─────────────────────────────
 
 function vacuumBagScene(p: number): Scene {
-  const vac = smooth(ramp(p, 0.1, 0.3));
-  const auto = smooth(ramp(p, 0.3, 0.46));
-  const hold = ramp(p, 0.46, 0.82);
-  const x0 = 130;
-  const x1 = 500;
-  const yT = 232;
-  const n = 8;
-  const vf0 = 0.5;
-  const vf1 = 0.62;
-  const cons = clamp(0.35 * vac + 0.65 * smooth(ramp(p, 0.34, 0.66)), 0, 1);
-  const vf = lerp(vf0, vf1, cons);
-  const t0 = 8.6;
-  const t = (t0 * vf0) / vf; // fibre volume is constant, resin bleeds out
-  const H = n * t;
-  const bleed = 1 - (H - n * t0 * vf0) / (n * t0 * (1 - vf0));
-  const loose = (1 - vac) * 34;
-  const yL = yT - H;
-  const bag: Pt[] = [P(x0 - 64, yT), P(x0 - 40, yT - 4 - loose * 0.4), ...Array.from({ length: 21 }, (_, i) => {
-    const u = i / 20;
-    return P(lerp(x0 - 8, x1 + 8, u), yL - 14 - loose * (0.75 + 0.25 * Math.sin(u * 19)) * Math.sin(Math.PI * clamp(u * 1.06 - 0.03, 0.02, 0.98)) ** 0.5);
-  }), P(x1 + 40, yT - 4 - loose * 0.4), P(x1 + 64, yT)];
-  const T = p < 0.3 ? 25 : p < 0.5 ? lerp(25, 177, ramp(p, 0.3, 0.5)) : p < 0.82 ? 177 : lerp(177, 40, ramp(p, 0.82, 1));
+  const { vac, auto, hold, x0, x1, yT, n, vf0, vf, t0, t, H, bleed, yL, bag, T, pArrow, pc } = bagFrame(p);
   const shapes: Shape[] = [
     box(40, yT, 560, 34, 'die', { stroke: 'edge', w: 1.2 }),
     ...(T > 60 ? [box(40, yT, 560, 34, 'heat', { op: ((T - 25) / 152) * 0.2 })] : []),
@@ -1177,7 +919,6 @@ function vacuumBagScene(p: number): Scene {
     line([P(460, bag[18].y - 18), P(460, 46), P(640, 46)], '#a7c7d9', 2.6),
   );
   if (vac > 0) shapes.push(...flow([P(460, bag[18].y - 18), P(460, 46), P(640, 46)], p * 900, { stroke: 'velocity', gap: 24 }));
-  const pArrow = 12 + 14 * vac + 34 * auto;
   if (vac > 0.05) for (let i = 0; i < 7; i++) {
     const x = 150 + i * 48;
     const b = bag[2 + Math.round(((x - x0 + 8) / (x1 - x0 + 16)) * 20)];
@@ -1196,7 +937,6 @@ function vacuumBagScene(p: number): Scene {
   const gy = 236;
   const X = (u: number) => gx + 108 * u;
   const Tc = (u: number) => (u < 0.3 ? 25 : u < 0.5 ? lerp(25, 177, ramp(u, 0.3, 0.5)) : u < 0.82 ? 177 : lerp(177, 40, ramp(u, 0.82, 1)));
-  const pc = (u: number) => 0.1 * smooth(ramp(u, 0.1, 0.3)) + 0.6 * smooth(ramp(u, 0.3, 0.46));
   shapes.push(
     line([P(gx, gy - 132), P(gx, gy), P(gx + 112, gy)], 'ink', 1),
     line(Array.from({ length: 51 }, (_, i) => P(X(i / 50), gy - Tc(i / 50) * 0.66)), 'heat', 1.6),
@@ -1231,20 +971,7 @@ function vacuumBagScene(p: number): Scene {
 // ───────────────────────────── filament winding ─────────────────────────────
 
 function filamentWindingScene(p: number): Scene {
-  const cy = 186;
-  const R = 62;
-  const x0 = 130;
-  const x1 = 600;
-  const L = x1 - x0;
-  const turnsPerPass = 2.35;
-  const passes = 12 * p;
-  const th = passes * turnsPerPass * TAU;
-  const carr = (q: number) => {
-    const m = mod(q, 2);
-    const s = m < 1 ? m : 2 - m;
-    return x0 + L * (s < 0.04 ? (s * s) / 0.08 : s > 0.96 ? 1 - ((1 - s) * (1 - s)) / 0.08 : s);
-  };
-  const alpha = Math.atan((TAU * R * turnsPerPass) / L) / DEG;
+  const { cy, R, x0, x1, L, turnsPerPass, passes, th, carr, alpha, xc, dir } = windingFrame(p);
   const shapes: Shape[] = [
     box(40, cy - 9, 680, 18, 'steel', { cyl: 'x', stroke: 'edge' }),
     ...[-1, 1].map((s) => poly([P(s < 0 ? x0 : x1, cy - R), ...arcPts(s < 0 ? x0 : x1, cy, R, -Math.PI / 2, s < 0 ? (-3 * Math.PI) / 2 : Math.PI / 2, 14).map((q) => P((s < 0 ? x0 : x1) + (q.x - (s < 0 ? x0 : x1)) * 0.42, q.y)), P(s < 0 ? x0 : x1, cy + R)], 'frame', { stroke: 'edge', cyl: 'x' })),
@@ -1268,8 +995,6 @@ function filamentWindingScene(p: number): Scene {
   seg.push(P(carr(passes), cy - R));
   flush(1);
   shapes.push(clipTo(rect(x0, cy - R, L, 2 * R), bands), box(x0, cy - R, L, 2 * R, '#ffffff', { cyl: 'x', op: 0.32 }));
-  const xc = carr(passes);
-  const dir = mod(passes, 2) < 1 ? 1 : -1;
   shapes.push(
     // carriage, bath, creel
     box(60, 34, 640, 7, 'steel', { stroke: 'edge' }),
@@ -1304,13 +1029,7 @@ function filamentWindingScene(p: number): Scene {
 // ───────────────────────────── pultrusion ─────────────────────────────
 
 function pultrusionScene(p: number): Scene {
-  const y = 150;
-  const v = p * 420;
-  const deg = (s: number, r: number) => s / r / DEG;
-  const t = 9; // half thickness of the profile
-  const x0 = 330;
-  const x1 = 486;
-  const rov = [-3, -2, -1, 0, 1, 2, 3];
+  const { y, v, deg, t, x0, x1, rov, yd, cureAt, cyc, sawing, xSaw, xEnd, st, pullerX } = pultrusionFrame(p);
   const shapes: Shape[] = [];
   // creels
   rov.forEach((i) => {
@@ -1319,7 +1038,6 @@ function pultrusionScene(p: number): Scene {
   });
   shapes.push(box(90, y - 40, 5, 80, 'steel', { stroke: 'edge' }));
   // resin bath: rovings dip under two bars
-  const yd = 196;
   shapes.push(
     poly([P(118, 168), P(130, 222), P(250, 222), P(262, 168), P(254, 168), P(244, 214), P(136, 214), P(126, 168)], 'steel', { stroke: 'edge' }),
     poly([P(128, 178), P(136, 214), P(244, 214), P(252, 178)], 'resin'),
@@ -1331,15 +1049,7 @@ function pultrusionScene(p: number): Scene {
     poly([P(268, y + 30), P(282, y + 30), P(300, y + 11), P(300, y + 8), P(268, y + 14)], 'die2', { stroke: 'edge' }),
   );
   // die and profile
-  const cureAt = (x: number) => 1 / (1 + Math.exp(-(x - 404) / 13));
   const grad = { g: 'lin' as const, a: P(x0, 0), b: P(x1, 0), stops: [0, 0.25, 0.4, 0.5, 0.6, 0.8, 1].map((f) => { const c = cureAt(lerp(x0, x1, f)); return [f, `rgb(${Math.round(lerp(226, 150, c))} ${Math.round(lerp(201, 112, c))} ${Math.round(lerp(143, 62, c))})`] as [number, string]; }) };
-  const cutPeriod = 150;
-  const xSaw0 = 690;
-  const cyc = mod(v, cutPeriod);
-  const sawing = cyc > 96;
-  const xSaw = sawing ? 672 + (cyc - 96) : lerp(726, 672, smooth(clamp(cyc / 60, 0, 1)));
-  void xSaw0;
-  const xEnd = 672 + cyc + (sawing ? 0 : 54);
   shapes.push(
     poly(rect(x0, y - t, Math.min(780, Math.max(xEnd, 700)) - x0, 2 * t), grad, { stroke: 'edge', w: 1 }),
     ...[-5, -1.7, 1.7, 5].map((d) => line([P(x0, y + d), P(780, y + d)], 'fiber', 0.9, { op: 0.7 })),
@@ -1351,11 +1061,6 @@ function pultrusionScene(p: number): Scene {
     ...(cyc < 96 ? [box(672 + cyc + 54, y - t - 1, 5, 2 * t + 2, 'var(--t-sheet)')] : []),
   );
   // reciprocating pullers, hand over hand: while one grips and pulls, the other returns
-  const st = 44;
-  const pullerX = (base: number, ph: number) => {
-    const u = mod(v / st / 2 + ph, 1);
-    return base + (u < 0.5 ? u * 2 * st : (1 - smooth((u - 0.5) * 2)) * st);
-  };
   const puller = (base: number, ph: number): Shape[] => {
     const grip = mod(v / st / 2 + ph, 1) < 0.5;
     const x = pullerX(base, ph);

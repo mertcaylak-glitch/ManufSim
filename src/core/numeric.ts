@@ -3,6 +3,8 @@
 export const DEG = Math.PI / 180;
 
 export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+/** eˣ that stays a finite number: the pressure of a friction hill grows without limit for a very wide and thin part. */
+export const finiteExp = (x: number) => Math.exp(Math.min(x, 600));
 
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 

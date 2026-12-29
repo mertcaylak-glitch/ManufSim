@@ -7,7 +7,7 @@ import { coneFlow } from '../../core/flowField';
 import { fmt, fmtScaled, scaleForce } from '../../core/format';
 import { clamp, lerp } from '../../core/numeric';
 import { rect, type Fill, type Scene, type Shape } from '../../core/shapes';
-import { P, TAU, axis, box, circ, clipTo, flow, inset, lead, line, place, poly, scaleBar, txt, vec } from '../../core/tech';
+import { P, TAU, axis, box, circ, clipTo, flow, inset, labelWidth, lead, line, place, poly, scaleBar, txt, vec } from '../../core/tech';
 import { forceAt, type ExtrusionParams, type ExtrusionSolution } from './physics';
 import { VIEW, hFrame, hScene, impactFrame, lateralFrame, type HFrame, type HScene } from './scene';
 
@@ -196,7 +196,10 @@ function horizontal(p: ExtrusionParams, sol: ExtrusionSolution, sc: HScene, f: H
   // dimensions, speeds
   const xv = Math.min(xF, X1) - 12;
   const yv = cy + (sc.type === 'indirect' ? sc.halfC : port) + 18;
-  if (xF - xe > 60) g.push(vec(P(xv - 50, yv), P(xv, yv), 'velocity'), txt(xv - 56, yv + 4, `${sc.type === 'indirect' ? `${fmt(sol.R - 1, 3)}` : fmt(sol.R, 3)} × ram speed`, 'end'));
+  const vText = `${sc.type === 'indirect' ? `${fmt(sol.R - 1, 3)}` : fmt(sol.R, 3)} × ram speed`;
+  const clear = sc.type === 'indirect' ? sc.xDieStart + 40 : xe + 18; // end of the container or face of the die
+  // the text stands behind the arrow, or below it as long as the product is short
+  if (xv - 50 > clear + 4) g.push(vec(P(xv - 50, yv), P(xv, yv), 'velocity'), xv - 56 - labelWidth(vText) > clear + 4 ? txt(xv - 56, yv + 4, vText, 'end') : txt(xv - 50, yv + 17, vText, 'start'));
   if (progress > 0.001 && !sc.flatDie && sc.type === 'direct') g.push(lead(P((xNose + xe) / 2, cy - (rNose + port) / 2 - 12), P(xe + 64, cy - outer + 6), `Conical die, 2α = ${fmt(2 * p.alpha, 3)}°`, 'start'));
   return g;
 }
@@ -231,7 +234,7 @@ export function extrusionDrawing(p: ExtrusionParams, sol: ExtrusionSolution, pro
       poly([P(cx - f.punchHalf, f.yPunchTip - 24), P(cx + f.punchHalf, f.yPunchTip - 24), P(cx + f.punchHalf, f.yPunchTip - 2), P(cx + f.punchHalf - 3, f.yPunchTip), P(cx - f.punchHalf + 3, f.yPunchTip), P(cx - f.punchHalf, f.yPunchTip - 2)], 'tool', { stroke: 'edge', w: 1.1 }),
       box(cx - f.punchHalf * 0.72, f.yPunchTip - 424, f.punchHalf * 1.44, 400, 'steel', { cyl: 'y', stroke: 'edge' }),
       axis(P(cx, -100), P(cx, 300)),
-      vec(P(cx + f.cavHalf + 34, top - 70), P(cx + f.cavHalf + 34, top - 26), 'force', undefined, 2.4),
+      vec(P(cx, -56), P(cx, -12), 'force', undefined, 2.4),
       ...(progress > 0.05 ? [vec(P(cx - f.cavHalf - 16, top - 30), P(cx - f.cavHalf - 16, top - 30 - 40), 'velocity'), txt(cx - f.cavHalf - 24, top - 46, `${fmt(f.R, 3)} × punch travel`, 'end')] : []),
     );
     return {
@@ -257,8 +260,8 @@ export function extrusionDrawing(p: ExtrusionParams, sol: ExtrusionSolution, pro
       box(xR, y0, f.xFace - xR, Math.max(6, topPort - y0), 'tool2', { stroke: 'edge', w: 1.1 }),
       ...f.ports.slice(1).map((q) => box(xR, yBot + q.dy + q.half, f.xFace - xR, 4, 'tool', { stroke: 'edge' })),
       box(xL, f.yBilletTop, 2 * halfH0, Math.max(0, yBot - f.yBilletTop), o.strain ? eCol(o, 0) : o.work, { stroke: 'edge' }),
-      // stagnant corner
-      poly([P(xL, yBot), P(xL, yBot - halfH0 * 0.9), P(xL + halfH0 * 0.9, yBot)], 'shade', { op: 0.45 }),
+      // stagnant corner, as far as the billet reaches
+      ...(yBot - f.yBilletTop > 0.5 ? [clipTo(rect(xL, f.yBilletTop, 2 * halfH0, yBot - f.yBilletTop), [poly([P(xL, yBot), P(xL, yBot - halfH0 * 0.9), P(xL + halfH0 * 0.9, yBot)], 'shade', { op: 0.45 })])] : []),
       ...f.markersBillet.filter((y) => y > f.yBilletTop + 1 && y < topPort - 4).map((y) => line([P(xL + 1, y), P(xR - 1, y)], 'shade', 0.9, { op: 0.6 })),
       ...f.ports.flatMap((q) => [
         box(xR, yBot + q.dy - q.half, Math.max(0, Math.min(760, f.front) - xR), 2 * q.half, o.strain ? eCol(o, sol.eps) : o.work, { stroke: 'edge' }),
@@ -268,7 +271,7 @@ export function extrusionDrawing(p: ExtrusionParams, sol: ExtrusionSolution, pro
       box(xL + 0.7, f.yBilletTop - 14, 2 * halfH0 - 1.4, 14, 'tool', { stroke: 'edge' }),
       box(cx - halfH0 * 0.7, f.yBilletTop - 14 - f.ramLen - 60, halfH0 * 1.4, f.ramLen + 60, 'steel', { cyl: 'y', stroke: 'edge' }),
       axis(P(cx, -50), P(cx, yBot + 36)),
-      vec(P(cx + halfH0 + 30, y0 - 50), P(cx + halfH0 + 30, y0 - 8), 'force', undefined, 2.4),
+      vec(P(cx, f.yBilletTop - f.ramLen - 62), P(cx, f.yBilletTop - f.ramLen - 20), 'force', undefined, 2.4),
       vec(P(f.xFace + 60, topPort - 14), P(f.xFace + 110, topPort - 14), 'velocity'),
       txt(f.xFace + 116, topPort - 10, `${fmt(f.R, 3)} × ram speed`, 'start'),
     ];

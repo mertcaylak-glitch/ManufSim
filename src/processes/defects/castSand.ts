@@ -17,19 +17,24 @@ const g = gating(46, YP + 12, 12, 112);
 const penCast = (): Casting => casting('pen', () => ({ x0: 8, y0: 40, w: 352, h: 228, metal: [BLOCK, g.metal], air: [g.air] }));
 
 /** Metal that has run into the pores: needles of different height on the upper surface. */
-function needles(v: number): Pt[] {
+function needles(v: number, row = 0): Pt[] {
   const pts: Pt[] = [P(124, TOP + 2)];
   let x = 126;
   for (let i = 0; x < 330; i++) {
-    const w = 3.2 + 3.4 * hash(i, 31);
+    const w = 3.2 + 3.4 * hash(i, 31 + 7 * row);
     const swell = 0.35 + 0.65 * Math.sin(((x - 118) / 220) * Math.PI) ** 0.7;
-    const h = (6 + 20 * hash(i, 32) ** 1.4) * swell * v;
-    const lean = 2.4 * (hash(i, 33) - 0.5);
-    pts.push(P(x, TOP - 1.5 * v * hash(i, 34)), P(x + w * 0.28 + lean * 0.4, TOP - h * 0.62), P(x + w * 0.45 + lean, TOP - h), P(x + w * 0.72 + lean * 0.7, TOP - h * 0.7), P(x + w, TOP - 2 * v * hash(i, 35)));
+    const h = (6 + 20 * hash(i, 32 + 7 * row) ** 1.4) * swell * v;
+    const lean = 2.4 * (hash(i, 33 + 7 * row) - 0.5);
+    pts.push(P(x, TOP - 1.5 * v * hash(i, 34 + 7 * row)), P(x + w * 0.28 + lean * 0.4, TOP - h * 0.62), P(x + w * 0.45 + lean, TOP - h), P(x + w * 0.72 + lean * 0.7, TOP - h * 0.7), P(x + w, TOP - 2 * v * hash(i, 35 + 7 * row)));
     x += w;
   }
   return [...pts, P(332, TOP + 2)];
 }
+export const PEN = { YP, TOP, BLOCK, g, cast: penCast, needles };
+export const penPose = (p: number) => {
+  const u = ramp(p, 0.5, 0.92);
+  return { run: ramp(p, 0, 0.12), fill: ramp(p, 0.09, 0.36), v: 1 - (1 - ramp(p, 0.35, 0.52)) ** 2, u, cold: ramp(p, 0.9, 0.94), loose: ramp(p, 0.94, 1), solid: ramp(u, 0, 0.25) };
+};
 const COARSE = scatter(110, 78, 238, 50, 6.2, 5);
 
 /** Metal and sand at the scale of the grains: v = depth of the penetration 0..1, solid, loose = the sand falls off. */
@@ -61,13 +66,7 @@ function grainsView(good: boolean, wet: number, v: number, solid: number, loose:
 }
 
 export function penetration(p: number): Scene {
-  const run = ramp(p, 0, 0.12);
-  const fill = ramp(p, 0.09, 0.36);
-  const v = 1 - (1 - ramp(p, 0.35, 0.52)) ** 2;
-  const u = ramp(p, 0.5, 0.92);
-  const cold = ramp(p, 0.9, 0.94);
-  const loose = ramp(p, 0.94, 1);
-  const solid = ramp(u, 0, 0.25);
+  const { run, fill, v, u, cold, loose, solid } = penPose(p);
   const c = penCast();
   const col = (good: boolean): Shape[] => {
     const spikes = needles(v);
@@ -113,6 +112,13 @@ const gate = (dx: number) => gating(XC + dx, YS + 13, 13, D0, dx);
 const cavity = (dx: number): Pt[] => [...upper(dx), ...LOWER];
 const shiftCast = (dx: number): Casting => casting(`shift ${dx}`, () => ({ x0: 8, y0: 40, w: 366, h: 228, metal: [cavity(dx), gate(dx).metal], air: [gate(dx).air] }));
 
+export const MOVED = { YS, D0, D1, XC, SHIFT, upper, LOWER, gate, cavity, cast: shiftCast };
+/** Cope over (dy) and beside (dx) its place, pouring, freezing, shake-out. */
+export function shiftPose(p: number, good: boolean) {
+  const close = ramp(p, 0, 0.14);
+  return { close, dy: 19 * (1 - close) ** 2, dx: good ? 0 : SHIFT * smooth(ramp(p, 0.03, 0.125)), run: ramp(p, 0.17, 0.27), fill: ramp(p, 0.24, 0.46), u: ramp(p, 0.48, 0.9), cold: ramp(p, 0.88, 0.92), loose: smooth(ramp(p, 0.92, 1)) };
+}
+
 /** Half of the flask with its sand. */
 const half = (y0: number, y1: number, at: number): Shape[] => [
   box(MX0 + 7, y0, MX1 - MX0 - 14, y1 - y0, 'sand', { at: P(MX0, at) }),
@@ -144,16 +150,10 @@ function step(good: boolean, dx: number, dy: number, level: number, solid: numbe
 }
 
 export function moldShift(p: number): Scene {
-  const close = ramp(p, 0, 0.14);
-  const run = ramp(p, 0.17, 0.27);
-  const fill = ramp(p, 0.24, 0.46);
-  const u = ramp(p, 0.48, 0.9);
-  const cold = ramp(p, 0.88, 0.92);
-  const loose = smooth(ramp(p, 0.92, 1));
+  const { close, run, fill, u, cold, loose } = shiftPose(p, true);
   const col = (good: boolean): Shape[] => {
     // the cope comes down; without pins it lands beside its place
-    const dy = 19 * (1 - close) ** 2;
-    const dx = good ? 0 : SHIFT * smooth(ramp(p, 0.03, 0.125));
+    const { dx, dy } = shiftPose(p, good);
     const q = gate(good ? 0 : SHIFT);
     const cav = cavity(good ? 0 : SHIFT);
     const c = shiftCast(good ? 0 : SHIFT);

@@ -1,6 +1,10 @@
 import katex from 'katex';
 import { useMemo } from 'react';
 
+/** A number in scientific notation that carries an exponent (or a degree sign) of its own is set in parentheses first. */
+const POWER_OF_NUMBER = /(-?[\d.]+\\times10\^\{-?\d+\})(?=\s*\^(\\circ)?)/g;
+export const readable = (tex: string) => tex.replace(POWER_OF_NUMBER, (_, n: string, degree?: string) => (degree ? `{${n}}` : `(${n})`));
+
 /**
  * Renders inline or display TeX using KaTeX HTML output only (prevents any MathML/HTML double-layer overlap).
  * For block formulas, splits on `\\` and `\qquad` so each equation sits on its own clean row and never clips horizontally.
@@ -8,9 +12,9 @@ import { useMemo } from 'react';
 export function Tex({ tex, block = false }: { tex: string; block?: boolean }) {
   const lines = useMemo(() => {
     if (!block) {
-      return [katex.renderToString(tex, { throwOnError: false, displayMode: false, output: 'html' })];
+      return [katex.renderToString(readable(tex), { throwOnError: false, displayMode: false, output: 'html' })];
     }
-    return tex
+    return readable(tex)
       .split(/\\\\(?:\[[^\]]*\])?|,?\s*\\qquad\s*/g)
       .map((line) => line.trim())
       .filter(Boolean)

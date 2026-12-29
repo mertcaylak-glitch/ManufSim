@@ -5,9 +5,9 @@
 import { arcPts, type Pt } from '../../core/geometry2d';
 import { strainColor, strainScale } from '../../core/colormap';
 import { fmt, fmtScaled, scaleForce } from '../../core/format';
-import { clamp, lerp } from '../../core/numeric';
+import { clamp, finiteExp, lerp } from '../../core/numeric';
 import { rect, rotate, shift, type Fill, type Scene, type Shape } from '../../core/shapes';
-import { DEG, P, axis, box, circ, clipTo, dim, distribution, inset, lead, line, panel, place, poly, scaleBar, spring, txt, vec } from '../../core/tech';
+import { DEG, P, axis, box, circ, clipTo, dim, distribution, inset, labelWidth, lead, line, panel, place, poly, scaleBar, spring, txt, vec } from '../../core/tech';
 import type { ForgingKinematics, ForgingParams, ForgingState } from './index';
 import { PIERCE_NOSE, VIEW, type ForgingFrame, type ForgingScene } from './scene';
 
@@ -33,6 +33,12 @@ export interface ForgeDrawInput {
   hot: boolean;
 }
 
+/** Orbital forging: radius of the spherical seat about the apex of the die, and height of the slide above the apex, px. */
+const ORB_SEAT = 52;
+const ORB_SLIDE = 60;
+/** Lower face of the slide. */
+const slideFace = (f: ForgingFrame) => (f.orbital ? f.orbital.at.y - ORB_SLIDE : f.toolTop);
+
 /** Full scale of the strain colours: the end of the stroke. */
 export const forgingScale = (stEnd: ForgingState) => strainScale(stEnd.epsEffective);
 
@@ -54,7 +60,8 @@ function partGrid(outline: Pt[], nR = 4, nZ = 5): Shape[] {
 
 function machine(d: ForgeDrawInput): Shape[] {
   const { p, f, fEnd, kin, sc } = d;
-  const top = f.toolTop;
+  const top = slideFace(f);
+  const top0 = d.top0 - (f.toolTop - top);
   const out: Shape[] = [];
   const wide = sc.col - 178; // wide parts stand between columns set further apart
   const col = (x: number): Shape => box(x - 13, -44, 26, 306, 'steel', { cyl: 'y', stroke: 'edge' });
@@ -105,18 +112,20 @@ function machine(d: ForgeDrawInput): Shape[] {
     return out;
   }
   // hydraulic: cylinder in the crown, piston rod, guided slide
-  const cylB = Math.min(34, d.top0 - slideH - 10);
+  const cylB = Math.min(34, top0 - slideH - 10);
   const stroke = fEnd.toolTop - d.top0;
   const [pMin, pMax] = [-48, cylB - 24];
-  // the piston moves with the slide; a stroke longer than the drawn cylinder is shortened
-  const yPist = stroke <= pMax - pMin ? top - d.top0 + clamp(d.top0 - slideH - 64, pMin, pMax - stroke) : lerp(pMin, pMax, clamp((top - d.top0) / stroke, 0, 1));
+  // the piston moves with the slide; the upper end of a cylinder for a long stroke lies above the picture
+  const fits = stroke <= pMax - pMin;
+  const yPist = top - top0 + (fits ? clamp(top0 - slideH - 64, pMin, pMax - stroke) : pMax - stroke);
+  const [yCap, yBore] = fits ? [-62, -52] : [-90, -90];
   out.push(
     box(cx - 162 - wide, top - slideH, 324 + 2 * wide, slideH, 'steel', { stroke: 'edge', w: 1.2 }),
-    poly([P(cx - 52, -62), P(cx + 52, -62), P(cx + 52, cylB), P(cx - 52, cylB)], 'die', { stroke: 'edge', w: 1.1 }),
-    box(cx - 36, -52, 72, cylB + 44, 'bg', { stroke: 'edge' }),
-    box(cx - 36, -52, 72, Math.max(0, yPist + 52), 'oil', { stroke: 'edge', w: 0.7 }),
-    box(cx - 35, yPist, 70, 14, 'steel', { stroke: 'edge' }),
-    box(cx - 21, yPist + 14, 42, Math.max(0, top - slideH - yPist - 14), 'steel', { cyl: 'y', stroke: 'edge' }),
+    poly([P(cx - 52, yCap), P(cx + 52, yCap), P(cx + 52, cylB), P(cx - 52, cylB)], 'die', { stroke: 'edge', w: 1.1 }),
+    box(cx - 36, yBore, 72, cylB - 8 - yBore, 'bg', { stroke: 'edge' }),
+    ...(yPist > yBore ? [box(cx - 36, yBore, 72, yPist - yBore, 'oil', { stroke: 'edge', w: 0.7 })] : []),
+    ...(yPist + 14 > yBore ? [box(cx - 35, yPist, 70, 14, 'steel', { stroke: 'edge' })] : []),
+    box(cx - 21, Math.max(yPist + 14, yBore), 42, Math.max(0, top - slideH - Math.max(yPist + 14, yBore)), 'steel', { cyl: 'y', stroke: 'edge' }),
     ...[-1, 1].map((q) => box(cx + q * (163 + wide) - 3, 44, 6, 118, 'brass', { stroke: 'edge' })),
   );
   return out;
@@ -155,7 +164,17 @@ export function forgingDrawing(d: ForgeDrawInput): Scene & { scale: string } {
   if (f.orbital) {
     const die = rotate(shift(f.orbital.die, f.orbital.at.x, f.orbital.at.y), f.orbital.at, f.orbital.tilt * DEG);
     const ax = rotate([P(cx, f.orbital.at.y - 66)], f.orbital.at, f.orbital.tilt * DEG)[0];
-    g.push(poly(die, 'tool', { stroke: 'edge', w: 1.2, at: f.orbital.at, rot: f.orbital.tilt }), axis(f.orbital.at, ax), axis(P(cx, f.orbital.at.y - 70), P(cx, f.orbital.at.y)));
+    // the die rocks about its apex in a spherical seat below the slide
+    const { x, y } = f.orbital.at;
+    const cap = [P(x - 38, y - 38), ...arcPts(x, y, ORB_SEAT, -Math.PI / 2 - 0.7, -Math.PI / 2 + 0.7, 24), P(x + 38, y - 38)];
+    const lip = 0.52;
+    g.push(
+      poly([P(x - 46, y - ORB_SLIDE), P(x + 46, y - ORB_SLIDE), ...arcPts(x, y, ORB_SEAT, -Math.PI / 2 + lip, -Math.PI / 2 - lip, 24)], 'brass', { stroke: 'edge', w: 1.1 }),
+      poly(rotate(cap, f.orbital.at, f.orbital.tilt * DEG), 'tool', { stroke: 'edge', w: 1.1, at: f.orbital.at, rot: f.orbital.tilt }),
+      poly(die, 'tool', { stroke: 'edge', w: 1.2, at: f.orbital.at, rot: f.orbital.tilt }),
+      axis(f.orbital.at, ax),
+      axis(P(cx, f.orbital.at.y - 70), P(cx, f.orbital.at.y)),
+    );
   }
   if (p.mode === 'flashless' || p.mode === 'closed' || p.mode === 'heading') {
     const yE = yAnvil + (p.mode === 'heading' ? 22 : 24);
@@ -174,7 +193,7 @@ export function forgingDrawing(d: ForgeDrawInput): Scene & { scale: string } {
     const from = p.mode === 'closed' || p.mode === 'flashless' ? beside : half;
     g.push(dim(P(cx - from - 2, yT), P(cx - from - 2, yB), from + 2 - beside - 12, ''), txt(xl + (left ? -5 : 5), (yT + yB) / 2 + 4, `h = ${fmt(h, 3)}`, left ? 'end' : 'start'));
   }
-  if (kin.inContact && st.F > 0) g.push(...[-1, 1].map((s) => vec(P(cx + s * 108, f.toolTop - 62), P(cx + s * 108, f.toolTop - 28), 'force', undefined, 2.4)));
+  if (kin.inContact && st.F > 0) g.push(...[-1, 1].map((s) => vec(P(cx + s * 108, slideFace(f) - 62), P(cx + s * 108, slideFace(f) - 28), 'force', undefined, 2.4)));
   if (kin.impactFlash > 0.15) g.push(...[-1, 1].flatMap((s) => [0, 1, 2].map((i) => line([P(cx + s * (f.contact.half + 12 + i * 7), f.contact.y - 7 - i * 2), P(cx + s * (f.contact.half + 12 + i * 7), f.contact.y + 7 + i * 2)], 'force', 1.3, { op: kin.impactFlash * (1 - i * 0.28) }))));
 
   // ── right-hand panels
@@ -192,7 +211,7 @@ export function forgingDrawing(d: ForgeDrawInput): Scene & { scale: string } {
   const base = Array.from({ length: n + 1 }, (_, i) => P(px + pw / 2 + (-1 + (2 * i) / n) * r0 * scale, 118));
   const val = base.map((_, i) => {
     const r = Math.abs(-1 + (2 * i) / n) * r0;
-    return kin.inContact ? (fric ? Yb * Math.exp((2 * p.mu * (r0 - r)) / h) : st.kf * st.Yf) : 0;
+    return kin.inContact ? (fric ? Yb * finiteExp((2 * p.mu * (r0 - r)) / h) : st.kf * st.Yf) : 0;
   });
   const body: Shape[] = [
     ...distribution(base, val, P(0, -1), 72 / pMax, 'force', 11),
@@ -235,6 +254,9 @@ export function forgingDrawing(d: ForgeDrawInput): Scene & { scale: string } {
   const capText = `press limit ${fmtScaled(scaleForce(cap))}`;
   // a limit below the final force leaves room under its line at the right, else over it at the left
   const capBelow = cap < stEnd.F;
+  // the force label steps aside where the line of the limit would strike it through
+  const struck = cap > 0 && X(uNow) > gx + 78 && Y(cap) > Y(FNow) - 22 && Y(cap) < Y(FNow) - 3;
+  const over = capBelow || X(uNow) - 14 - labelWidth(FText) > gx + 5 + labelWidth(capText);
   const chart: Shape[] = [
     box(px, 166, pw, 190, 'var(--panel)', { stroke: 'var(--border)' }),
     txt(px + 7, 179, 'Load–stroke diagram', 'start', 'note'),
@@ -245,7 +267,7 @@ export function forgingDrawing(d: ForgeDrawInput): Scene & { scale: string } {
     ...(cap ? [line([P(gx, Y(cap)), P(gx + gw, Y(cap))], 'force', 1.1, { dash: '6 3' }), capBelow ? txt(gx + gw, Y(cap) + 12, capText, 'end', 'note') : txt(gx + 5, Y(cap) - 5, capText, 'start', 'note')] : []),
     circ(P(X(uNow), Y(FNow)), 3.8, 'force'),
     // the curve rises to the right, so the space up and to the left of the point is free
-    ...(kin.inContact ? [X(uNow) > gx + 78 ? txt(X(uNow) - 6, Y(FNow) - 8, FText, 'end') : txt(gx + 6, Math.max(gy - gh, Math.min(Y(FNow) - 10, Y(d.curve[Math.min(d.curve.length - 1, Math.round(d.curve.length * 0.4))][1]) - 8)), FText, 'start')] : []),
+    ...(kin.inContact ? [struck ? (over ? txt(X(uNow) - 6, Y(cap) - 6, FText, 'end') : txt(X(uNow) + 8, Y(FNow) + 14, FText, 'start')) : X(uNow) > gx + 78 ? txt(X(uNow) - 6, Y(FNow) - 8, FText, 'end') : txt(gx + 6, Math.max(gy - gh, Math.min(Y(FNow) - 10, Y(d.curve[Math.min(d.curve.length - 1, Math.round(d.curve.length * 0.4))][1]) - 8)), FText, 'start')] : []),
     txt(gx + gw, gy + 14, `Δh = ${fmt(p.h0 - p.hf, 3)} mm`, 'end', 'note'),
     txt(gx, gy + 14, '0', 'middle', 'note'),
   ];

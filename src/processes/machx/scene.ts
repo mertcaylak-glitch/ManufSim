@@ -4,20 +4,15 @@
  * has been, tools are rigid, and rotation is tied to feed (taps advance one pitch per turn, gears roll in mesh).
  */
 import { arcPts, type Pt } from '../../core/geometry2d';
-import { EASE, timeline } from '../../core/kinematics';
 import { DEG, clamp, lerp } from '../../core/numeric';
 import { gearPts, rect, type Scene, type Shape } from '../../core/shapes';
 import { P, TAU, axis, box, chuck, circ, clipTo, dim, flow, inset, lead, line, mod, poly, roll, rotArrow, tailstock, txt, vec } from '../../core/tech';
 import { commaChips, helicalChip, latheTool, millingCutter } from '../../core/cutting';
+import { ENDM, FORM, GSHAPE, HOB, PROF, SAW, TAP, VBM, arborFrame, boringMillFrame, cy, endMillFrame, faceGroovingFrame, formMillingFrame, formToolFrame, gearShapingFrame, holeVariant, hobbingFrame, holeVariantsFrame, involuteGear, knurlingFrame, profileR, profilingFrame, rackGearFrame, reamingFrame, sawingFrame, shapeTl, tapFrame, tapTl, tri } from './frames';
 
 export const VW = 760;
 export const VH = 320;
-const cy = 138;
 const r3 = (v: number) => Number(v.toPrecision(3));
-const frac = (u: number) => u - Math.floor(u);
-/** Triangle wave 0…1…0 per unit (thread profile). */
-const tri = (u: number) => 1 - Math.abs(2 * frac(u) - 1);
-
 /** Scratch lines on a rotating bar (side view) between xa and xb. */
 function stripes(turns: number, R: (x: number) => number, xa: number, xb: number, yc = cy): Shape[] {
   if (xb - xa < 3) return [];
@@ -35,19 +30,9 @@ const spinMark = (x: number, yc = cy, r = 30): Shape[] => [
 
 // ───────────────────────────── profiling ─────────────────────────────
 
-export const PROF = { xa: 240, xb: 480, R0: 56 };
-/** Finished profile radius. */
-export function profileR(x: number): number {
-  const u = clamp((x - PROF.xa) / (PROF.xb - PROF.xa), 0, 1);
-  return 45 - 17 * Math.sin(Math.PI * u) ** 2 + 6 * Math.sin(2 * Math.PI * u) * u;
-}
-
 function profilingScene(p: number): Scene {
   const { xa, xb, R0 } = PROF;
-  const xT = lerp(xb, xa, p);
-  const R = (x: number) => (x >= xT && x >= xa && x <= xb ? profileR(x) : x > xb ? 50 : R0);
-  const turns = 9 * p;
-  const cutXs = Array.from({ length: 60 }, (_, i) => lerp(xT, xb, i / 59));
+  const { xT, R, turns, cutXs } = profilingFrame(p);
   const shapes: Shape[] = [
     axis(P(20, cy), P(640, cy)),
     box(98, cy - R0, Math.max(0, xT - 98), 2 * R0, 'work', { cyl: 'x', stroke: 'edge', w: 1.1 }),
@@ -66,7 +51,8 @@ function profilingScene(p: number): Scene {
     { k: 'vec', a: P(xT + 48, cy + 92), b: P(xT + 48, cy + 128), both: true, stroke: 'velocity' },
     txt(xT + 56, cy + 114, 'x feed', 'start', 'note'),
     ...spinMark(30),
-    lead(P(lerp(xa, xb, 0.35), cy + profileR(lerp(xa, xb, 0.35))), P(150, 262), 'Programmed contour x(z)', 'middle'),
+    // named as long as the tool has not reached that point
+    ...(xT > lerp(xa, xb, 0.45) ? [lead(P(lerp(xa, xb, 0.35), cy + profileR(lerp(xa, xb, 0.35))), P(150, 262), 'Programmed contour x(z)', 'middle')] : []),
   ];
   return {
     shapes,
@@ -84,24 +70,9 @@ function profilingScene(p: number): Scene {
 
 // ───────────────────────────── form tool ─────────────────────────────
 
-export const FORM = { xa: 280, w: 150, depth: 26, R0: 56 };
-export function formDepth(x: number): number {
-  const u = clamp((x - FORM.xa) / FORM.w, 0, 1);
-  return FORM.depth * Math.max(0, Math.sin(Math.PI * u)) ** 1.4 * (0.7 + 0.3 * Math.cos(2 * Math.PI * (u - 0.35)));
-}
-
 function formToolScene(p: number): Scene {
   const { xa, w, R0, depth } = FORM;
-  const plunge = clamp(p / 0.84, 0, 1) * depth;
-  const back = clamp((p - 0.88) / 0.12, 0, 1) * 26;
-  const turns = 10 * p;
-  const cut = (x: number) => Math.max(0, formDepth(x) - (depth - plunge));
-  const R = (x: number) => (x > xa && x < xa + w ? R0 - cut(x) : R0);
-  const xs = Array.from({ length: 81 }, (_, i) => xa + (w * i) / 80);
-  const bar = [P(98, cy - R0), ...xs.map((x) => P(x, cy - R(x))), P(520, cy - R0)];
-  const yT = cy + R0 - plunge + back;
-  const tool = [...xs.map((x) => P(x, yT + depth - formDepth(x))), P(xa + w, yT + depth + 30), P(xa, yT + depth + 30)];
-  const engaged = xs.filter((x) => cut(x) > 0.3).length / xs.length;
+  const { plunge, turns, cut, R, xs, bar, yT, tool, engaged } = formToolFrame(p);
   const shapes: Shape[] = [
     axis(P(20, cy), P(660, cy)),
     poly([...bar, ...bar.map((q) => P(q.x, 2 * cy - q.y)).reverse()], 'work', { cyl: 'x', stroke: 'edge', w: 1.1 }),
@@ -138,18 +109,9 @@ function formToolScene(p: number): Scene {
 // ───────────────────────────── face grooving ─────────────────────────────
 
 function faceGroovingScene(p: number): Scene {
-  const R0 = 66;
-  const xF = 420;
-  const r1 = 28;
-  const r2 = 46;
-  const D = 62;
-  const z = clamp(p / 0.86, 0, 1) * D;
-  const out = clamp((p - 0.9) / 0.1, 0, 1) * 80;
-  const turns = 8 * p;
-  const xT = xF - z + out;
+  const { R0, xF, r1, r2, D, z, out, turns, xT, fx } = faceGroovingFrame(p);
   const up = [P(98, cy - R0), P(xF, cy - R0), P(xF, cy - r2), P(xF - z, cy - r2), P(xF - z, cy - r1), P(xF, cy - r1), P(xF, cy), P(98, cy)];
   const a = turns * TAU;
-  const fx = 648;
   const shapes: Shape[] = [
     axis(P(20, cy), P(520, cy)),
     poly(up, 'work', { stroke: 'edge', w: 1.2 }),
@@ -195,15 +157,7 @@ function faceGroovingScene(p: number): Scene {
 // ───────────────────────────── knurling ─────────────────────────────
 
 function knurlingScene(p: number): Scene {
-  const R = 48;
-  const rk = 17;
-  const xa = 210;
-  const xb = 450;
-  const xT = lerp(xb, xa, p);
-  const press = clamp(p / 0.05, 0, 1);
-  const turns = 12 * p;
-  const deg = turns * 360;
-  const n = 34;
+  const { R, rk, xb, xT, press, turns, deg, n } = knurlingFrame(p);
   const zone = rect(xT, cy - R, Math.max(0, xb - xT), 2 * R);
   const lines: Shape[] = [];
   if (xb - xT > 1)
@@ -281,17 +235,7 @@ function knurlingScene(p: number): Scene {
 // ───────────────────────────── reaming ─────────────────────────────
 
 function reamingScene(p: number): Scene {
-  const cx = 250;
-  const top = 116;
-  const bot = 276;
-  const r0 = 33;
-  const r1 = 38;
-  const z = clamp(p / 0.82, 0, 1) * (bot - top + 22);
-  const back = clamp((p - 0.86) / 0.14, 0, 1) * (bot - top + 22);
-  const yT = top + z - back;
-  const cut = Math.min(bot, top + z);
-  const turns = 5 * p;
-  const ch = 10;
+  const { cx, top, bot, r0, r1, yT, cut, turns, ch } = reamingFrame(p);
   const flutes = Array.from({ length: 6 }, (_, i) => {
     const a = turns * TAU + (i * TAU) / 6;
     return Math.sin(a) > 0.05 ? [box(cx - (r1 - 3) * Math.cos(a) - 2.6 * Math.sin(a), -60, 5.2 * Math.sin(a) + 0.4, yT + 60 - ch * 0.4, '#3d4a5c', { op: 0.75 }), line([P(cx - (r1 - 3) * Math.cos(a) + 2.6 * Math.sin(a), -60), P(cx - (r1 - 3) * Math.cos(a) + 2.6 * Math.sin(a), yT - ch * 0.4)], 'bg', 0.8, { op: 0.6 })] : [];
@@ -341,19 +285,6 @@ function reamingScene(p: number): Scene {
 }
 
 // ───────────────────────────── tapping ─────────────────────────────
-
-const tapTl = timeline([
-  { name: 'tap in', share: 55, ease: EASE.linear },
-  { name: 'reverse', share: 45, ease: EASE.linear },
-]);
-export const TAP = { cx: 250, top: 96, holeDepth: 164, rm: 28, rM: 37, pitch: 12, zMax: 128 };
-
-export function tapFrame(p: number) {
-  const { zMax, pitch } = TAP;
-  const zIn = zMax * tapTl.u(p, 'tap in');
-  const z = zIn - (zMax + 30) * tapTl.u(p, 'reverse');
-  return { z, zCut: zIn, turns: z / pitch };
-}
 
 function tappingScene(p: number): Scene {
   const { cx, top, holeDepth, rm, rM, pitch } = TAP;
@@ -426,15 +357,9 @@ function tappingScene(p: number): Scene {
 
 // ───────────────────────────── end milling ─────────────────────────────
 
-export const ENDM = { y: 132, rc: 30, xa: 92, xb: 480 };
-
 function endMillScene(p: number): Scene {
   const { y, rc, xa, xb } = ENDM;
-  const x = lerp(xa - rc - 2, xb - 70, p);
-  const turns = 10 * p;
-  const a0 = turns * TAU;
-  const z = 4;
-  const slot = x > xa - rc ? [P(xa, y - rc), P(Math.max(xa, x), y - rc), ...arcPts(x, y, rc, -Math.PI / 2, Math.PI / 2, 20).filter((q) => q.x >= xa), P(Math.max(xa, x), y + rc), P(xa, y + rc)] : [];
+  const { x, turns, a0, z, slot } = endMillFrame(p);
   // feed marks: cusps left by successive teeth on the floor
   const marks: Shape[] = [];
   for (let s = x; s > xa - rc; s -= 13) marks.push(line(arcPts(s, y, rc - 1.5, -1.45, 1.45, 14).filter((q) => q.x >= xa), 'shade', 0.6, { op: 0.45 }));
@@ -499,25 +424,7 @@ function endMillScene(p: number): Scene {
 // ───────────────────────────── arbor cutters ─────────────────────────────
 
 function arborScene(p: number, kind: 'straddle' | 'slit'): Scene {
-  const r = kind === 'straddle' ? 62 : 78;
-  const d = kind === 'straddle' ? 34 : 52;
-  const xa = 70;
-  const xb = 400;
-  const top = 196;
-  const yC = top + d - r;
-  const A = Math.sqrt(r * r - (r - d) ** 2);
-  const x = lerp(xa - A - 4, xb + 6, p);
-  const turns = 5 * p;
-  const deg = -turns * 360;
-  const surf: Pt[] = [];
-  for (let i = 0; i <= 120; i++) {
-    const q = lerp(xa, xb, i / 120);
-    let y = top;
-    if (q <= x) y = top + d;
-    else if (q <= x + A) y = Math.min(top + d, yC + Math.sqrt(Math.max(0, r * r - (q - x) ** 2)));
-    surf.push(P(q, y));
-  }
-  const nT = kind === 'straddle' ? 14 : 26;
+  const { r, d, xa, xb, top, yC, A, x, turns, deg, surf, nT, sx, hw, sy, arb, cutters, collars, finished } = arborFrame(p, kind);
   const shapes: Shape[] = [
     box(40, 274, 400, 18, 'steel', { stroke: 'edge' }),
     box(xa, top, xb - xa, 78, 'work', { stroke: 'edge', w: 1 }),
@@ -531,15 +438,8 @@ function arborScene(p: number, kind: 'straddle' | 'slit'): Scene {
     txt(x, 310, 'A–A', 'middle', 'note'),
   ];
   // section A–A
-  const sx = 618;
   // the plane A–A moves with the cutter: before it meets the part, the part is only indicated
   const met = 0.22 + 0.78 * clamp((x - xa + 6) / 14, 0, 1);
-  const hw = 52;
-  const sy = 196;
-  const arb = sy + d - r;
-  const cutters: [number, number][] = kind === 'straddle' ? [[-hw - 20, 24], [hw - 4, 24]] : [[-4, 8]];
-  const collars: [number, number, number][] = kind === 'straddle' ? [[-hw + 4, 2 * hw - 8, 17], [-hw - 38, 18, 17], [hw + 20, 18, 17]] : [[-22, 18, 24], [4, 18, 24], [-62, 40, 17], [22, 40, 17]];
-  const finished = kind === 'straddle' ? hw - 4 : 4;
   const stock = kind === 'straddle' ? [P(sx - hw - 14, sy + d), P(sx - finished, sy + d), P(sx - finished, sy), P(sx + finished, sy), P(sx + finished, sy + d), P(sx + hw + 14, sy + d), P(sx + hw + 14, 274), P(sx - hw - 14, 274)] : [P(sx - hw - 14, sy), P(sx - 4, sy), P(sx - 4, sy + d), P(sx + 4, sy + d), P(sx + 4, sy), P(sx + hw + 14, sy), P(sx + hw + 14, 274), P(sx - hw - 14, 274)];
   shapes.push(
     box(sx - 100, 274, 200, 18, 'steel', { stroke: 'edge' }),
@@ -578,20 +478,14 @@ function arborScene(p: number, kind: 'straddle' | 'slit'): Scene {
 
 // ───────────────────────────── band sawing ─────────────────────────────
 
-export const SAW = { c: P(280, 164), r: 92, pitch: 13 };
-
 function sawingScene(p: number): Scene {
   const { c, r, pitch } = SAW;
-  const y = lerp(c.y - r - 6, c.y + r + 4, p); // tooth tips
-  const v = p * 1500;
-  const band = 15;
+  const { y, v, band, chord, cutPts } = sawingFrame(p);
   const teeth: Pt[] = [P(20, y - band), P(540, y - band)];
   const x0 = 20 - mod(v, pitch);
   const tp: Pt[] = [];
   for (let x = x0; x <= 545; x += pitch) tp.push(P(x, y - 6), P(x + pitch * 0.18, y), P(x + pitch * 0.3, y - 6.5), P(x + pitch * 0.6, y - 7));
   teeth.push(...tp.reverse());
-  const chord = Math.abs(y - c.y) < r ? 2 * Math.sqrt(r * r - (y - c.y) ** 2) : 0;
-  const cutPts = chord > 0 ? arcPts(c.x, c.y, r, Math.PI + Math.asin((c.y - y) / r), TAU - Math.asin((c.y - y) / r), 40) : y > c.y ? arcPts(c.x, c.y, r, 0, TAU, 50) : [];
   const shapes: Shape[] = [
     circ(c, r, 'work', { stroke: 'edge', w: 1.3 }),
     ...(cutPts.length ? [poly(cutPts, 'fresh', { stroke: 'edge', w: 0.8 }), clipTo(cutPts, Array.from({ length: 50 }, (_, i) => line([P(c.x - r, c.y - r + i * 4 - 2), P(c.x + r, c.y - r + i * 4 - 0.5)], 'shade', 0.5, { op: 0.4 })))] : []),
@@ -638,67 +532,9 @@ function sawingScene(p: number): Scene {
 
 // ───────────────────────────── gear shaping ─────────────────────────────
 
-const shapeTl = timeline([
-  { name: 'infeed', share: 12, ease: EASE.linear },
-  { name: 'generate', share: 88, ease: EASE.linear },
-]);
-export const GSHAPE = { Cb: P(250, 168), Ng: 30, Nc: 12, rp: 104, ha: 7.5, hf: 9 };
-
-export function gearShapeFrame(p: number) {
-  const { Ng, Nc, rp, ha, hf } = GSHAPE;
-  const rpc = (rp * Nc) / Ng;
-  const infeed = shapeTl.u(p, 'infeed');
-  const phiB = 2 * Math.PI * shapeTl.u(p, 'generate');
-  const phiC = (-phiB * Ng) / Nc;
-  return { rpc, infeed, phiB, phiC, centreDist: rp + rpc + (1 - infeed) * (ha + hf + 4) };
-}
-
-/** Involute-like tooth outline: base 0.5 pitch on the pitch circle, narrowing to the tip. */
-function involuteGear(c: Pt, N: number, rp: number, ha: number, hf: number, a0: number): Pt[] {
-  const step = TAU / N;
-  const out: Pt[] = [];
-  const half = (r: number) => step * (0.25 - ((r - rp) / (ha + hf)) * 0.21);
-  for (let i = 0; i < N; i++) {
-    const a = a0 + i * step;
-    for (const r of [rp - hf, rp - hf * 0.4, rp, rp + ha * 0.6, rp + ha]) out.push(P(c.x + r * Math.cos(a - half(r)), c.y + r * Math.sin(a - half(r))));
-    for (const r of [rp + ha, rp + ha * 0.6, rp, rp - hf * 0.4, rp - hf]) out.push(P(c.x + r * Math.cos(a + half(r)), c.y + r * Math.sin(a + half(r))));
-  }
-  return out;
-}
-
 function gearShapingScene(p: number): Scene {
-  const { Cb, Ng, Nc, rp, ha, hf } = GSHAPE;
-  const f = gearShapeFrame(p);
-  const ra = rp + ha;
-  const rf = rp - hf;
-  const step = TAU / Ng;
-  const depthOf = (k: number) => {
-    const psi = k * step;
-    const need = (TAU - psi) % TAU;
-    if (need <= f.phiB + 1e-9 && f.infeed >= 1 - 1e-9) return 1;
-    return k === 0 ? f.infeed : 0;
-  };
-  const blank: Pt[] = [];
-  const nS = 720;
-  for (let i = 0; i < nS; i++) {
-    const th = (i / nS) * TAU;
-    const k = Math.round(th / step) % Ng;
-    const off = Math.abs(th - Math.round(th / step) * step);
-    // space width: complement of the involute tooth
-    const dd = depthOf(k);
-    let r = ra;
-    const halfAt = (rr: number) => step * (0.25 + ((rr - rp) / (ha + hf)) * 0.21);
-    if (off < halfAt(ra)) {
-      const rr = rp + ((off / step - 0.25) / 0.21) * (ha + hf);
-      r = Math.max(ra - dd * (ra - rf), clamp(rr, rf, ra));
-      if (dd <= 0) r = ra;
-    }
-    const a = th + f.phiB;
-    blank.push(P(Cb.x + r * Math.cos(a), Cb.y + r * Math.sin(a)));
-  }
-  const Cc = P(Cb.x + f.centreDist, Cb.y);
-  const cutter = involuteGear(Cc, Nc, f.rpc, hf - 0.5, ha + 1, f.phiC + Math.PI);
-  const stroke = Math.sin(TAU * 40 * p);
+  const { Cb, Ng, Nc, rp } = GSHAPE;
+  const { f, Cc, cutter, stroke, blank } = gearShapingFrame(p);
   const sx = 618;
   const shapes: Shape[] = [
     poly(blank, 'work', { stroke: 'edge', w: 1.1 }),
@@ -741,13 +577,9 @@ function gearShapingScene(p: number): Scene {
 
 // ───────────────────────────── hobbing ─────────────────────────────
 
-export const HOB = { cx: 230, rb: 98, yA: 92, yB: 226, nT: 30 };
-
 function hobbingScene(p: number): Scene {
   const { cx, rb, yA, yB, nT } = HOB;
-  const yh = lerp(yA - 34, yB + 34, p);
-  const phi = 1.5 * TAU * p;
-  const yCut = clamp(yh, yA, yB);
+  const { yh, phi, yCut, hw, hl, hx, tilt, lead1, adv } = hobbingFrame(p);
   const teeth: Shape[] = [];
   for (let k = 0; k < nT; k++) {
     const a = (TAU * k) / nT + phi;
@@ -756,12 +588,6 @@ function hobbingScene(p: number): Scene {
     const w = (TAU * rb) / nT / 2;
     if (yCut > yA) teeth.push(box(x - (w / 2) * Math.cos(a), yA, w * Math.cos(a), yCut - yA, '#333d4b', { op: 0.62 }), line([P(x + (w / 2) * Math.cos(a), yA), P(x + (w / 2) * Math.cos(a), yCut)], 'bg', 0.7, { op: 0.5 }));
   }
-  const hw = 36;
-  const hl = 150;
-  const hx = cx + rb * 0.1;
-  const tilt = -5;
-  const lead1 = 15;
-  const adv = mod(phi * (nT / TAU) * lead1, lead1); // one thread passes per tooth
   const hob: Shape[] = [];
   hob.push(box(hx - hl / 2 - 60, yh - 10, hl + 190, 20, 'steel', { cyl: 'x', stroke: 'edge' }), box(hx - hl / 2, yh - hw + 7, hl, 2 * hw - 14, 'steel', { cyl: 'x', stroke: 'edge', w: 1 }));
   for (let i = -1; i <= hl / lead1; i++) {
@@ -817,18 +643,9 @@ function hobbingScene(p: number): Scene {
 
 // ───────────────────────────── vertical boring mill ─────────────────────────────
 
-export const VBM = { yTop: 110, yBot: 250, xi: 128, d: 13 };
-
 function boringMillScene(p: number): Scene {
   const { yTop, yBot, xi, d } = VBM;
-  const cx = 300;
-  const y = lerp(yTop - 8, yBot, p);
-  const ro = 190;
-  const cutY = clamp(y, yTop, yBot);
-  const turns = p * 5;
-  const wall = (s: 1 | -1) => [P(cx + s * ro, yTop), P(cx + s * ro, yBot), P(cx + s * xi, yBot), ...(cutY < yBot ? [P(cx + s * xi, cutY), P(cx + s * (xi + d), cutY)] : [P(cx + s * (xi + d), yBot)]), P(cx + s * (xi + d), yTop)];
-  const raw = (s: 1 | -1) => [P(cx + s * ro, yTop), P(cx + s * ro, yBot), P(cx + s * xi, yBot), P(cx + s * xi, yTop)];
-  const tx = cx + xi + d;
+  const { cx, y, ro, cutY, turns, wall, raw, tx } = boringMillFrame(p);
   const shapes: Shape[] = [
     ...([1, -1] as const).map((s) => poly(cutY > yTop ? wall(s) : raw(s), 'work', { stroke: 'edge', w: 1.2 })),
     poly(rect(cx - xi, yTop, 2 * xi, yBot - yTop), { g: 'lin', a: P(cx - xi, 0), b: P(cx + xi, 0), stops: [[0, '#000', 0.22], [0.3, '#888', 0.08], [0.6, '#fff', 0.1], [1, '#000', 0.2]] }),
@@ -872,16 +689,10 @@ function boringMillScene(p: number): Scene {
 // ───────────────────────────── drilling variants ─────────────────────────────
 
 function holeVariantsScene(p: number): Scene {
-  const f = Math.sin(Math.min(1, p / 0.62) * Math.PI * 0.5);
-  const back = clamp((p - 0.72) / 0.28, 0, 1);
-  const turns = p * 9;
-  const top = 148;
-  const bot = 262;
-  const xs = [92, 236, 380, 524, 668];
+  const { f, back, turns, top, bot, xs, W } = holeVariantsFrame(p);
   const names = ['Counterboring', 'Countersinking', 'Step drilling', 'Centre drilling', 'Gun drilling'];
   const why = ['seat for a socket head', 'seat for a flat head', 'two diameters at once', '60° seat for a centre', 'L/D > 100, coolant fed'];
   const shapes: Shape[] = [];
-  const W = 56;
   const tool = (pts: Pt[], s = 1): Shape[] => {
     const xsT = pts.map((q) => q.x);
     const c = (Math.min(...xsT) + Math.max(...xsT)) / 2;
@@ -889,46 +700,20 @@ function holeVariantsScene(p: number): Scene {
     return [poly(pts, 'steel', { cyl: 'y', stroke: 'edge', w: 1.1 }), clipTo(pts, Array.from({ length: 9 }, (_, i) => line([P(c - hw, 40 + i * 24 - mod(turns * 24, 24)), P(c + hw, 24 + i * 24 - mod(turns * 24, 24))], '#3d4a5c', 4.5, { op: 0.55 * s })))];
   };
   xs.forEach((x, i) => {
-    const z = (d: number) => f * d;
-    const up = -back * 90;
-    let hole: Pt[] = [];
-    let t: Shape[] = [];
-    if (i === 0) {
-      const d = z(34);
-      hole = [P(x - 21, top), P(x + 21, top), P(x + 21, top + d), P(x + 10, top + d), P(x + 10, bot), P(x - 10, bot), P(x - 10, top + d), P(x - 21, top + d)];
-      const y = top + d + up;
-      t = [...tool([P(x - 21, y - 60), P(x + 21, y - 60), P(x + 21, y), P(x - 21, y)]), box(x - 9.5, y, 19, 26, 'steel', { cyl: 'y', stroke: 'edge' }), box(x - 11, y - 170, 22, 110, 'steel', { cyl: 'y', stroke: 'edge' })];
-    } else if (i === 1) {
-      const d = z(17);
-      hole = [P(x - 9 - d, top), P(x + 9 + d, top), P(x + 9, top + d), P(x + 9, bot), P(x - 9, bot), P(x - 9, top + d)];
-      const y = top + d + 9 + up;
-      t = [...tool([P(x - 30, y - 60), P(x + 30, y - 60), P(x + 30, y - 30), P(x, y), P(x - 30, y - 30)]), box(x - 11, y - 170, 22, 110, 'steel', { cyl: 'y', stroke: 'edge' })];
-    } else if (i === 2) {
-      const d = z(92);
-      const y = top + d + up;
-      const tip = top + d;
-      const y2 = Math.max(top, tip - 46);
-      hole = d > 0.5 ? [P(x - 18, top), P(x + 18, top), ...(tip - 46 > top ? [P(x + 18, y2 - 4), P(x + 11, y2)] : [P(x + 11, top)]), P(x + 11, Math.max(top, tip - 7)), P(x, tip), P(x - 11, Math.max(top, tip - 7)), ...(tip - 46 > top ? [P(x - 11, y2), P(x - 18, y2 - 4)] : [P(x - 11, top)])] : [];
-      t = tool([P(x - 18, y - 170), P(x + 18, y - 170), P(x + 18, y - 50), P(x + 11, y - 46), P(x + 11, y - 7), P(x, y), P(x - 11, y - 7), P(x - 11, y - 46), P(x - 18, y - 50)]);
-    } else if (i === 3) {
-      const d = z(38);
-      const y = top + d + up;
-      const tip = top + d;
-      const cone = Math.max(top, tip - 14);
-      const r = Math.max(5, Math.min(20, 5 + (cone - top) * 0.577));
-      hole = d > 0.5 ? [P(x - r, top), P(x + r, top), P(x + 5, cone), P(x + 5, Math.max(top, tip - 3)), P(x, tip), P(x - 5, Math.max(top, tip - 3)), P(x - 5, cone)] : [];
-      t = tool([P(x - 20, y - 120), P(x + 20, y - 120), P(x + 20, y - 40), P(x + 5, y - 14), P(x + 5, y - 3), P(x, y), P(x - 5, y - 3), P(x - 5, y - 14), P(x - 20, y - 40)]);
-    } else {
-      const d = z(104);
-      const y = top + d + up * 1.35;
-      hole = d > 0.5 ? [P(x - 11, top), P(x + 11, top), P(x + 11, top + d - 5), P(x + 4, top + d), P(x - 11, top + d - 7)] : [];
-      t = [
-        poly([P(x - 10.5, y - 190), P(x + 10.5, y - 190), P(x + 10.5, y - 5), P(x + 4, y), P(x - 10.5, y - 7)], 'steel', { cyl: 'y', stroke: 'edge', w: 1.1 }),
-        box(x - 1, y - 190, 11, 184, '#3d4a5c', { op: 0.5 }),
-        ...flow([P(x - 5, y - 190), P(x - 5, y - 8)], p * 1400, { stroke: 'fluid', gap: 16, len: 7, w: 2 }),
-        ...flow([P(x + 5, y - 4), P(x + 5, Math.min(y - 8, top - 60))], p * 900, { stroke: 'chip', gap: 13, len: 4, w: 2.2 }),
-      ];
-    }
+    const { hole, pts, y } = holeVariant(i, x, f, back);
+    const shank = box(x - 11, y - 170, 22, 110, 'steel', { cyl: 'y', stroke: 'edge' });
+    const t: Shape[] = i === 0
+      ? [...tool(pts), box(x - 9.5, y, 19, 26, 'steel', { cyl: 'y', stroke: 'edge' }), shank]
+      : i === 1
+        ? [...tool(pts), shank]
+        : i < 4
+          ? tool(pts)
+          : [
+            poly(pts, 'steel', { cyl: 'y', stroke: 'edge', w: 1.1 }),
+            box(x - 1, y - 190, 11, 184, '#3d4a5c', { op: 0.5 }),
+            ...flow([P(x - 5, y - 190), P(x - 5, y - 8)], p * 1400, { stroke: 'fluid', gap: 16, len: 7, w: 2 }),
+            ...flow([P(x + 5, y - 4), P(x + 5, Math.min(y - 8, top - 60))], p * 900, { stroke: 'chip', gap: 13, len: 4, w: 2.2 }),
+          ];
     const pilot = i === 0 ? [rect(x - 10, top, 20, bot - top)] : i === 1 ? [rect(x - 9, top, 18, bot - top)] : [];
     shapes.push(poly(rect(x - W, top, 2 * W, bot - top), 'work', { stroke: 'edge', w: 1.2 }));
     if (pilot.length) shapes.push(poly(pilot[0], 'bg', { stroke: 'edge', w: 0.8 }));
@@ -956,20 +741,7 @@ function holeVariantsScene(p: number): Scene {
 // ───────────────────────────── form milling ─────────────────────────────
 
 function formMillingScene(p: number): Scene {
-  const xa = 60;
-  const xb = 420;
-  const top = 192;
-  const r = 64;
-  const d = 30;
-  const yC = top + d - r;
-  const A = Math.sqrt(r * r - (r - d) ** 2);
-  const x = lerp(xa - A - 4, xb - 40, p);
-  const turns = 4 * p;
-  const surf: Pt[] = [];
-  for (let i = 0; i <= 120; i++) {
-    const q = lerp(xa, xb, i / 120);
-    surf.push(P(q, q <= x ? top + d : q <= x + A ? Math.min(top + d, yC + Math.sqrt(Math.max(0, r * r - (q - x) ** 2))) : top));
-  }
+  const { xa, xb, top, r, d, yC, A, x, turns, surf } = formMillingFrame(p);
   const shapes: Shape[] = [
     box(30, 276, 410, 18, 'steel', { stroke: 'edge' }),
     box(xa, top, xb - xa, 84, 'work', { stroke: 'edge', w: 1.1 }),
@@ -1019,31 +791,7 @@ function formMillingScene(p: number): Scene {
 // ───────────────────────────── rack and gear form milling ─────────────────────────────
 
 function rackGearScene(p: number): Scene {
-  const nT = 6;
-  const pitch = 46;
-  const q = Math.min(nT - 1e-6, p * nT);
-  const k = Math.floor(q);
-  const u = q - k;
-  const pass = clamp(u / 0.6, 0, 1);
-  const idx = clamp((u - 0.72) / 0.28, 0, 1);
-  const eIdx = idx * idx * (3 - 2 * idx);
-  const h = 40;
-  const top = 176;
-  const x0 = 250; // cutter plane stays; the table indexes to the left
-  const off = -(k + eIdx) * pitch;
-  const xL = x0 - 70 + off;
-  const len = pitch * nT + 84;
-  const space = (x: number): Pt[] => [P(x - 15, top), P(x - 7, top + h), P(x + 7, top + h), P(x + 15, top)];
-  const prof: Pt[] = [P(xL, top)];
-  for (let i = 0; i < nT; i++) {
-    const x = x0 + i * pitch + off;
-    if (i < k || (i === k && pass >= 1)) prof.push(...space(x));
-  }
-  prof.push(P(xL + len, top), P(xL + len, top + 74), P(xL, top + 74));
-  const r = 62;
-  const lift = pass >= 1 ? 22 * Math.sin(Math.PI * clamp((u - 0.6) / 0.4, 0, 1)) : 0;
-  const yTip = top + h - lift;
-  const turns = p * 14;
+  const { nT, pitch, k, pass, idx, eIdx, h, top, x0, off, space, prof, r, yTip, turns, c, N, step, ra, hh, a0, yG } = rackGearFrame(p);
   const shapes: Shape[] = [
     box(40, top + 74, 470, 18, 'steel', { stroke: 'edge' }),
     ...Array.from({ length: 26 }, (_, i) => mod(i * 20 + off, 470) + 40).map((x) => line([P(x, top + 74), P(x, top + 92)], 'edge', 0.6, { op: 0.4 })),
@@ -1057,12 +805,6 @@ function rackGearScene(p: number): Scene {
     ...(idx > 0 && idx < 1 ? [vec(P(150, top + 112), P(104, top + 112), 'velocity', 'index')] : [txt(128, top + 115, `space ${k + 1} of ${nT}`, 'middle', 'note')]),
   ];
   // gear blank with a dividing head
-  const c = P(632, 176);
-  const N = 18;
-  const step = TAU / N;
-  const ra = 70;
-  const hh = 18;
-  const a0 = -Math.PI / 2 - (k + eIdx) * step;
   const gear: Pt[] = [];
   for (let i = 0; i < N; i++) {
     const a = a0 + i * step;
@@ -1070,7 +812,6 @@ function rackGearScene(p: number): Scene {
     if (cut) gear.push(P(c.x + ra * Math.cos(a - step * 0.36), c.y + ra * Math.sin(a - step * 0.36)), P(c.x + (ra - hh) * Math.cos(a - step * 0.16), c.y + (ra - hh) * Math.sin(a - step * 0.16)), P(c.x + (ra - hh) * Math.cos(a + step * 0.16), c.y + (ra - hh) * Math.sin(a + step * 0.16)), P(c.x + ra * Math.cos(a + step * 0.36), c.y + ra * Math.sin(a + step * 0.36)));
     else gear.push(P(c.x + ra * Math.cos(a - step * 0.36), c.y + ra * Math.sin(a - step * 0.36)), P(c.x + ra * Math.cos(a), c.y + ra * Math.sin(a)), P(c.x + ra * Math.cos(a + step * 0.36), c.y + ra * Math.sin(a + step * 0.36)));
   }
-  const yG = c.y - ra + hh - lift * 0.6;
   shapes.push(
     poly(gear, 'work', { stroke: 'edge', w: 1.1 }),
     ...roll(c, 20, (a0 + Math.PI / 2) / DEG, { neck: 7 }),

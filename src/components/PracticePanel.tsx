@@ -162,7 +162,7 @@ export default function PracticePanel({ mod, op }: { mod: ProcessModule; op: str
                   <dt>{quantity(g.label, g.symbol)}</dt>
                   <dd>
                     {typeof g.value === 'string' ? tr(g.value, where) : (zero ?? String(g.value))}
-                    {typeof g.value === 'number' && !zero && g.unit && <span className="unit"> {tr(g.unit, where)}</span>}
+                    {typeof g.value === 'number' && !zero && g.unit && <span className="unit">{'\u00a0'}{tr(g.unit, where)}</span>}
                   </dd>
                 </div>
               );

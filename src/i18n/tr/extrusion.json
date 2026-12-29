@@ -202,5 +202,10 @@
 "R = # exceeds the usual practical limit (≈ #) for copper & brass (Al ≈ #, steel ≈ #, hard steel < #).": "R = #, bakır ve pirinç için alışılmış pratik sınırı (≈ #) aşıyor (Al ≈ #, çelik ≈ #, sert çelik < #).",
 "R = # exceeds the usual practical limit (≈ #) for cast iron & custom (Al ≈ #, steel ≈ #, hard steel < #).": "R = #, dökme demir ve özel alaşımlar için alışılmış pratik sınırı (≈ #) aşıyor (Al ≈ #, çelik ≈ #, sert çelik < #).",
 "R = # exceeds the usual practical limit (≈ #) for thermosets & elastomers (Al ≈ #, steel ≈ #, hard steel < #).": "R = #, termosetler ve elastomerler için alışılmış pratik sınırı (≈ #) aşıyor (Al ≈ #, çelik ≈ #, sert çelik < #).",
-"R = # exceeds the usual practical limit (≈ #) for composites & fibers (Al ≈ #, steel ≈ #, hard steel < #).": "R = #, kompozitler ve elyaflar için alışılmış pratik sınırı (≈ #) aşıyor (Al ≈ #, çelik ≈ #, sert çelik < #)."
+"R = # exceeds the usual practical limit (≈ #) for composites & fibers (Al ≈ #, steel ≈ #, hard steel < #).": "R = #, kompozitler ve elyaflar için alışılmış pratik sınırı (≈ #) aşıyor (Al ≈ #, çelik ≈ #, sert çelik < #).",
+"Δp falls linearly to zero as the billet is pushed out.": "Takoz itildikçe Δp doğrusal olarak sıfıra iner.",
+"The billet is a ring: its smaller section carries the same wall friction as a solid billet.": "Takoz halka biçimlidir: dolu takozdaki duvar sürtünmesini daha küçük bir kesit taşır.",
+"The punch face is A₀ − A_f = A₀(# − #/R).": "Zımba yüzü A₀ − A_f = A₀(# − #/R) kadardır.",
+"Solved numerically.": "Sayısal olarak çözüldü.",
+"Same billet → largest punch diameter D_p ≈ # mm.": "Aynı takoz → en büyük zımba çapı D_p ≈ # mm."
 }

@@ -9,20 +9,21 @@
  * G4  tools in contact touch the workpiece (|gap| ≤ 0.75 px)
  * G5  rigid tool dimensions stay constant
  * G8  at p = 1 the drawn dimensions match compute() (±2 %) unless the frame is schematic
- * G9  default inputs are never drawn schematically
+ * G9  the values an operation opens with are drawn to scale (except NOT_TO_SCALE)
  */
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { getMaterial } from '../materials/materials';
 import { linspace } from '../core/numeric';
 import { polygonArea, revolvedVolume, revolvedVolumeY } from '../core/geometry2d';
 import type { FrameProbe, ProcessModule, Values } from '../core/types';
-import { defaultValues } from '../core/values';
 import { PROCESS_MODULES } from './registry';
-import { selectCombos } from './testUtils';
+import { materialOf, selectCombos, starts } from './testUtils';
 
 /** Views that may ignore `progress` (none — every animation must move). Never add entries. */
 const KNOWN_STATIC: { module: string; match: Record<string, string[]> }[] = [];
+
+/** In additive manufacturing only the bead of FFF is drawn to scale: a layer of 0.1 mm under a whole machine would not be seen. */
+const NOT_TO_SCALE = (mod: ProcessModule, v: Values) => mod.id === 'additive' && v.mode !== 'fff';
 
 const isKnownStatic = (mod: ProcessModule, v: Values) =>
   KNOWN_STATIC.some((k) => k.module === mod.id && Object.entries(k.match).every(([key, vals]) => vals.includes(String(v[key]))));
@@ -55,8 +56,8 @@ function allFinite(f: FrameProbe): boolean {
 describe('G0: every animation moves', () => {
   for (const mod of PROCESS_MODULES) {
     it(mod.id, () => {
-      const m = getMaterial(mod.defaultMaterial ?? 'al1100o');
       for (const v of selectCombos(mod, 300)) {
+        const m = materialOf(mod, v);
         const r = mod.compute(v, m);
         if (!r.ok) continue;
         const a = renderToStaticMarkup(<mod.View values={v} material={m} progress={0} result={r} />);
@@ -74,9 +75,9 @@ describe('Frame invariants (modules exposing frame())', () => {
   if (!PROCESS_MODULES.some((x) => x.frame)) it.todo('no module exposes frame() yet');
   for (const mod of PROCESS_MODULES.filter((x) => x.frame)) {
     it(mod.id, () => {
-      const m = getMaterial(mod.defaultMaterial ?? 'al1100o');
-      const def = defaultValues(mod.inputs);
+      const opening = new Set(starts(mod).map((v) => JSON.stringify(v)));
       for (const v of selectCombos(mod, 300)) {
+        const m = materialOf(mod, v);
         const r = mod.compute(v, m);
         if (!r.ok) continue;
         const name = label(mod, v);
@@ -108,8 +109,8 @@ describe('Frame invariants (modules exposing frame())', () => {
             expect(Math.abs(d.drawnMm / d.expectedMm - 1), `G8 final ${d.name}: drawn ${d.drawnMm} vs ${d.expectedMm} mm — ${name}`).toBeLessThanOrEqual(0.02);
           }
         }
-        if (Object.keys(def).every((k) => String(def[k]) === String(v[k]))) {
-          expect(frames.some(({ f }) => f.schematic), `G9 default inputs drawn schematically — ${name}`).toBe(false);
+        if (opening.has(JSON.stringify(v))) {
+          expect(frames.some(({ f }) => f.schematic), `G9 start values not drawn to scale — ${name}`).toBe(NOT_TO_SCALE(mod, v));
         }
       }
     });

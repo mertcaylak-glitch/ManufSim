@@ -275,7 +275,7 @@ const texTime = (b: AmBuild, plus = '', plusNum = '', t = b.t) =>
   `t_{\\text{build}} = \\frac{V_{\\text{part}}}{\\dot{V}} + N_{\\text{layers}}\\,t_{\\text{layer}}${plus} = \\frac{${texNum(b.V)}}{${texNum(b.Vdot)}} + ${texNum(b.N)}\\times ${texNum(b.tL)}${plusNum} = ${texQ(t, 'min')}`;
 const texSection = (b: AmBuild) => `A = \\frac{V_{\\text{part}}}{H} = \\frac{${texNum(b.V)}}{${texNum(b.H)}} = ${texQ(b.A, 'mm^2')}`;
 
-const TEXTBOOK: Warning = { level: 'info', message: 'Textbook layer-slicing build-time estimate (Groover / Kalpakjian Ch. 13).' };
+const TEXTBOOK: Warning = { level: 'info', message: 'Textbook layer-slicing build-time estimate (Groover).' };
 const KNOWN: Warning = { level: 'info', message: 'Formulas from published sources; a simplified estimate.' };
 const fail = (message: string): ComputeResult => ({ ok: false, outputs: [], steps: [], warnings: [{ level: 'error', message }] });
 

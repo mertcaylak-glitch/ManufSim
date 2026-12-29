@@ -21,7 +21,7 @@ import { FIL, SHEET, beadScale, fffFrame, fffProbe, raster, rasterAt, stageEnds,
 export const W = SHEET.W;
 
 /** Bead section: rectangle with rounded sides (stadium), w × t px. */
-function bead(cx: number, yb: number, w: number, t: number): Pt[] {
+export function bead(cx: number, yb: number, w: number, t: number): Pt[] {
   const r = Math.min(t / 2, w / 2);
   return [...arcPts(cx + w / 2 - r, yb - t / 2, r, Math.PI / 2, -Math.PI / 2, 8), ...arcPts(cx - w / 2 + r, yb - t / 2, r, -Math.PI / 2, -Math.PI * 1.5, 8)];
 }

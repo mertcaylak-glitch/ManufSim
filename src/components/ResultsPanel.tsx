@@ -71,7 +71,7 @@ export function ResultsPanel({ result }: { result: ComputeResult }) {
 export function StepsPanel({ result, where }: { result: ComputeResult; where?: string }) {
   if (result.steps.length === 0) return <p className="fine">{tr('No steps to show.')}</p>;
   return (
-    <ol className="steps">
+    <ol className="steps" role="list">
       {result.steps.map((s, i) => (
         <li key={i}>
           <h4>{tr(s.title, where)}</h4>

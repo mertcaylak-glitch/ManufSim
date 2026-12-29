@@ -94,12 +94,12 @@ function chipPanel(x: number, y: number, w: number, h: number, g: GrindValues, p
   }
   if (cyc > 0.86) out.push(...swarf(P(m(xa - 4), yb - dpx - 2), up ? Math.PI + 0.5 : -0.5, (cyc - 0.86) * 3, { n: 4, speed: 50, g: 30 }));
   out.push(
-    dim(P(m(xa), yb - dpx - 44), P(m(xb), yb - dpx - 44), 0.1, `l = √(D_e d) = ${mm(g.l)}`),
-    line([P(m(xa), yb - dpx - 42), P(m(xa), yb - dpx - 2)], 'ink', 0.5, { dash: '2 2' }),
-    line([P(m(xb), yb - dpx - 42), P(m(xb), yb - 2)], 'ink', 0.5, { dash: '2 2' }),
+    dim(P(m(xa), yb - dpx - 37), P(m(xb), yb - dpx - 37), 0.1, `l = √(D_e d) = ${mm(g.l)}`),
+    line([P(m(xa), yb - dpx - 35), P(m(xa), yb - dpx - 2)], 'ink', 0.5, { dash: '2 2' }),
+    line([P(m(xb), yb - dpx - 35), P(m(xb), yb - 2)], 'ink', 0.5, { dash: '2 2' }),
     dim(P(m(xa - 10), yb - dpx), P(m(xa - 10), yb), up ? 8 : -8, ''),
     txt(m(xa - 10) + (up ? -4 : 4), yb - dpx / 2 + 3, 'd', up ? 'end' : 'start'),
-    lead(P(m(xa + 5), yb - dpx + tpx * 0.5), P(m(x + 10), y + 30), `t = ${um(g.t)}${tTrue < 3 ? ' (thickened)' : ''}`, up ? 'start' : 'end'),
+    lead(P(m(xa + 5), yb - dpx + tpx * 0.5), P(m(x + 10), y + 28), `t = ${um(g.t)}${tTrue < 3 ? ' (thickened)' : ''}`, up ? 'start' : 'end'),
     vec(P(m(x + w / 2 - 20), y + h - 10), P(m(x + w / 2 + 6), y + h - 10), 'velocity'),
     txt(m(x + w / 2 + 12), y + h - 6, 'v_w', up ? 'start' : 'end', 'note'),
   );
@@ -184,17 +184,22 @@ function planTracks(x: number, y: number, w: number, h: number, f: TableFrame): 
 function grooveSection(x: number, y: number, w: number, h: number, f: TableFrame, g: GrindValues, creep: boolean): Shape[] {
   const xc = x + w / 2;
   const yT = y + 62;
-  const depth = Math.max(0, Math.min(f.yCenter + f.rW, creep ? f.yGround : f.yCenter + f.rW) - f.yTop);
+  // the groove at the wheel axis gets one depth of cut deeper as soon as the work arrives there
+  const inside = f.dir > 0 ? f.xWork + f.wWork >= f.xWheel : f.xWork <= f.xWheel;
+  const passes = f.stroke + (inside ? 1 : 0);
+  const step = f.yGround - f.yUncut;
   const half = clamp(g.w * 0.9, 16, 50);
   const out: Shape[] = [];
   const shape = (dd: number): Pt[] => (creep ? [P(xc - half, yT), ...arcPts(xc, yT + dd - half, half, Math.PI, 0, 24).map((q) => P(q.x, Math.max(yT, q.y))), P(xc + half, yT)] : [P(xc - half, yT), P(xc - half, yT + dd), P(xc + half, yT + dd), P(xc + half, yT)]);
-  const cut = creep ? (f.contact || f.u >= 1 ? f.yGround - f.yTop : 0) : depth;
-  out.push(poly([P(x + 18, yT), ...shape(cut), P(x + w - 18, yT), P(x + w - 18, y + h - 10), P(x + 18, y + h - 10)], 'work', edge()));
-  const wb = yT + (creep ? f.yGround - f.yTop : depth);
-  out.push(poly(creep ? [P(xc - half, y + 18), P(xc - half, wb - half), ...arcPts(xc, wb - half, half, Math.PI, 0, 24), P(xc + half, wb - half), P(xc + half, y + 18)] : [P(xc - half, y + 18), P(xc - half, wb), P(xc + half, wb), P(xc + half, y + 18)], 'wheel', { stroke: 'edge', w: 1.1, op: 0.85 }));
+  const cut = passes * step;
+  const work = poly([P(x + 18, yT), ...shape(cut), P(x + w - 18, yT), P(x + w - 18, y + h - 10), P(x + 18, y + h - 10)], 'work', edge());
+  const wb = yT + f.yCenter + f.rW - f.yTop;
+  const wheelIn = poly(creep ? [P(xc - half, y + 18), P(xc - half, wb - half), ...arcPts(xc, wb - half, half, Math.PI, 0, 24), P(xc + half, wb - half), P(xc + half, y + 18)] : [P(xc - half, y + 18), P(xc - half, wb), P(xc + half, wb), P(xc + half, y + 18)], 'wheel', { stroke: 'edge', w: 1.1, op: 0.85 });
+  // while the work is clear of it, the wheel stands behind the plane of the section
+  out.push(...(inside && !f.dwell ? [work, wheelIn] : [wheelIn, work]));
   out.push(axis(P(xc, y + 18), P(xc, y + h - 16)));
   out.push(dim(P(xc - half, y + h - 34), P(xc + half, y + h - 34), 0.1, `w = ${fmt(g.w, 3)} mm`));
-  if (depth > 3) out.push(dim(P(xc + half + 12, yT), P(xc + half + 12, yT + cut), -8, ''), txt(xc + half + 26, yT + cut / 2 + 3, creep ? `d = ${mm(g.d)}` : `${f.stroke + (f.dwell ? 1 : 0)}·d`, 'start'));
+  if (passes > 0) out.push(dim(P(xc + half + 12, yT), P(xc + half + 12, yT + cut), -8, ''), txt(xc + half + 20, yT - 7, creep ? `d = ${mm(g.d)}` : `${passes}·d`, 'start'));
   return inset(x, y, w, h, creep ? 'Section across the slot, wheel dressed to form' : 'Section across the groove', out);
 }
 
@@ -390,8 +395,7 @@ function blanchardMain(g: GrindValues, progress: number): Shape[] {
     lead(P(xw + Rw - rim / 2, yF - 10), P(MW - 6, yT - 12), `Cup wheel Ø${fmt(g.D, 3)} mm, section`, 'end'),
     lead(P(x0 - Rt + 20, yT + 10), P(20, yT + 60), 'Rotary magnetic table', 'start'),
     lead(P(x0 - rp, yT - hF), P(40, yT - 80), 'Parts', 'start'),
-    vec(P(xw - 40, yF - 92), P(xw - 40, yF - 62), 'velocity'),
-    txt(xw - 46, yF - 74, 'down-feed', 'end', 'note'),
+    ...(f.face < 1 && f.face > 0 ? [vec(P(xw - 40, yF - 92), P(xw - 40, yF - 62), 'velocity'), txt(xw - 46, yF - 74, 'down-feed', 'end', 'note')] : []),
   );
   return out;
 }
@@ -445,25 +449,30 @@ export interface WheelCode {
   abr: string;
   grit: number;
   grade: string;
+  /** Structure number, or the concentration of a diamond or cBN wheel (`sup`). */
   struct: number;
-  bond: string;
-  sup: boolean;
   conc: number;
-  por: number;
+  sup: boolean;
+  bond: string;
+  /** Mean grain size (mm), grains in % of the volume. */
+  dg: number;
+  Vg: number;
 }
+
+export const codeText = (c: WheelCode): string => `${c.abr}${c.grit}-${c.grade}${c.sup ? c.conc : c.struct}${c.bond}`;
 
 const ABR: Record<string, [string, Fill]> = { A: ['Aluminium oxide Al₂O₃', '#9a5b3c'], C: ['Silicon carbide SiC', '#3d5c52'], D: ['Diamond', '#cfe3ec'], B: ['Cubic boron nitride', '#5a4632'] };
 const BOND: Record<string, string> = { V: 'vitrified', B: 'resinoid', R: 'rubber', M: 'metal', E: 'shellac' };
+/** Only the vitrified bond leaves open pores; the others fill the space between the grains. */
+const DENSE: Record<string, Fill> = { B: '#c39a5b', R: '#77726c', M: '#b9ab74', E: '#cf8d47' };
 const GRADE: Record<string, [string, number]> = { E: ['very soft', 0.25], J: ['medium', 0.5], N: ['medium-hard', 0.7], T: ['hard', 0.95] };
 
 function codeMain(c: WheelCode, progress: number): { shapes: Shape[]; stage: number } {
   const stage = Math.min(4, Math.floor(clamp(progress, 0, 0.9999) * 5));
   const fields = [c.abr, `${c.grit}`, c.grade, c.sup ? `${c.conc}` : `${c.struct}`, c.bond];
   const names = ['Abrasive', 'Grit size', 'Grade', c.sup ? 'Concentration' : 'Structure', 'Bond'];
-  const dg = 15.2 / c.grit; // mm, mean grain size
-  const Vg = c.sup ? c.conc / 4 : clamp(2 * (32 - c.struct), 20, 66);
-  const Vp = clamp(c.por, 5, 70);
-  const Vb = Math.max(2, 100 - Vg - Vp);
+  const { dg, Vg } = c;
+  const dense = DENSE[c.bond];
   const notes = [
     `${c.abr}: ${ABR[c.abr]?.[0] ?? c.abr}, the cutting grains`,
     `${c.grit}: mesh number, grain size ≈ 15.2/${c.grit} = ${fmt(dg, 2)} mm`,
@@ -495,29 +504,42 @@ function codeMain(c: WheelCode, progress: number): { shapes: Shape[]; stage: num
   const pitch = gpx * Math.sqrt((0.62 * 100) / Vg);
   const centres = scatter(mx + 4, my + 4, mw - 8, mh - 8, pitch, 7);
   const gcol: Fill = ABR[c.abr]?.[1] ?? '#9a5b3c';
-  const bondW = (GRADE[c.grade]?.[1] ?? 0.5) * gpx * 0.42 * Math.sqrt(Vb / 16);
+  const bondW = (GRADE[c.grade]?.[1] ?? 0.5) * gpx * 0.42;
+  // how far the picture has turned to the bond: its posts in full colour, the grains pale
+  const turned = (at: number) => clamp((progress - at) / 0.025, 0, 1);
+  const pale = turned(0.4) * (1 - turned(0.6)) + turned(0.8);
   const micro: Shape[] = [box(mx, my, mw, mh, 'bg', { op: 0.9 })];
-  const bonds: Shape[] = [];
+  if (dense) micro.push(box(mx, my, mw, mh, dense, { op: 0.55 + 0.45 * pale }), ...Array.from({ length: 9 }, (_, i) => circ(P(mx + mw * hash(i, 11), my + mh * hash(i, 12)), 2 + 2.5 * hash(i, 13), 'bg', { stroke: 'edge', w: 0.5 })));
+  else {
+    centres.forEach((p, i) => {
+      for (let j = i + 1; j < centres.length; j++) {
+        const q = centres[j];
+        const L = Math.hypot(q.x - p.x, q.y - p.y);
+        if (L > pitch * 1.25) continue;
+        const post = (stroke: Fill, op: number) => op > 0 && micro.push(line([p, q], stroke, Math.max(1.2, bondW), { op, cap: 'round' }));
+        post('muted', 0.55 * (1 - pale));
+        post('brass', 0.95 * pale);
+      }
+    });
+  }
   centres.forEach((p, i) => {
-    for (let j = i + 1; j < centres.length; j++) {
-      const q = centres[j];
-      const L = Math.hypot(q.x - p.x, q.y - p.y);
-      if (L < pitch * 1.25) bonds.push(line([p, q], stage === 2 || stage === 4 ? 'brass' : 'muted', Math.max(1.2, bondW), { op: stage === 2 || stage === 4 ? 0.95 : 0.55, cap: 'round' }));
-    }
+    const g = grain(p, gpx / 2, i, hash(i, 2) * 3);
+    if (pale > 0) micro.push(poly(g, 'bg'));
+    micro.push(poly(g, gcol, { stroke: stage === 0 ? 'accent' : 'edge', w: stage === 0 ? 1.8 : 0.9, op: 1 - 0.5 * pale }));
   });
-  micro.push(...bonds);
-  centres.forEach((p, i) => micro.push(poly(grain(p, gpx / 2, i, hash(i, 2) * 3), gcol, { stroke: stage === 0 ? 'accent' : 'edge', w: stage === 0 ? 1.8 : 0.9 })));
   if (stage === 3) micro.push(...centres.slice(0, 40).filter((_, i) => i % 3 === 1).map((p) => circ(P(p.x + pitch / 2, p.y + pitch * 0.35), pitch * 0.18, 'none', { stroke: 'velocity', w: 1.2, dash: '3 2' })));
-  const c0 = centres[Math.min(centres.length - 1, 9)];
+  // the grain that is measured or pulled lies near the middle of the picture
+  const off = (q: Pt) => Math.hypot(q.x - mx - mw * 0.45, q.y - my - mh * 0.45);
+  const c0 = centres.reduce((b, q) => (off(q) < off(b) ? q : b));
   if (stage === 1) micro.push(dim(P(c0.x - gpx / 2, c0.y + gpx * 0.8), P(c0.x + gpx / 2, c0.y + gpx * 0.8), -6, `${fmt(dg, 2)} mm`));
   if (stage === 2) micro.push(vec(P(c0.x - 34, c0.y - 18), P(c0.x - gpx / 2, c0.y - 4), 'force', 'F', 1.8));
-  out.push(clipTo(rect(mx, my, mw, mh), micro), box(mx, my, mw, mh, 'none', edge(1)), txt(mx, my - 8, 'Section through the wheel: grains, bond posts and pores', 'start', 'note'));
-  out.push(...scaleBar(mx + mw - 8, my + mh - 10, k, 80));
+  out.push(clipTo(rect(mx, my, mw, mh), micro), box(mx, my, mw, mh, 'none', edge(1)), txt(mx, my - 8, dense ? 'Section through the wheel: grains in a dense bond with few pores' : 'Section through the wheel: grains, bond posts and pores', 'start', 'note'));
+  out.push(box(mx + mw - 96, my + mh - 27, 94, 25, 'bg', { op: 0.88 }), ...scaleBar(mx + mw - 10, my + mh - 9, k, 76));
   // volume make-up
   const yb = my + mh + 14;
   let xb = mx;
-  for (const [n, v, col] of [['grains', Vg, gcol], ['bond', Vb, 'brass'], ['pores', Vp, 'bg']] as [string, number, Fill][]) {
-    const ww = (mw * v) / (Vg + Vb + Vp);
+  for (const [n, v, col] of [['grains', Vg, gcol], ['bond and pores', 100 - Vg, dense ?? 'brass']] as [string, number, Fill][]) {
+    const ww = (mw * v) / 100;
     out.push(box(xb, yb, ww, 12, col, edge(0.8)), txt(xb + ww / 2, yb + 26, `${n} ${fmt(v, 2)} %`, 'middle', 'note'));
     xb += ww;
   }
@@ -539,7 +561,8 @@ const TITLES: Record<string, string> = {
 export function grindHud(g: GrindValues, extra: [string, string][] = []): [string, string][] {
   return [
     ['Speed ratio V / v_w', `${fmt((g.V * 60) / g.vw, 3)} (wheel drawn in slow motion)`],
-    ['Chip t, contact l', `${um(g.t)}, ${mm(g.l)}`],
+    // a cup wheel stands flat on the parts: no contact arc
+    ...(g.mode === 'blanchard' ? [] : [['Chip t, contact l', `${um(g.t)}, ${mm(g.l)}`] as [string, string]]),
     ['MRR, power', `${fmt(g.MRR, 3)} mm³/s, ${fmtScaled(scalePower(g.P), 3)}`],
     ['Tangential force F_c', fmtScaled(scaleForce(g.Fc), 3)],
     ...extra,
@@ -553,7 +576,7 @@ export function abrasiveDrawing(g: GrindValues, code: WheelCode, progress: numbe
     return {
       H,
       shapes: c.shapes,
-      view: `Wheel marking ${code.abr}${code.grit}-${code.grade}${code.sup ? code.conc : code.struct}${code.bond}`,
+      view: `Wheel marking ${codeText(code)}`,
       scale: 'Microstructure to scale',
       phase: ['abrasive', 'grit', 'grade', code.sup ? 'concentration' : 'structure', 'bond'][c.stage],
       stages: [['Abrasive', 0.2], ['Grit', 0.4], ['Grade', 0.6], [code.sup ? 'Conc.' : 'Structure', 0.8], ['Bond', 1]],

@@ -6,20 +6,14 @@ import { describe, expect, it } from 'vitest';
 import { isMeshValid, meshVolume, type SolidScene } from '../core/solid3d';
 import { extentPoints, fitCamera } from '../core/solidView';
 import type { ProcessModule, Values } from '../core/types';
-import { defaultValues } from '../core/values';
-import { getMaterial } from '../materials/materials';
 import { PROCESS_MODULES } from './registry';
-import { selectCombos } from './testUtils';
+import { materialOf, selectCombos, starts } from './testUtils';
 
 const STEPS = [0, 0.25, 0.5, 0.75, 1];
-const material = (mod: ProcessModule) => getMaterial(mod.defaultMaterial ?? 'al1100o');
 
-/** Every variant (first select) with each visible number input at its minimum and maximum. */
+/** Every operation with each visible number input at its minimum and maximum. */
 function limits(mod: ProcessModule): Values[] {
-  const first = mod.inputs.find((f) => f.kind === 'select');
-  const base = defaultValues(mod.inputs);
-  const variants = first && first.kind === 'select' ? first.options.map((o) => ({ ...base, [first.key]: o.value })) : [base];
-  return variants.flatMap((v) => mod.inputs.flatMap((f) => (f.kind === 'number' && (f.showIf?.(v) ?? true) ? [f.min, f.max].filter((x): x is number => x !== undefined).map((x) => ({ ...v, [f.key]: x })) : [])));
+  return starts(mod).flatMap((v) => mod.inputs.flatMap((f) => (f.kind === 'number' && (f.showIf?.(v) ?? true) ? [f.min, f.max].filter((x): x is number => x !== undefined).map((x) => ({ ...v, [f.key]: x })) : [])));
 }
 
 function check(s: SolidScene, name: string) {
@@ -40,9 +34,9 @@ describe('3D scenes of every module', () => {
   for (const mod of PROCESS_MODULES.filter((m) => m.solid)) {
     it(mod.id, () => {
       const solid = mod.solid!;
-      const m = material(mod);
       let seen = 0;
       for (const v of [...selectCombos(mod, 120), ...limits(mod)]) {
+        const m = materialOf(mod, v);
         if (!(mod.hasSolid?.(v) ?? true) || !mod.compute(v, m).ok) continue;
         seen++;
         const name = `${mod.id} ${JSON.stringify(v)}`;

@@ -7,7 +7,7 @@
 import type { Pt } from '../../core/geometry2d';
 import { clamp, lerp } from '../../core/numeric';
 import { P } from '../../core/tech';
-import type { Plan } from './kit3d';
+import type { Plan } from '../../core/kit3d';
 import type { DieSet } from './layout';
 import { DEEP, halfDepth, ramp, type CastCtx } from './parts';
 

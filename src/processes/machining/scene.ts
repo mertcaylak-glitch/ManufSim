@@ -250,8 +250,9 @@ export const faceChip = (f: number, theta: number, half: number) => (Math.abs(th
 /**
  * Sum of the chip thicknesses of all teeth in the cut over the rotation angle, and its mean. With a constant specific
  * energy the cutting force follows this sum, so F(θ) = F_c·sum/mean has the average F_c = P/V.
+ * `inWork` tells whether a tooth meets the work at q, its distance ahead of the cutter axis in radii (entry and exit).
  */
-export function toothLoad(p: MachParams, rot: number): { sum: number; mean: number; engaged: number } {
+export function toothLoad(p: MachParams, rot: number, inWork: (q: number) => boolean = () => true): { sum: number; mean: number; engaged: number } {
   const n = p.zTeeth;
   const step = (2 * Math.PI) / n;
   const face = p.mode === 'face_milling';
@@ -265,7 +266,8 @@ export function toothLoad(p: MachParams, rot: number): { sum: number; mean: numb
     if (th < 0) th += 2 * Math.PI;
     if (face && th > Math.PI) th -= 2 * Math.PI;
     // up milling: θ from the finished surface (chip starts thin); climb milling meets the thick end first
-    const h = face ? faceChip(p.f, th, half) : millChip(p.f, p.climb && th <= psi ? psi - th : th, psi);
+    if (!face && p.climb && th <= psi) th = psi - th;
+    const h = !inWork(face ? Math.cos(th) : Math.sin(th)) ? 0 : face ? faceChip(p.f, th, half) : millChip(p.f, th, psi);
     if (h > 0) engaged++;
     sum += h;
   }

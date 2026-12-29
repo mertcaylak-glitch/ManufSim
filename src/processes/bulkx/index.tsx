@@ -2,6 +2,7 @@ import type { ComputeResult, InputField, ProcessModule, Values, ViewProps } from
 import { str } from '../../core/values';
 import { SceneView } from '../../components/svg/SceneView';
 import { BULKX_SCENES, VH, VW, type BulkXMode } from './scene';
+import { bulkxSolid } from './solid';
 
 interface Info {
   label: string;
@@ -141,4 +142,5 @@ export const bulkxModule: ProcessModule = {
   compute,
   frame: (v, _m, progress) => BULKX_SCENES[readMode(v)](progress).probe ?? {},
   View: BulkXView,
+  solid: bulkxSolid,
 };

@@ -38,25 +38,33 @@ export interface NtValues {
   L: number;
   vf: number;
   vj: number;
+  /** Wire EDM: feed rate mm/min, thickness of the work, wire diameter, spark gap, kerf (mm); L is the contour, V the removed volume. */
+  Vf: number;
+  h: number;
+  dw: number;
+  s: number;
+  b: number;
 }
 
 /** The removal relations (identical to compute()). */
 export function ntValues(v: Values, m: Material): NtValues {
   const mode = str(v, 'mode') as NtMode;
   const I = num(v, 'Icur');
-  const V = num(v, 'Vcavity');
   const C = num(v, 'C_ecm');
-  const edm = mode === 'edm' || mode === 'wire_edm';
-  const MRR = edm ? 4e4 * I * Math.pow(m.Tm, -1.23) : (mode === 'ecg' ? Math.min(C, 1.5) : C) * I;
+  const wire = mode === 'wire_edm';
+  const [Vf, h, dw, s] = [num(v, 'vWire'), num(v, 'hWire'), num(v, 'dWire'), num(v, 'sWire')];
+  const b = dw + 2 * s;
+  const L = num(v, wire ? 'LWire' : 'LcutWjm');
+  const V = wire ? L * h * b : num(v, 'Vcavity');
+  const MRR = wire ? Vf * h * b : mode === 'edm' ? 4e4 * I * Math.pow(m.Tm, -1.23) : C * I;
   const d = num(v, 'dEtch');
   const re = num(v, 'rEtch');
   const Ef = num(v, 'etchFactor');
   const p = num(v, 'pJet');
   const cv = num(v, 'cvJet');
-  const L = num(v, 'LcutWjm');
   const vf = num(v, 'vFeedWjm');
   const t = mode === 'cm' ? d / re : mode === 'wjm' ? L / (vf * 1000) : V / MRR;
-  return { mode, I, V, Tm: m.Tm, C, MRR, t, d, re, Ef, u: Ef * d, p, cv, L, vf, vj: cv * Math.sqrt((2 * p * 1e6) / 1000) };
+  return { mode, I, V, Tm: m.Tm, C, MRR, t, d, re, Ef, u: Ef * d, p, cv, L, vf, vj: cv * Math.sqrt((2 * p * 1e6) / 1000), Vf, h, dw, s, b };
 }
 
 // ───────────────────────────── shared timeline ─────────────────────────────

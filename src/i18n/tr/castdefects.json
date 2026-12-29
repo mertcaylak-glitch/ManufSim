@@ -153,5 +153,21 @@
 "Step": "Basamak",
 "Sand blow, pin holes, shrinkage cavity, cold shut, cold shots, misrun, penetration and mould shift, each beside a sound casting: how the defect forms and how it is avoided.": "Gaz boşluğu, iğne delikleri, çekme boşluğu, soğuk birleşme, soğuk taneler, eksik dolma, metal nüfuzu ve kalıp kayması; her biri sağlam bir dökümün yanında: hata nasıl oluşur ve nasıl önlenir.",
 "Classes of casting defects: metallic projections, cavities, discontinuities, defective surfaces, incomplete castings, incorrect dimensions, inclusions.": "Döküm hatası sınıfları: metal çıkıntılar, boşluklar, süreksizlikler, bozuk yüzeyler, eksik dökümler, yanlış boyutlar, kalıntılar.",
-"Riser design: see the Metal Casting module.": "Besleyici tasarımı Metal döküm modülünde."
+"Riser design: see the Metal Casting module.": "Besleyici tasarımı Metal döküm modülünde.",
+"#D view, sand blow, wet and vented mould": "#B görünüş, gaz boşluğu, ıslak ve havalandırmalı kalıp",
+"#D cutaway, sand blow, wet and vented mould": "#B kesit, gaz boşluğu, ıslak ve havalandırmalı kalıp",
+"#D view, pin holes, gassy and degassed melt": "#B görünüş, iğne delikleri, gazlı ve gazı giderilmiş eriyik",
+"#D cutaway, pin holes, gassy and degassed melt": "#B kesit, iğne delikleri, gazlı ve gazı giderilmiş eriyik",
+"#D view, shrinkage cavity, without and with a riser": "#B görünüş, çekme boşluğu, besleyicisiz ve besleyicili",
+"#D cutaway, shrinkage cavity, without and with a riser": "#B kesit, çekme boşluğu, besleyicisiz ve besleyicili",
+"#D view, cold shut behind a core": "#B görünüş, maça arkasında soğuk birleşme",
+"#D cutaway, cold shut behind a core": "#B kesit, maça arkasında soğuk birleşme",
+"#D view, cold shots from splattering metal": "#B görünüş, sıçrayan metalden soğuk taneler",
+"#D cutaway, cold shots from splattering metal": "#B kesit, sıçrayan metalden soğuk taneler",
+"#D view, misrun in a thin section": "#B görünüş, ince kesitte eksik dolma",
+"#D cutaway, misrun in a thin section": "#B kesit, ince kesitte eksik dolma",
+"#D view, penetration of metal into the sand": "#B görünüş, metalin kuma nüfuzu",
+"#D cutaway, penetration of metal into the sand": "#B kesit, metalin kuma nüfuzu",
+"#D view, mould shift, flask without and with pins": "#B görünüş, kalıp kayması, pimsiz ve pimli derece",
+"#D cutaway, mould shift, flask without and with pins": "#B kesit, kalıp kayması, pimsiz ve pimli derece"
 }

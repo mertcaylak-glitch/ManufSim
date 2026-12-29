@@ -2,6 +2,7 @@ import type { ComputeResult, InputField, ProcessModule, Values, ViewProps } from
 import { str } from '../../core/values';
 import { SceneView } from '../../components/svg/SceneView';
 import { MACHX_SCENES, VH, VW, type MachXMode } from './scene';
+import { machxSolid } from './solid';
 
 /** Machining operations without a calculation: animation + key points. */
 interface Info {
@@ -159,4 +160,5 @@ export const machxModule: ProcessModule = {
   compute,
   frame: (v, _m, progress) => MACHX_SCENES[readMode(v)](progress).probe ?? {},
   View: MachXView,
+  solid: machxSolid,
 };

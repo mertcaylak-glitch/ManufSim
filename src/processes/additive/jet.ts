@@ -31,17 +31,17 @@ export function jetFrame(g: JetValues, progress: number): JetFrame {
 }
 
 /** Height of the new layer at x while the carriage stands at xc: nothing, bumps with 12 % too much material, levelled to L. */
-export function jetHeight(xc: number, x: number): number {
-  const { PL, PR, SL, SR, L, pitch, over, lag } = JET;
+export function jetHeight(xc: number, x: number, part = x >= JET.PL && x <= JET.PR): number {
+  const { SL, SR, L, pitch, over, lag } = JET;
   if (x < SL || x > SR) return 0;
-  const nozzle = xc + (x >= PL && x <= PR ? JET.part : JET.support);
+  const nozzle = xc + (part ? JET.part : JET.support);
   const front = nozzle - lag;
   if (x > front) return 0;
   if (x < xc + JET.roller) return L;
   return L * (1 + over + 0.2 * Math.cos((2 * Math.PI * (x - SL)) / pitch)) * Math.sqrt(Math.min(1, (front - x) / (0.8 * pitch)));
 }
 
-const stem: [number, number] = [214, 266];
+export const stem: [number, number] = [214, 266];
 
 function jetMain(f: JetFrame, g: JetValues): Shape[] {
   const { y, PL, PR, SL, SR, L } = JET;

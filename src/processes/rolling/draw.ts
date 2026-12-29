@@ -9,7 +9,7 @@ import { strainColor, strainScale } from '../../core/colormap';
 import { mirrorY, rect, type Fill, type Scene, type Shape } from '../../core/shapes';
 import { DEG, ON_METAL, P, TAU, axis, box, circ, clipTo, dim, distribution, inset, lead, line, mod, panel, place, poly, roll, rotArrow, sectionLines, symmetric, txt, vec } from '../../core/tech';
 import type { RollingParams, RollingSolution } from './index';
-import { VIEW, faceY, flatFrame, flatScene, flatStripOutline, piercingFrame, piercingHalfSection, piercingScene, ringFrame, shapeFrame, shapeScene, tandemFrame, tandemScene, threadFrame, visualTravel } from './scene';
+import { VIEW, faceY, flatFrame, flatScene, flatStripOutline, piercingFrame, piercingHalfSection, piercingScene, ringFrame, shapeFrame, shapeScene, shellOf, tandemFrame, tandemScene, threadFrame, visualTravel } from './scene';
 
 const { cy } = VIEW;
 export const W = 760;
@@ -27,13 +27,17 @@ export interface Drawing extends Scene {
   H: number;
   scale?: string;
   eMax?: number;
+  /** Text beside the strain colours. */
+  strainNote?: string;
 }
 
 /** Magnified upper half of the roll bite at the true ratio of R, h0 and hf, with the pressure hill. */
 function biteDetail(x: number, y: number, w: number, h: number, p: RollingParams, sol: RollingSolution, o: DrawOpts): Shape[] {
   const L = p.R * Math.sin(sol.alphaRad);
   const k = Math.min((w * 0.52) / L, (h * 0.34) / (p.h0 / 2));
-  const yc = y + h - 12;
+  // a thin strip has no room for the two speed labels: they go below it
+  const thin = (p.hf / 2) * k < 26;
+  const yc = y + h - (thin ? 28 : 12);
   const xOut = x + w * 0.72;
   const xIn = xOut - L * k;
   const at = (phi: number): Pt => P(xOut - p.R * Math.sin(phi) * k, yc - (p.hf / 2 + p.R * (1 - Math.cos(phi))) * k);
@@ -59,13 +63,14 @@ function biteDetail(x: number, y: number, w: number, h: number, p: RollingParams
     const q = at(sol.phiN);
     const pn = o.hill(sol.phiN);
     out.push(
-      line([P(q.x, yc), P(q.x, q.y - (pn * hp) / pk - 8)], 'ink', 1, { dash: '4 3' }),
+      line([P(q.x, thin ? yc + 23 : yc), P(q.x, q.y - (pn * hp) / pk - 8)], 'ink', 1, { dash: '4 3' }),
       txt(q.x, q.y - (pn * hp) / pk - 12, `N, ${fmt(pn, 3)} MPa`, 'middle'),
       // friction on the strip: drags it in before N, holds it back after N
       vec(P(xIn + (q.x - xIn) * 0.2, (y0 + q.y) / 2 + 9), P(xIn + (q.x - xIn) * 0.85, (y0 + q.y) / 2 + 9), ON_METAL, undefined, 1.5),
       vec(P(xOut - 1, yf + 9), P(q.x + (xOut - q.x) * 0.1, yf + 9), ON_METAL, undefined, 1.5),
-      txt((xIn + q.x) / 2, (y0 + q.y) / 2 + 23, 'v < v_r', 'middle', 'on'),
-      txt(xOut + 6, yf + 13, 'v > v_r', 'start', 'on'),
+      ...(thin
+        ? [txt(q.x - 6, yc + 21, 'v < v_r', 'end'), txt(q.x + 6, yc + 21, 'v > v_r', 'start')]
+        : [txt((xIn + q.x) / 2, (y0 + q.y) / 2 + 23, 'v < v_r', 'middle', 'on'), txt(xOut + 6, yf + 13, 'v > v_r', 'start', 'on')]),
     );
   }
   out.push(dim(P(xIn, yc + 1), P(xOut, yc + 1), -6, ''));
@@ -74,17 +79,23 @@ function biteDetail(x: number, y: number, w: number, h: number, p: RollingParams
 
 const cols = (o: DrawOpts, e: number): Fill => (o.strain ? (strainColor(e, o.eMax) as Fill) : o.work);
 
+/** What the strain colours mean; none for a thread, whose strain no simple formula gives. */
+export function strainNote(p: RollingParams, sol: RollingSolution): string | undefined {
+  if (p.rollType === 'thread') return undefined;
+  if (p.rollType === 'shape' || p.rollType === 'piercing') return `True strain ε = ln(A₀/A₁) = ${fmt(Math.log((p.rollType === 'shape' ? shapeScene(p) : piercingScene(p)).lambda), 3)} at the exit`;
+  return `True strain, ε = ln(h₀/h_f) = ${fmt(sol.eps, 3)} ${p.rollType === 'tandem' ? 'after the last stand' : 'for the pass'}`;
+}
+
 /** Largest strain the drawing of a variant shows. */
 function peakStrain(p: RollingParams, sol: RollingSolution): number {
   if (p.rollType === 'shape') return Math.max(sol.eps * 0.5, Math.log(shapeScene(p).lambda));
   if (p.rollType === 'piercing') return Math.log(piercingScene(p).lambda);
-  if (p.rollType === 'thread') return 0.5;
   return sol.eps;
 }
 
 export function rollingDrawing(p: RollingParams, sol: RollingSolution, progress: number, opts: RollDrawOpts): Drawing {
   const eMax = strainScale(peakStrain(p, sol));
-  return { ...drawVariant(p, sol, progress, { ...opts, eMax }), eMax };
+  return { ...drawVariant(p, sol, progress, { ...opts, eMax }), eMax, strainNote: strainNote(p, sol) };
 }
 
 function drawVariant(p: RollingParams, sol: RollingSolution, progress: number, o: DrawOpts): Drawing {
@@ -290,7 +301,7 @@ function drawVariant(p: RollingParams, sol: RollingSolution, progress: number, o
     const botPoly = [...f.botFace, P(f.botFace[f.botFace.length - 1].x, cy + f.rBlank + 50), P(f.botFace[0].x, cy + f.rBlank + 50)];
     const a = f.blankAngle * DEG;
     const g: Shape[] = [
-      circ(cR, f.rMajorNow, cols(o, 0.3 * ((f.rMajorNow - f.rRootNow) / f.rBlank) * 2), { stroke: 'edge', w: 1.2 }),
+      circ(cR, f.rMajorNow, o.work, { stroke: 'edge', w: 1.2 }),
       circ(cR, f.rRootNow, undefined, { stroke: 'edge', w: 0.8, dash: '4 3' }),
       line([cR, P(cR.x + (f.rRootNow - 2) * Math.cos(a), cR.y + (f.rRootNow - 2) * Math.sin(a))], 'accent', 2.2, { cap: 'round' }),
       line([P(cR.x - 5, cR.y), P(cR.x + 5, cR.y)], 'edge', 0.8),
@@ -323,7 +334,7 @@ function drawVariant(p: RollingParams, sol: RollingSolution, progress: number, o
     const body = [...up, ...[...lo].reverse()];
     const side: Shape[] = [
       box(x0 - 48 - 30, y0 - R0 * 1.5, 30, R0 * 3, 'work', { cyl: 'x', stroke: 'edge' }),
-      poly(body, cols(o, 0.4), { cyl: 'x', stroke: 'edge', w: 1.1 }),
+      poly(body, o.work, { cyl: 'x', stroke: 'edge', w: 1.1 }),
       clipTo(body, Array.from({ length: 9 }, (_, i) => line([P(x0 - 48 + i * pit, y0 - R0 - 8), P(x0 - 48 + i * pit + pit / 2, y0 + R0 + 8)], 'edge', 0.9, { op: 0.6 * clamp(depth / 4, 0, 1) }))),
       axis(P(x0 - 96, y0), P(x0 + 70, y0)),
       txt(x0 - 10, y0 + R0 + 34, 'Screw, side view', 'middle', 'note'),
@@ -360,6 +371,7 @@ function drawVariant(p: RollingParams, sol: RollingSolution, progress: number, o
 
   // Mannesmann piercing
   const sc = piercingScene(p);
+  const shell = shellOf(p);
   const f = piercingFrame(sc, progress);
   const up = piercingHalfSection(f);
   const rollTop = sc.rollProfile.map((q) => P(q.x, cy - q.y));
@@ -417,7 +429,7 @@ function drawVariant(p: RollingParams, sol: RollingSolution, progress: number, o
       ['Elongation λ', `A_billet/A_tube = ${fmt(sc.lambda, 3)}`],
       ['Shell speed', `${fmt(sc.lambda, 3)} × billet speed`],
       ['Skew angle β', `≈ ${sc.betaDeg}°, gives the axial feed πD·tan β per turn`],
-      ['F (flat-rolling estimate)', F],
+      ['Shell', `Ø${fmt(shell.D, 4)} × ${fmt(p.hf, 3)} mm, bore Ø${fmt(shell.bore, 4)} mm`],
     ],
   };
 }

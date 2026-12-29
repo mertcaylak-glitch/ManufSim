@@ -24,9 +24,9 @@ export interface PlotSpec {
   xTicks?: [number, string][];
   yTicks?: [number, string][];
   curves: Curve[];
-  /** Horizontal / vertical reference lines. */
-  /** Horizontal reference lines; the label sits at the right end unless 'start' is given. */
-  hRef?: ([number, string] | [number, string, 'start' | 'end'])[];
+  /** Horizontal reference lines; the label sits at the right end unless 'start' or the x-value of its middle is given. */
+  hRef?: ([number, string] | [number, string, 'start' | 'end' | number])[];
+  /** Vertical reference lines. */
   vRef?: [number, string][];
   /** Live operating points. */
   live?: { at: [number, number]; text?: string; anchor?: 'start' | 'middle' | 'end'; dx?: number; dy?: number }[];
@@ -62,7 +62,7 @@ export function plotPanel(x: number, y: number, w: number, h: number, title: str
   }
   for (const [v, t, side] of s.hRef ?? []) {
     const q = m.at(s.x[0], v);
-    out.push(line([P(X0, q.y), P(X1, q.y)], 'ink', 0.9, { dash: '5 3', op: 0.7 }), side === 'start' ? txt(X0 + 4, q.y - 4, t, 'start', 'note') : txt(X1 - 2, q.y - 4, t, 'end', 'note'));
+    out.push(line([P(X0, q.y), P(X1, q.y)], 'ink', 0.9, { dash: '5 3', op: 0.7 }), typeof side === 'number' ? txt(m.at(side, v).x, q.y - 4, t, 'middle', 'note') : side === 'start' ? txt(X0 + 4, q.y - 4, t, 'start', 'note') : txt(X1 - 2, q.y - 4, t, 'end', 'note'));
   }
   for (const [v, t] of s.vRef ?? []) {
     const q = m.at(v, s.y[0]);

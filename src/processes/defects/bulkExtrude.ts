@@ -10,11 +10,11 @@ import soundFlow from '../flow/data/x_sound.json';
 import { linesAt, pieces, type FlowFile } from '../flow/material';
 import { CH, pair, ramp, smooth, voidAt } from './parts';
 
-const EY = 158;
+export const EY = 158;
 const FIELD = rect(6, 48, 356, 224);
 const captions = (a: string, b: string): Shape[] => [txt(184, 418, a), txt(184, 433, b, 'middle', 'note')];
 
-interface State {
+export interface State {
   f: FlowFile;
   L: Pt[][];
   /** Ram face, end of the die land, front edge of the product. */
@@ -26,7 +26,7 @@ interface State {
 }
 
 /** Metal and tools at the share u of the ram travel. */
-function state(f: FlowFile, u: number): State {
+export function state(f: FlowFile, u: number): State {
   const [R, r, xIn] = [f.R as number, f.r as number, f.xIn as number];
   const L = linesAt(f, u);
   const ram = (f.x0 as number) + (f.travel as number) * u;
@@ -44,7 +44,7 @@ function state(f: FlowFile, u: number): State {
 }
 
 /** Front of the product, also when it has left the stored range: it then runs with the volume pushed in by the ram. */
-function frontAt(f: FlowFile, u: number): number {
+export function frontAt(f: FlowFile, u: number): number {
   const at = 0.3;
   const push = (v: number) => ((f.R as number) / (f.r as number)) ** 2 * (f.travel as number) * v;
   const x = state(f, Math.min(u, at)).front;
@@ -60,7 +60,7 @@ function press(s: State, M: Map2, k: number, metal: Fill, fibre: Fill, inner: Sh
   const { f, ram } = s;
   const [R, xIn] = [f.R as number, f.xIn as number];
   const body = both(s, M);
-  const dieAt = (t: 1 | -1) => f.die.map(([x, y]) => M(Math.min(x, Math.max(s.exit + 22, xIn + 34)), t * Math.max(y, -R - 27)));
+  const dieAt = (t: 1 | -1) => dieOutline(s).map((q) => M(q.x, t * q.y));
   const lines = s.L.slice(1).flatMap((l) => pieces(l.filter((q) => q.x > ram + 0.5), 22));
   return [
     poly(body, metal, { stroke: 'edge', w: 1.1 }),
@@ -71,24 +71,38 @@ function press(s: State, M: Map2, k: number, metal: Fill, fibre: Fill, inner: Sh
     poly([M(-60, -R + 0.7), M(ram, -R + 0.7), M(ram, R - 0.7), M(-60, R - 0.7)], 'steel', { stroke: 'edge', w: 1.2, cyl: 'x' }),
   ];
 }
+/** Upper outline of the die, cut to the size of the drawing. */
+export const dieOutline = (s: State): Pt[] => s.f.die.map(([x, y]) => P(Math.min(x, Math.max(s.exit + 22, (s.f.xIn as number) + 34)), Math.max(y, -(s.f.R as number) - 27)));
+/** Data of the scenes: flow with the defect and sound flow. */
+export const EXTRUDED: Record<'pipe' | 'surface_cracking' | 'chevron', { bad: FlowFile; good: FlowFile }> = { pipe: { bad: pipeFlow, good: soundFlow }, surface_cracking: { bad: soundFlow, good: soundFlow }, chevron: { bad: burst, good: flat } };
 const HOT: [Fill, Fill] = ['hot', '#7c2f0c'];
 const COLD: [Fill, Fill] = ['work', '#4b5a6b'];
 
 // ───────────────────────────── pipe ─────────────────────────────
 
+/** Oxide skin of the billet and the funnel behind the core (upper half, from the ram to the axis). */
+export function skinPose(s: State) {
+  const half = Math.ceil((s.f.R as number) / 2);
+  // skin of the billet: rear face and cylinder surface
+  const skin = s.L[0].slice(0, -half);
+  const oxide = pieces(skin.filter((q) => q.x > s.ram - 1), 9);
+  // rear face that has left the ram: the funnel
+  const rear = skin.slice(0, half + 1);
+  const n = rear.findIndex((q) => q.x < s.ram + 0.9);
+  const funnel = n > 1 && rear[0].x > s.ram + 4 ? [P(s.ram, rear[n].y), ...rear.slice(0, n).map((q) => P(Math.max(q.x, s.ram), q.y)).reverse()] : [];
+  return { oxide, funnel };
+}
+export const pipeShare = (p: number) => ramp(p, 0.04, 0.95);
+
 export function pipeDefect(p: number): Scene {
-  const u = ramp(p, 0.04, 0.95);
+  const u = pipeShare(p);
   const col = (f: FlowFile, bad: boolean): Shape[] => {
     const s = state(f, bad ? u : u * 0.985);
     const draw = (M: Map2, k: number): Shape[] => {
-      // skin of the billet: rear face and cylinder surface
-      const skin = s.L[0].slice(0, -Math.ceil((f.R as number) / 2));
-      const oxide = pieces(skin.filter((q) => q.x > s.ram - 1), 9).flatMap((l) => [line(l.map((q) => M(q.x, q.y)), '#3b4048', 3.2 * k ** 0.7), line(l.map((q) => M(q.x, -q.y)), '#3b4048', 3.2 * k ** 0.7)]);
-      // rear face that has left the ram: the funnel
-      const rear = skin.slice(0, Math.ceil((f.R as number) / 2) + 1);
-      const n = rear.findIndex((q) => q.x < s.ram + 0.9);
-      const hole = n > 1 && rear[0].x > s.ram + 4 ? [...rear.slice(0, n).map((q) => M(Math.max(q.x, s.ram), q.y)).reverse(), ...rear.slice(1, n).map((q) => M(Math.max(q.x, s.ram), -q.y))] : [];
-      const cavity = hole.length ? [M(s.ram, rear[n].y), ...hole, M(s.ram, -rear[n].y)] : [];
+      const skin = skinPose(s);
+      const oxide = skin.oxide.flatMap((l) => [line(l.map((q) => M(q.x, q.y)), '#3b4048', 3.2 * k ** 0.7), line(l.map((q) => M(q.x, -q.y)), '#3b4048', 3.2 * k ** 0.7)]);
+      const [edge, ...hole] = skin.funnel;
+      const cavity = edge ? [M(edge.x, edge.y), ...hole.map((q) => M(q.x, q.y)), ...hole.slice(0, -1).reverse().map((q) => M(q.x, -q.y)), M(edge.x, -edge.y)] : [];
       return [...press(s, M, k, HOT[0], HOT[1], oxide), ...(cavity.length ? [voidAt(cavity)] : [])];
     };
     const z = { x: 206, k: 2.05 };
@@ -114,36 +128,44 @@ export function pipeDefect(p: number): Scene {
 
 // ───────────────────────────── surface cracking ─────────────────────────────
 
+export const GRAINS = { x0: 8, x1: 360, y1: 400, top: 326 };
+const vertex = (i: number, j: number): Pt => { const [w, h, a] = [19, 21, 5]; return P(GRAINS.x0 - 12 + i * w + 6 * (hash(i, j) - 0.5), (j === 0 ? GRAINS.top : GRAINS.top + j * h + ((i + j) % 2 ? a : -a)) + (j === 0 ? 0 : 6 * (hash(i, j + 20) - 0.5))); };
+/** Boundaries of the grains under the surface of the product. */
+export function boundaries(): Pt[][] {
+  const lines: Pt[][] = [];
+  for (let j = 1; j < 5; j++) lines.push(Array.from({ length: 21 }, (_, i) => vertex(i, j)));
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 21; i++) if ((i + j) % 2 === 1) lines.push([vertex(i, j), vertex(i, j + 1)]);
+  return lines;
+}
+/** Outlines of the cracks: each starts at a point of the surface and follows the boundaries. */
+export const openedAt = (open: number): Pt[][] => (open <= 0.04 ? [] : [[3, 5, 1], [9, 7, 1.1], [15, 5, 0.9]].map(([i, n, s]) => {
+  const k = Math.min(1, open * s);
+  const path = [vertex(i, 0)];
+  let [c, j] = [i, 0];
+  for (let q = 0; q < n; q++) {
+    if ((c + j) % 2 === 1) j++; else c += q % 4 === 1 ? 1 : hash(i, q) > 0.5 ? 1 : -1;
+    path.push(vertex(c, j));
+  }
+  const m = Math.max(2, Math.ceil(k * path.length));
+  const seen = path.slice(0, m);
+  const half = (q: number) => 5.2 * k * (1 - q / m) ** 0.8;
+  return [...seen.map((q, z) => P(q.x - half(z), q.y)), ...[...seen].reverse().map((q, z) => P(q.x + half(m - 1 - z), q.y))];
+}));
+
 /** Grain structure under the surface of the product; cracks follow its boundaries. */
 function structure(bad: boolean, open: number, t: number): Shape[] {
-  const [x0, x1, y0, y1] = [8, 360, 302, 400];
-  const top = 326;
-  const [w, h, a] = [19, 21, 5];
-  const v = (i: number, j: number): Pt => P(x0 - 12 + i * w + 6 * (hash(i, j) - 0.5), (j === 0 ? top : top + j * h + ((i + j) % 2 ? a : -a)) + (j === 0 ? 0 : 6 * (hash(i, j + 20) - 0.5)));
-  const lines: Shape[] = [];
+  const { x0, x1, y1, top } = GRAINS;
+  const y0 = 302;
+  const v = vertex;
   const col: Fill = bad ? '#e0702a' : '#8a5a3c';
-  for (let j = 1; j < 5; j++) lines.push(line(Array.from({ length: 21 }, (_, i) => v(i, j)), col, bad ? 1.5 : 0.9));
-  for (let j = 0; j < 5; j++) for (let i = 0; i < 21; i++) if ((i + j) % 2 === 1) lines.push(line([v(i, j), v(i, j + 1)], col, bad ? 1.5 : 0.9));
-  /** Crack from the surface vertex i along n boundaries. */
-  const crackAt = (i: number, n: number, k: number): Shape[] => {
-    const path = [v(i, 0)];
-    let [c, j] = [i, 0];
-    for (let q = 0; q < n; q++) {
-      if ((c + j) % 2 === 1) j++; else c += q % 4 === 1 ? 1 : hash(i, q) > 0.5 ? 1 : -1;
-      path.push(v(c, j));
-    }
-    const m = Math.max(2, Math.ceil(k * path.length));
-    const seen = path.slice(0, m);
-    const half = (q: number) => 5.2 * k * (1 - q / m) ** 0.8;
-    return [voidAt([...seen.map((q, z) => P(q.x - half(z), q.y)), ...[...seen].reverse().map((q, z) => P(q.x + half(m - 1 - z), q.y))])];
-  };
+  const lines = boundaries().map((l) => line(l, col, bad ? 1.5 : 0.9));
   const flow = (y: number, s: 1 | -1) => vec(P(184 + s * 118, y), P(184 + s * 158, y), bad ? 'force' : 'velocity', undefined, 2);
   return inset(8, 284, 352, 116, bad ? 'Close-up: grains at the surface, too hot' : 'Close-up: grains at the surface', [
     clipTo(rect(x0 + 1, y0, x1 - x0 - 2, y1 - y0 - 1), [
       box(x0, top, x1 - x0, y1 - top, 'hot'),
       ...(bad ? [0, 1, 2, 3].map((i) => box(x0, top, x1 - x0, 12 + 9 * i, '#ffd08a', { op: 0.17 * t })) : []),
       ...lines,
-      ...(bad ? [[3, 5, 1], [9, 7, 1.1], [15, 5, 0.9]].flatMap(([i, n, k]) => (open > 0.04 ? crackAt(i, n, Math.min(1, open * k)) : [])) : []),
+      ...(bad ? openedAt(open).map(voidAt) : []),
       line([P(x0, top), P(x1, top)], 'edge', 1.3),
       ...(bad ? [[3, 1], [9, 1.1], [15, 0.9]].map(([i, k]) => (open > 0.04 ? line([P(v(i, 0).x - 5 * Math.min(1, open * k), top), P(v(i, 0).x + 5 * Math.min(1, open * k), top)], 'bg', 2) : circ(P(-20, 0), 0.1, 'bg'))) : []),
       ...(bad && open > 0 ? [flow(314, -1), flow(314, 1)].map((s) => s) : []),
@@ -152,34 +174,40 @@ function structure(bad: boolean, open: number, t: number): Shape[] {
   ]);
 }
 
+/** Cracks that are born at the end of the die land and travel with the product: outline (x, distance from the axis) on the side t. */
+export function firTree(s: State, share: number, t: 1 | -1): Pt[][] {
+  const r = s.f.r as number;
+  const lead0 = frontAt(s.f, share);
+  const out: Pt[][] = [];
+  for (let i = 0; i < 60; i++) {
+    const x = lead0 - 14 - i * 12.5 - 5 * hash(i, 41);
+    if (x < s.exit - 1 || x > 372) continue;
+    const k = smooth(ramp(x, s.exit - 2, s.exit + 34));
+    const d = (6 + 6 * hash(i, 42 + t)) * k;
+    const g = (1.6 + 1.6 * hash(i, 45 + t)) * k;
+    out.push([P(x - g, r + 0.6), P(x - g * 0.7 - 1.2 * k, r - d * 0.45), P(x - 3.4 * k, r - d), P(x + g * 0.1 - 0.8 * k, r - d * 0.5), P(x + g, r + 0.6)]);
+  }
+  return out;
+}
+/** Share of the stroke (the sound press runs slower) and heat of the surface. */
+export const hotPose = (p: number, bad: boolean) => ({ share: (bad ? 0.86 : 0.52) * ramp(p, 0.04, 1), heat: bad ? smooth(ramp(p, 0.08, 0.35)) : 0, open: bad ? smooth(ramp(p, 0.3, 0.8)) : 0 });
+
 export function surfaceCracking(p: number): Scene {
   const u = ramp(p, 0.04, 1);
   const col = (bad: boolean): Shape[] => {
     const f: FlowFile = soundFlow;
-    const share = bad ? 0.86 * u : 0.52 * u; // the sound press runs slower
+    const { share, heat, open } = hotPose(p, bad);
     const s = state(f, share);
     const r = f.r as number;
     const M = place(P(0, EY), 1);
     // the surface heats up by friction and deformation in the die
-    const heat = bad ? smooth(ramp(p, 0.08, 0.35)) : 0;
     const band = [3, 6, 10].map((d) => [-1, 1].map((t) => poly([M((f.xIn as number) - 26, t * (f.R as number)), M(f.xIn as number, t * (f.R as number)), M((f.xIn as number) + 21, t * r), M(420, t * r), M(420, t * (r - d)), M((f.xIn as number) + 22, t * (r - d))], '#ffd27a', { op: 0.3 * heat }))).flat();
-    // cracks are born at the end of the die land and travel with the product
-    const lead0 = frontAt(f, share);
-    const cracks: Shape[] = [];
-    if (bad) for (let i = 0; i < 60; i++) {
-      const x = lead0 - 14 - i * 12.5 - 5 * hash(i, 41);
-      if (x < s.exit - 1 || x > 372) continue;
-      const k = smooth(ramp(x, s.exit - 2, s.exit + 34));
-      for (const t of [-1, 1]) {
-        const d = (6 + 6 * hash(i, 42 + t)) * k;
-        const g = (1.6 + 1.6 * hash(i, 45 + t)) * k;
-        cracks.push(voidAt([M(x - g, t * (r + 0.6)), M(x - g * 0.7 - 1.2 * k, t * (r - d * 0.45)), M(x - 3.4 * k, t * (r - d)), M(x + g * 0.1 - 0.8 * k, t * (r - d * 0.5)), M(x + g, t * (r + 0.6))]));
-      }
-    }
+    const low = bad ? firTree(s, share, 1) : [];
+    const cracks = bad ? firTree(s, share, -1).flatMap((l, i) => [voidAt(l.map((q) => M(q.x, -1 * q.y))), voidAt(low[i].map((q) => M(q.x, q.y)))]) : [];
     return [
       clipTo(FIELD, [...press(s, M, 1, HOT[0], HOT[1], band), ...cracks, axis(P(8, EY), P(360, EY))]),
       ...(u < 1 ? [vec(P(272, EY - 46), P(272 + (bad ? 70 : 38), EY - 46), 'velocity', undefined, 2.4), txt(272, EY - 54, bad ? 'fast' : 'slower', 'start', 'note')] : []),
-      ...structure(bad, bad ? smooth(ramp(p, 0.3, 0.8)) : 0, heat),
+      ...structure(bad, open, heat),
     ];
   };
   return {
@@ -223,29 +251,33 @@ function stressChart(f: FlowFile, u: number): Shape[] {
   ]);
 }
 
+/** Plastic zones (upper half): under a steep die only below the die face, under a flat one across the whole section. */
+export function zonePose(f: FlowFile, bad: boolean): Pt[] {
+  const [R, r, xIn] = [f.R as number, f.r as number, f.xIn as number];
+  const x1 = xIn + (R - r) / Math.tan(((f.angle as number) * Math.PI) / 180);
+  return bad
+    ? [P(xIn - 15, R), ...Array.from({ length: 13 }, (_, i) => { const q = (i / 12) * Math.PI; return P((xIn + x1) / 2 - 22 * Math.cos(q), R - 34 * Math.sin(q) ** 0.8); }), P(x1 + 14, r), P(x1, r), P(xIn, R)]
+    : [P(xIn, -R), P(x1, -r), ...Array.from({ length: 11 }, (_, i) => { const q = i / 5 - 1; return P(x1 + 8 * (1 - q * q), q * r); }), P(x1, r), P(xIn, R), ...Array.from({ length: 11 }, (_, i) => { const q = 1 - i / 5; return P(xIn - 14 * (1 - q * q), q * R); })];
+}
+/** Arrowhead cracks on the axis (upper half): they start on it and run outwards while the metal moves on, the tip points downstream. */
+export function burstsAt(s: State): Pt[][] {
+  const xIn = s.f.xIn as number;
+  return Array.from({ length: 9 }, (_, i) => i).flatMap((i) => {
+    const x = s.front - 24 - 25 * i;
+    const k = smooth(ramp(x, xIn - 3, xIn + 30));
+    if (k <= 0.03) return [];
+    const [H, B, W] = [17 * k * (0.9 + 0.2 * hash(i, 3)), 11 * k, 7.5 * k];
+    return [[P(x + W * 0.75, 0), P(x - B * 0.05, -H * 0.42), P(x - B, -H), P(x - B * 0.75, -H * 0.5), P(x - W * 0.35, 0)]];
+  });
+}
+
 export function chevron(p: number): Scene {
   const u = ramp(p, 0.04, 1);
   const col = (f: FlowFile, bad: boolean): Shape[] => {
     const s = state(f, u);
-    const [R, r, xIn] = [f.R as number, f.r as number, f.xIn as number];
     const M = place(P(0, EY), 1);
-    const x1 = xIn + (R - r) / Math.tan(((f.angle as number) * Math.PI) / 180);
-    // plastic zones: two separate ones under the steep die, one across the whole section in the flat die
-    const zone = bad
-      ? [-1, 1].map((t) => poly([M(xIn - 15, t * R), ...Array.from({ length: 13 }, (_, i) => { const q = (i / 12) * Math.PI; return M((xIn + x1) / 2 - 22 * Math.cos(q), t * (R - 34 * Math.sin(q) ** 0.8)); }), M(x1 + 14, t * r), M(x1, t * r), M(xIn, t * R)], 'heat', { op: 0.75 }))
-      : [poly([M(xIn, -R), M(x1, -r), ...Array.from({ length: 11 }, (_, i) => { const q = i / 5 - 1; return M(x1 + 8 * (1 - q * q), q * r); }), M(x1, r), M(xIn, R), ...Array.from({ length: 11 }, (_, i) => { const q = 1 - i / 5; return M(xIn - 14 * (1 - q * q), q * R); })], 'heat', { op: 0.75 })];
-    const cracks: Shape[] = [];
-    if (bad) {
-      for (let i = 0; i < 9; i++) {
-        const x = s.front - 24 - 25 * i;
-        const k = smooth(ramp(x, xIn - 3, xIn + 30));
-        if (k <= 0.03) continue;
-        // it starts on the axis and runs outwards while the metal moves on: the tip points downstream
-        const [H, B, W] = [17 * k * (0.9 + 0.2 * hash(i, 3)), 11 * k, 7.5 * k];
-        const up = [P(x + W * 0.75, 0), P(x - B * 0.05, -H * 0.42), P(x - B, -H), P(x - B * 0.75, -H * 0.5), P(x - W * 0.35, 0)];
-        cracks.push(voidAt([...up.map((q) => M(q.x, q.y)), ...up.slice(1, 4).reverse().map((q) => M(q.x, -q.y))]));
-      }
-    }
+    const zone = (bad ? [-1, 1] : [1]).map((t) => poly(zonePose(f, bad).map((q) => M(q.x, t * q.y)), 'heat', { op: 0.75 }));
+    const cracks = bad ? burstsAt(s).map((up) => voidAt([...up.map((q) => M(q.x, q.y)), ...up.slice(1, 4).reverse().map((q) => M(q.x, -q.y))])) : [];
     return [
       clipTo(FIELD, [...press(s, M, 1, COLD[0], COLD[1], zone), clipTo(both(s, M), cracks), axis(P(8, EY), P(360, EY))]),
       ...(u < 1 ? [vec(P(20, 62), P(58, 62), 'velocity', undefined, 2.2)] : []),

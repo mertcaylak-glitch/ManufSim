@@ -9,6 +9,7 @@
 import type { Pt } from './geometry2d';
 import { signedArea } from './geometry2d';
 import { strainColor } from './colormap';
+import type { Material } from '../materials/materials';
 
 export interface Vec3 {
   x: number;
@@ -47,7 +48,26 @@ export type SolidRole =
   | 'diamond'
   | 'fluid'
   | 'frame'
-  | 'ghost';
+  | 'ghost'
+  /** Bonded abrasive, loose abrasive grains. */
+  | 'wheel'
+  | 'grit'
+  | 'copper'
+  | 'brass'
+  /** Polymer melt, clear plastic or liquid resin, cured resin, fibres, foam or wax. */
+  | 'polymelt'
+  | 'clear'
+  | 'resin'
+  | 'fiber'
+  | 'foam'
+  | 'glass'
+  | 'powder'
+  /** Things that shine by themselves. */
+  | 'laser'
+  | 'uv'
+  | 'ebeam'
+  | 'spark'
+  | 'crack';
 
 export interface TriangleMesh {
   positions: Float32Array;
@@ -61,11 +81,25 @@ export interface SolidOptions {
   cutaway: boolean;
 }
 
+/** One copy of a small body: its place, its size and, for long bodies, the direction of their local x axis. */
+export interface Instance {
+  at: Vec3;
+  /** Size factor (default 1). */
+  s?: number;
+  /** Extra stretch along the local x axis (default 1). */
+  l?: number;
+  dir?: Vec3;
+}
+
 export interface SolidPart {
   id: string;
   role: SolidRole;
   mesh: TriangleMesh;
+  /** Many equal small bodies (grains, sparks, drops): `mesh` is drawn once for every entry. */
+  instances?: readonly Instance[];
   opacity?: number;
+  /** Colour on the way to another role, 0..1 (melt that becomes solid). */
+  tint?: [SolidRole, number];
   edges?: boolean;
   /** Marks work-material parts checked for 3D volume conservation. */
   conserving?: boolean;
@@ -100,6 +134,8 @@ export interface SolidScene {
   uncut?: boolean;
   /** First view of this scene, from the part towards the camera (default: isometric). */
   viewDir?: Vec3;
+  /** Material of the part when the process fixes it (resin, powder, paper) instead of the chosen one. */
+  stock?: Material;
 }
 
 function srgbToLinear(u: number): number {
@@ -1064,11 +1100,17 @@ export function sameMesh(a: TriangleMesh, b: TriangleMesh): boolean {
   return true;
 }
 
+/** Volume of a part with all its copies. */
+export function partVolume(part: SolidPart): number {
+  const v = meshVolume(part.mesh);
+  return part.instances ? part.instances.reduce((sum, i) => sum + v * (i.s ?? 1) ** 3 * (i.l ?? 1), 0) : v;
+}
+
 /** Sums the volume of all `conserving: true` work-material parts in a `SolidScene`. */
 export function totalWorkVolume(scene: SolidScene): number {
   let v = 0;
   for (const part of scene.parts) {
-    if (part.conserving) v += meshVolume(part.mesh);
+    if (part.conserving) v += partVolume(part);
   }
   return v;
 }

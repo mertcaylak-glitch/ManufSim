@@ -47,7 +47,8 @@ export interface Gating {
   low: number;
   high: number;
   xEnd: number;
-  /** Metal on its way through, u = 0..1. */
+  /** Metal on its way through, u = 0..1: outlines that are cut off by the opening, and the drawing. */
+  flow(u: number): Pt[][];
   run(u: number): Shape[];
 }
 
@@ -57,22 +58,23 @@ export function gating(xc: number, low: number, h: number, xEnd: number, shift =
   const xw = xc - shift;
   const open = [P(xc - 27, MY0), P(xc + 27, MY0), P(xc + 10, MY0 + 36), P(xc + 6.5, high), P(xEnd + 1.5, high), P(xEnd + 1.5, low), P(xw + 7, low), P(xw + 5, low + 5), P(xw - 9, low + 5), P(xw - 10, low), ...(shift ? [P(xw - 10, high)] : []), P(xc - 6.5, high), P(xc - 10, MY0 + 36)];
   const metal = clipBelow(open, FULL);
-  return {
-    open, metal, low, high, xEnd,
-    air: rect(xc - 34, MY0 - 14, 68, FULL - MY0 + 14),
-    run: (u) => {
+  const flow = (u: number): Pt[][] => {
       if (u <= 0) return [];
-      if (u >= 1) return [poly(metal, LIQUID), line([P(xc - 23, FULL), P(xc + 23, FULL)], SHEEN, 1.2)];
+      if (u >= 1) return [metal];
       const fall = lerp(MY0 - 6, low + 4, Math.min(1, (u / 0.24) ** 1.6));
       const front = lerp(xc, xEnd + 8, smooth(ramp(u, 0.2, 0.6)));
       const level = lerp(low + 5, FULL, smooth(ramp(u, 0.26, 1)));
       const film = Math.min(h, lerp(3.5, h + 2, ramp(u, 0.26, 0.75)));
       const nose = Math.min(front - xc, film * 1.4);
-      const s: Shape[] = [poly([P(xc - 4, MY0 - 6), P(xc + 4, MY0 - 6), P(xc + 2.6, fall), P(xc - 2.6, fall)], LIQUID)];
-      if (level < low + 5) s.push(poly(clipBelow(open, level).filter((q) => q.x <= xw + 8), LIQUID));
-      if (front > xc + 2) s.push(poly([P(xw - 6, low), P(xw - 6, low - film), P(front - nose, low - film), P(front - nose * 0.35, low - film * 0.72), P(front, low - film * 0.2), P(front, low)], LIQUID));
-      return [clipAll([open], s)];
-    },
+      const s: Pt[][] = [[P(xc - 4, MY0 - 6), P(xc + 4, MY0 - 6), P(xc + 2.6, fall), P(xc - 2.6, fall)]];
+      if (level < low + 5) s.push(clipBelow(open, level).filter((q) => q.x <= xw + 8));
+      if (front > xc + 2) s.push([P(xw - 6, low), P(xw - 6, low - film), P(front - nose, low - film), P(front - nose * 0.35, low - film * 0.72), P(front, low - film * 0.2), P(front, low)]);
+      return s;
+  };
+  return {
+    open, metal, low, high, xEnd, flow,
+    air: rect(xc - 34, MY0 - 14, 68, FULL - MY0 + 14),
+    run: (u) => (u <= 0 ? [] : u >= 1 ? [poly(metal, LIQUID), line([P(xc - 23, FULL), P(xc + 23, FULL)], SHEEN, 1.2)] : [clipAll([open], flow(u).map((q) => poly(q, LIQUID)))]),
   };
 }
 

@@ -2,7 +2,7 @@ import type { AboutModule } from './types';
 
 export const casting: AboutModule = {
   sand: [
-    "The oldest and most used casting process: metal is poured into a mould of packed sand that is broken after one casting.",
+    "The most used casting process: metal is poured into a mould of packed sand that is broken after one casting.",
     "A pattern forms the cavity in the two halves of the mould, cope and drag; cores form the holes. The melt runs through sprue, runner and gate into the cavity. A riser stays liquid longer than the casting and feeds its shrinkage.",
     "Engine blocks, machine bases, pump housings and valves: almost any metal, any size, from one piece to large series.",
     "Rough surface and wide tolerances, so functional surfaces are machined. Every casting needs a new mould.",

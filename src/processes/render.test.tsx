@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToString } from 'react-dom/server';
-import { getMaterial } from '../materials/materials';
 import { PROCESS_MODULES } from './registry';
-import { selectCombos } from './testUtils';
+import { materialOf, selectCombos } from './testUtils';
 import { ProcessShell } from '../components/ProcessShell';
 import { LineChart } from '../components/LineChart';
 import { ResultsPanel, StepsPanel } from '../components/ResultsPanel';
@@ -12,8 +11,8 @@ describe('Rendering every module view (server-side) without errors or NaN geomet
     it(`${mod.id}`, () => {
       const shell = renderToString(<ProcessShell mod={mod} />);
       expect(shell).not.toMatch(/NaN/);
-      const m = getMaterial(mod.defaultMaterial ?? 'al1100o');
       for (const v of selectCombos(mod, 300)) {
+        const m = materialOf(mod, v);
         const result = mod.compute(v, m);
         for (const progress of [0, 0.3, 0.45, 0.75, 1]) {
           const html = renderToString(<mod.View values={v} material={m} progress={progress} result={result} />);

@@ -182,5 +182,18 @@
 "smaller die angle, larger reduction, clean metal": "küçük kalıp açısı, büyük ezme, temiz metal",
 "Centre burst": "Merkez patlaması",
 "Laps, internal cracks and small fillets in forging; wavy edges, zipper and edge cracks and alligatoring in rolling; surface cracking, pipe and chevron cracking in extrusion.": "Dövmede katlanma, iç çatlak ve küçük köşe yarıçapı; haddelemede dalgalı kenar, fermuar ve kenar çatlağı, timsah ağzı; ekstrüzyonda yüzey çatlağı, boru hatası ve ok ucu çatlağı.",
-"The Extrusion module warns about the risk.": "Ekstrüzyon modülü bu riski bildirir."
+"The Extrusion module warns about the risk.": "Ekstrüzyon modülü bu riski bildirir.",
+"#D view, alligatoring, small and large reduction": "#B görünüş, timsah ağzı, küçük ve büyük ezme",
+"#D view, edge cracks, too much camber and even gap": "#B görünüş, kenar çatlakları, fazla bombe ve eşit merdane aralığı",
+"#D view, internal cracks, thick and right web": "#B görünüş, iç çatlaklar, kalın ve doğru gövde",
+"#D view, laps in the web, thin and right web": "#B görünüş, gövdede katlanma, ince ve doğru gövde",
+"#D view, small and large die fillet": "#B görünüş, küçük ve büyük kalıp köşe yarıçapı",
+"#D view, wavy edges, bent and even rolls": "#B görünüş, dalgalı kenar, eğilmiş ve düzgün merdaneler",
+"#D view, zipper cracks, bent and even rolls": "#B görünüş, fermuar çatlakları, eğilmiş ve düzgün merdaneler",
+"#D view, centre bursts, large and small die angle": "#B görünüş, merkez patlaması, büyük ve küçük kalıp açısı",
+"#D cutaway, centre bursts, large and small die angle": "#B kesit, merkez patlaması, büyük ve küçük kalıp açısı",
+"#D view, pipe, high friction and uniform flow": "#B görünüş, boru hatası, yüksek sürtünme ve düzgün akış",
+"#D cutaway, pipe, high friction and uniform flow": "#B kesit, boru hatası, yüksek sürtünme ve düzgün akış",
+"#D view, surface cracking, hot and cool billet": "#B görünüş, yüzey çatlakları, sıcak ve daha soğuk takoz",
+"#D cutaway, surface cracking, hot and cool billet": "#B kesit, yüzey çatlakları, sıcak ve daha soğuk takoz"
 }

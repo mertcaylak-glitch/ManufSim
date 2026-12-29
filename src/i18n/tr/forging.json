@@ -25,7 +25,6 @@
 "Workpiece Geometry": "İş parçası geometrisi",
 "Initial length in the flow direction": "Akış yönünde başlangıç uzunluğu",
 "Width (constant, plane strain)": "Genişlik (sabit, düzlem gerinim)",
-"Projected area including flash": "Çapak dahil izdüşüm alanı",
 "Punch diameter": "Zımba çapı",
 "Final height (piercing: thickness under the punch)": "Son yükseklik (delmede zımba altındaki kalınlık)",
 "Die–workpiece friction coefficient": "Kalıp–parça sürtünme katsayısı",
@@ -161,5 +160,7 @@
 "True strain ε = ln(h₀/h) and flow stress Y_f = Kεⁿ (cold), Y_f = Cε̇ᵐ with ε̇ = v/h, or a given hot flow stress; open-die upsetting F = Y_f πr²(# + #μr/#h), plane-strain forging F = (#/√#)Y_f(#a)w(# + μa/h), impression-die forging F = K_p Y_f A, intermediate annealing, friction hill, deformation work, power P = F·v, press capacity (smallest reachable height), power rating (largest ram speed) and hammer blow energy, animated for hydraulic presses, crank presses and hammers. Roll forging is a rolling operation — use the Rolling module.": "Gerçek gerinim ε = ln(h₀/h) ve akma gerilmesi Y_f = Kεⁿ (soğuk), ε̇ = v/h ile Y_f = Cε̇ᵐ veya verilen sıcak akma gerilmesi; açık kalıpta yığma F = Y_f πr²(# + #μr/#h), düzlem gerinim dövme F = (#/√#)Y_f(#a)w(# + μa/h), kapalı kalıpta dövme F = K_p Y_f A, ara tavlama, sürtünme tepesi, şekil değiştirme işi, güç P = F·v, pres kapasitesi (ulaşılabilen en küçük yükseklik), güç sınırı (en büyük koç hızı) ve çekiç darbe enerjisi; hidrolik pres, krank presi ve çekiç için animasyonlu. Merdaneli dövme bir haddeleme işlemidir — Haddeleme modülünü kullanın.",
 "Simple shape without flash #–# · simple with flash #–# · complex with flash #–#.": "Basit biçim, çapaksız #–# · basit, çapaklı #–# · karmaşık, çapaklı #–#.",
 "Force at an intermediate height during the stroke.": "Strok sırasında ara bir yükseklikteki kuvvet.",
-"The load–stroke chart is schematic (upsetting → cavity filling → flash); only the final value F = K_p Y_f A is calculated.": "Kuvvet–strok grafiği şematiktir (yığma → boşluğun dolması → çapak); yalnızca son değer F = K_p Y_f A hesaplanır."
+"The load–stroke chart is schematic (upsetting → cavity filling → flash); only the final value F = K_p Y_f A is calculated.": "Kuvvet–strok grafiği şematiktir (yığma → boşluğun dolması → çapak); yalnızca son değer F = K_p Y_f A hesaplanır.",
+"Projected area (including any flash)": "İzdüşüm alanı (varsa çapak dahil)",
+"The ram does only the share f_c of the work; the drive that rocks the die does the rest. P is the power of the ram.": "Koç işin yalnızca f_c payını yapar; gerisini kalıbı sallayan tahrik yapar. P, koçun gücüdür."
 }

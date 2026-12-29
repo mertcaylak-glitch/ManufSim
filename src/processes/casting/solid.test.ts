@@ -5,7 +5,7 @@ import type { Values } from '../../core/types';
 import { defaultValues } from '../../core/values';
 import { getMaterial } from '../../materials/materials';
 import { castingModule, centrifugalTube, readCasting, solveCasting } from './index';
-import { fillSection, grow, kit3d, region, rims, ring, tiltedLiquid } from './kit3d';
+import { fillSection, grow, kit3d, region, rims, ring, tiltedLiquid } from '../../core/kit3d';
 import { polygonArea } from '../../core/geometry2d';
 import { segmentHeight } from './scene';
 

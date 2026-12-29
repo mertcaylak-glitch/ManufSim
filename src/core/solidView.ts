@@ -51,6 +51,10 @@ export function extentPoints(scenes: readonly SolidScene[], directions = 90): Ve
   for (const s of scenes) {
     const b = s.clipBox;
     for (const part of s.parts) {
+      if (part.instances) {
+        for (const { at: c } of part.instances) take(c.x, c.y, c.z);
+        continue;
+      }
       const p = part.mesh.positions;
       for (let i = 0; i < p.length; i += 3) {
         if (b) take(Math.min(b.max.x, Math.max(b.min.x, p[i])), Math.min(b.max.y, Math.max(b.min.y, p[i + 1])), Math.min(b.max.z, Math.max(b.min.z, p[i + 2])));
@@ -179,8 +183,25 @@ export function occupancy(scene: SolidScene, m: ArrayLike<number>, W: number, H:
     const n = Math.min(400, Math.ceil(Math.hypot(bx - ax, by - ay) / (cell * 0.5)));
     for (let k = 0; k <= n; k++) mark(ax + ((bx - ax) * k) / Math.max(1, n), ay + ((by - ay) * k) / Math.max(1, n));
   };
+  /** Narrows `span` to the x where a row lies on the inner side of the edge a → b. */
+  const span = new Float64Array(2);
+  const side = (ax: number, ay: number, bx: number, by: number, y: number) => {
+    const c = (bx - ax) * (y - ay);
+    const d = by - ay;
+    if (d > 0) span[0] = Math.max(span[0], ax + c / d);
+    else if (d < 0) span[1] = Math.min(span[1], ax + c / d);
+    else if (c > 0) span[1] = -1;
+  };
   const b = scene.clipBox;
+  const dot2 = new Float64Array(2);
   for (const part of scene.parts) {
+    if (part.instances) {
+      for (const { at } of part.instances) {
+        px(at.x, at.y, at.z, dot2, 0);
+        if (Number.isFinite(dot2[0])) mark(dot2[0], dot2[1]);
+      }
+      continue;
+    }
     const p = part.mesh.positions;
     const q = new Float64Array((p.length / 3) * 2);
     for (let i = 0, k = 0; i < p.length; i += 3, k += 2) {
@@ -205,10 +226,17 @@ export function occupancy(scene: SolidScene, m: ArrayLike<number>, W: number, H:
       segment(ax, ay, bx, by);
       segment(bx, by, cx, cy);
       segment(cx, cy, ax, ay);
+      // middles of the cells inside the triangle, row by row between its sides (thin long triangles have large boxes)
+      const xEnd = Math.min(W, x1);
+      const xStart = Math.max(0, Math.floor(x0 / cell));
       for (let y = (Math.max(0, Math.floor(y0 / cell)) + 0.5) * cell; y < Math.min(H, y1); y += cell) {
-        for (let x = (Math.max(0, Math.floor(x0 / cell)) + 0.5) * cell; x < Math.min(W, x1); x += cell) {
-          if ((bx - ax) * (y - ay) - (by - ay) * (x - ax) <= 0 && (cx - bx) * (y - by) - (cy - by) * (x - bx) <= 0 && (ax - cx) * (y - cy) - (ay - cy) * (x - cx) <= 0) mark(x, y);
-        }
+        span[0] = x0;
+        span[1] = xEnd;
+        side(ax, ay, bx, by, y);
+        side(bx, by, cx, cy, y);
+        side(cx, cy, ax, ay, y);
+        const row = Math.floor(y / cell) * cols;
+        for (let i = Math.max(xStart, Math.ceil(span[0] / cell - 0.5)), x = (i + 0.5) * cell; x <= span[1] && x < xEnd; i++, x += cell) hit[row + i] = 1;
       }
     }
   }

@@ -1,9 +1,10 @@
-import type { InputField, ProcessModule, Values } from '../core/types';
-import { defaultValues } from '../core/values';
+import type { ProcessModule, SelectField, Values } from '../core/types';
+import { isVisible, startMaterial, startValues, str } from '../core/values';
+import { getMaterial, type Material } from '../materials/materials';
 
 /**
  * Combinations that must always be tested: with many select fields `selectCombos` only varies one of them at a time from the
- * defaults, which would leave the second choice of, say, the drilling path untested.
+ * start values, which would leave some pairs of choices untested.
  */
 const ALWAYS: Record<string, Values[]> = {
   machining: [
@@ -34,21 +35,19 @@ const ALWAYS: Record<string, Values[]> = {
   drawing: ['tube_sinking', 'tube_moving_mandrel', 'wire_tandem'].map((drawType) => ({ drawType, model: 'efficiency' })),
 };
 
-/** Every combination of the select fields (capped), starting from the defaults. */
-export function selectCombos(mod: ProcessModule, cap = 600): Values[] {
-  const selects = mod.inputs.filter((f): f is Extract<InputField, { kind: 'select' }> => f.kind === 'select');
-  let combos: Values[] = [defaultValues(mod.inputs)];
-  for (const f of selects) {
-    const next: Values[] = [];
-    for (const c of combos) for (const o of f.options) next.push({ ...c, [f.key]: o.value });
-    combos = next;
-    if (combos.length > cap) break;
-  }
-  if (combos.length > cap) {
-    // fall back to one-at-a-time variations
-    combos = [defaultValues(mod.inputs)];
-    for (const f of selects) for (const o of f.options) combos.push({ ...defaultValues(mod.inputs), [f.key]: o.value });
-  }
-  return [...combos, ...(ALWAYS[mod.id] ?? []).map((v) => ({ ...defaultValues(mod.inputs), ...v }))];
-}
+const opOf = (mod: ProcessModule): SelectField => mod.inputs[0] as SelectField;
 
+/** Every operation with the values it opens with. */
+export const starts = (mod: ProcessModule): Values[] => opOf(mod).options.map((o) => startValues(mod, o.value));
+
+/** The material that goes with these values when the user has not chosen one. */
+export const materialOf = (mod: ProcessModule, v: Values): Material => getMaterial(startMaterial(mod, str(v, opOf(mod).key)));
+
+/** Every operation with every combination of its choices; with too many of them, one choice at a time. */
+export function selectCombos(mod: ProcessModule, cap = 600): Values[] {
+  const selects = mod.inputs.slice(1).filter((f): f is SelectField => f.kind === 'select');
+  const first = starts(mod);
+  const all = selects.reduce((combos, f) => (combos.length > cap ? combos : combos.flatMap((c) => f.options.map((o) => ({ ...c, [f.key]: o.value })))), first);
+  const combos = all.length <= cap ? all : first.flatMap((v) => [v, ...selects.filter((f) => isVisible(f, v)).flatMap((f) => f.options.filter((o) => o.value !== v[f.key]).map((o) => ({ ...v, [f.key]: o.value })))]);
+  return [...combos, ...(ALWAYS[mod.id] ?? []).map((v) => ({ ...startValues(mod, str(v, opOf(mod).key) || opOf(mod).default), ...v }))];
+}

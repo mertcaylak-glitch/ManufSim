@@ -12,7 +12,7 @@ import type {
 } from '../../core/types';
 import { fmt, fmtScaled, scaleEnergy, scaleForce, scalePower, texNum, texQ, texScaled } from '../../core/format';
 import { getMetalPalette } from '../../core/colormap';
-import { bisect, clamp, integrate, lerp, linspace } from '../../core/numeric';
+import { bisect, clamp, finiteExp, integrate, lerp, linspace } from '../../core/numeric';
 import { num, str } from '../../core/values';
 import type { Material, MaterialPropKey } from '../../materials/materials';
 import { ContourBar } from '../../components/svg/ContourBar';
@@ -75,10 +75,13 @@ export interface ForgingParams {
   n: number;
 }
 
+/** An orbital forging machine is a press of its own kind: a hydraulic ram below a rocking die. */
+const machineOf = (v: Values): ForgingMachine => (str(v, 'mode') === 'orbital' ? 'hydraulic' : pick(str(v, 'machine'), MACHINES, 'hydraulic'));
+
 export function readForging(v: Values, m: Material): ForgingParams {
   return {
     mode: pick(str(v, 'mode'), MODES, 'open_cyl'),
-    machine: pick(str(v, 'machine'), MACHINES, 'hydraulic'),
+    machine: machineOf(v),
     flow: pick(str(v, 'flow'), FLOWS, 'cold'),
     D0: num(v, 'D0'),
     h0: num(v, 'h0'),
@@ -168,14 +171,14 @@ export function stateAtHeight(p: ForgingParams, h: number): ForgingState {
     const A = Math.PI * r * r;
     const fric = 1 + (2 * p.mu * r) / (3 * h);
     const frac = p.mode === 'orbital' ? clamp((p.orbFrac ?? 20) / 100, 0.01, 1) : 1;
-    return done({ rOrA: r, A, kf: fric * frac, pPeak: Yf * Math.exp((2 * p.mu * r) / h), F: Yf * A * fric * frac, F0: Yf * A * frac });
+    return done({ rOrA: r, A, kf: fric * frac, pPeak: Yf * finiteExp((2 * p.mu * r) / h), F: Yf * A * fric * frac, F0: Yf * A * frac });
   }
   if (p.mode === 'open_rect') {
     const a = (p.a0 / 2) * (p.h0 / h);
     const A = 2 * a * p.w;
     const Yp = (2 / Math.sqrt(3)) * Yf;
     const fric = 1 + (p.mu * a) / h;
-    return done({ rOrA: a, A, kf: (2 / Math.sqrt(3)) * fric, pPeak: Yp * Math.exp((2 * p.mu * a) / h), F: Yp * A * fric, F0: Yp * A });
+    return done({ rOrA: a, A, kf: (2 / Math.sqrt(3)) * fric, pPeak: Yp * finiteExp((2 * p.mu * a) / h), F: Yp * A * fric, F0: Yp * A });
   }
   if (p.mode === 'piercing') {
     const rp = (p.Dpunch ?? 0) / 2;
@@ -317,7 +320,7 @@ export function machineKinematics(p: ForgingParams, progress: number): ForgingKi
 }
 
 const modeIs = (v: Values, ...m: ForgingMode[]) => (m as string[]).includes(str(v, 'mode'));
-const machineIs = (v: Values, ...m: ForgingMachine[]) => (m as string[]).includes(str(v, 'machine'));
+const machineIs = (v: Values, ...m: ForgingMachine[]) => m.includes(machineOf(v));
 const flowIs = (v: Values, f: FlowModel) => (str(v, 'flow') || 'cold') === f;
 
 const inputs: InputField[] = [
@@ -343,6 +346,7 @@ const inputs: InputField[] = [
     group: 'Operation & Equipment',
     kind: 'select',
     default: 'hydraulic',
+    showIf: (v) => !modeIs(v, 'orbital'),
     options: [
       { value: 'hydraulic', label: 'Hydraulic press (slow, controlled ram speed)' },
       { value: 'crank', label: 'Mechanical crank press (eccentric & flywheel)' },
@@ -435,7 +439,7 @@ const inputs: InputField[] = [
   },
   {
     key: 'Aproj',
-    label: 'Projected area including flash',
+    label: 'Projected area (including any flash)',
     symbol: 'A',
     unit: 'mm²',
     group: 'Workpiece Geometry',
@@ -684,9 +688,9 @@ function forceTex(p: ForgingParams, st: ForgingState, hSym: string): string {
         `F_{\\mu = 0} = Y_f'\\,(2a)\\,w = ${F0}`
       );
     case 'piercing':
-      return `F \\approx 3\\,Y_f A_{\\text{punch}} = 3\\times ${texNum(st.Yf)}\\times ${texQ(st.A, 'mm^2')} = ${F}`;
+      return `F \\approx 3\\,Y_f A_{\\text{punch}} = 3\\times ${texQ(st.Yf, 'MPa')}\\times ${texQ(st.A, 'mm^2')} = ${F}`;
     default:
-      return `F = K_p Y_f A = ${texNum(p.Kp)}\\times ${texNum(st.Yf)}\\times ${texQ(p.Aproj, 'mm^2')} = ${F}`;
+      return `F = K_p Y_f A = ${texNum(p.Kp)}\\times ${texQ(st.Yf, 'MPa')}\\times ${texQ(p.Aproj, 'mm^2')} = ${F}`;
   }
 }
 
@@ -698,7 +702,10 @@ function compute(v: Values, m: Material): ComputeResult {
   if (p.flow === 'hot_rate' && !((p.C ?? 0) > 0)) return fail('Enter the strength constant C for the strain-rate model.');
 
   const end = stateAtHeight(p, p.hf);
-  const workJ = integrate((h) => stateAtHeight(p, h).F, p.hf, p.h0, 200) / 1000;
+  const ramJ = integrate((h) => stateAtHeight(p, h).F, p.hf, p.h0, 200) / 1000;
+  // the ram of an orbital forge feels only a part of the full force: the rocking drive does the rest of the work
+  const fc = p.mode === 'orbital' ? clamp((p.orbFrac ?? 20) / 100, 0.01, 1) : 1;
+  const workJ = ramJ / fc;
   const Fscaled = scaleForce(end.F);
   const Pscaled = scalePower(end.P);
   const Wscaled = scaleEnergy(workJ);
@@ -750,7 +757,12 @@ function compute(v: Values, m: Material): ComputeResult {
   } else {
     steps.push({
       title: '3. Deformation work & power at the end of the stroke',
-      tex: `W = \\int_{h_f}^{h_0} F\\,dh = ${texScaled(Wscaled)}, \\qquad P = F v = ${texNum(end.F)}\\,\\text{N}\\times ${texNum(p.vRam / 1000)}\\,\\text{m/s} = ${texScaled(Pscaled)}`,
+      tex:
+        (fc < 1
+          ? `W = \\frac{1}{f_c}\\int_{h_f}^{h_0} F\\,dh = \\frac{1}{${texNum(fc)}}\\times ${texScaled(scaleEnergy(ramJ))} = ${texScaled(Wscaled)}, \\qquad `
+          : `W = \\int_{h_f}^{h_0} F\\,dh = ${texScaled(Wscaled)}, \\qquad `) +
+        `P = F v = ${texNum(end.F)}\\,\\text{N}\\times ${texNum(p.vRam / 1000)}\\,\\text{m/s} = ${texScaled(Pscaled)}`,
+      note: fc < 1 ? 'The ram does only the share f_c of the work; the drive that rocks the die does the rest. P is the power of the ram.' : undefined,
     });
   }
 
@@ -865,7 +877,7 @@ function charts(v: Values, m: Material): ChartSpec[] {
     const Rmax = end.rOrA;
     const xs = linspace(-Rmax, Rmax, 81);
     const Ybase = p.mode === 'open_rect' ? (2 / Math.sqrt(3)) * end.Yf : end.Yf;
-    const hill: [number, number][] = xs.map((x) => [x, Ybase * Math.exp((2 * p.mu * (Rmax - Math.abs(x))) / p.hf)]);
+    const hill: [number, number][] = xs.map((x) => [x, Ybase * finiteExp((2 * p.mu * (Rmax - Math.abs(x))) / p.hf)]);
     out.push({
       id: 'forging-friction-hill',
       title: 'Friction Hill: Die Pressure Across the Part at h_f',
@@ -882,7 +894,7 @@ function charts(v: Values, m: Material): ChartSpec[] {
 }
 
 /** Everything the 2D drawing and the 3D scene need of one state. */
-function forgeInput(p: ForgingParams, material: Material, progress: number, curve: [number, number][], strain: boolean): ForgeDrawInput {
+function forgeInput(p: ForgingParams, progress: number, curve: [number, number][], strain: boolean): ForgeDrawInput {
   const kin = machineKinematics(p, progress);
   const sc = forgingScene(p);
   return {
@@ -897,7 +909,7 @@ function forgeInput(p: ForgingParams, material: Material, progress: number, curv
     curve,
     progress,
     strain,
-    hot: p.flow !== 'cold' && material.Tm > 750,
+    hot: p.flow !== 'cold',
   };
 }
 
@@ -910,14 +922,14 @@ function ForgingView({ values, material, progress, result }: ViewProps) {
     return linspace(0, 1, 61).map((u): [number, number] => [u, stateAtHeight(q, lerp(q.h0, q.hf, u)).F]);
   }, [values, material, result.ok]);
   if (!result.ok) return <div className="view-empty">{tr('Set h_f < h₀ to run the forging simulation.')}</div>;
-  const input = forgeInput(p, material, progress, curve, strain);
+  const input = forgeInput(p, progress, curve, strain);
   const { kin, st, hot } = input;
   const d = forgingDrawing(input);
   return (
     <div className="proc-view">
-      <Sheet W={FORGE_W} H={FORGE_H} view={d.view} scale={d.scale} pal={getMetalPalette(material, false)} shapes={d.shapes} label={`Forging (${p.machine}, ${p.mode}) of ${material.name} at height h=${fmt(kin.hWork, 3)} mm`} />
+      <Sheet W={FORGE_W} H={FORGE_H} view={d.view} scale={d.scale} pal={getMetalPalette(material, false)} shapes={d.shapes} label={`Forging (${p.machine}, ${p.mode})${hot ? '' : ` of ${material.name}`} at height h=${fmt(kin.hWork, 3)} mm`} />
       {d.stages && <StageStrip stages={d.stages} progress={progress} />}
-      <Hud items={[['Material', `${material.name}${hot ? ', hot' : ''}`], ...d.hud]} />
+      <Hud items={hot ? d.hud : [['Material', material.name], ...d.hud]} />
       <ContourBar show={strain} onToggle={() => setStrain((v) => !v)} name="mean true strain" current={`ε = ln(h₀/h) = ${fmt(st.epsTotal, 3)}`} max={forgingScale(stateAtHeight(p, p.hf))} />
     </div>
   );
@@ -936,6 +948,11 @@ export const forgingModule: ProcessModule = {
   inputs,
   materialProps,
   defaultMaterial: 'al6061o',
+  starts: {
+    open_rect: { values: { powerCap: 15 } },
+    closed: { values: { pressCap: 10, powerCap: 100, mTup: 2000 } },
+    flashless: { values: { Kp: 4, pressCap: 10, powerCap: 100, mTup: 2000 } },
+  },
   compute,
   duration: (v, m) => {
     const p = readForging(v, m);
@@ -955,7 +972,7 @@ export const forgingModule: ProcessModule = {
     const start = machineKinematics(p, 0);
     const f0 = forgingFrame(p, forgingScene(p), start.hWork, start.liftMm, 0, start.inContact);
     // the load–stroke curve only belongs to the 2D sheet
-    return forgingSolid(forgeInput(p, m, progress, [[0, 0], [1, stateAtHeight(p, p.hf).F]], opts.strain), f0, opts);
+    return forgingSolid(forgeInput(p, progress, [[0, 0], [1, stateAtHeight(p, p.hf).F]], opts.strain), f0, opts);
   },
   View: ForgingView,
 };

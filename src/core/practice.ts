@@ -6,7 +6,7 @@ import { keyOf } from '../i18n/key';
 import { MATERIAL_PROP_META, MATERIALS, METAL_GROUPS, getMaterial, type Material, type MaterialPropKey, type PolymerData } from '../materials/materials';
 import type { ModuleState } from './persist';
 import type { ComputeResult, PracticeRule, ProcessModule, SelectField, Values } from './types';
-import { defaultValues, isOptionalCheck, isVisible, num, str } from './values';
+import { isOptionalCheck, isVisible, materialGroups, num, startMaterial, startValues, str } from './values';
 
 export interface Given {
   key: string;
@@ -157,12 +157,11 @@ function choiceMatters(mod: ProcessModule, find: { key: string; unit: string; va
   });
 }
 
-function materialsFor(mod: ProcessModule): string[] {
-  const own = mod.defaultMaterial ?? 'al1100o';
-  const groups = mod.allowedMaterialGroups ?? METAL_GROUPS;
+function materialsFor(mod: ProcessModule, op: string, own: string): string[] {
+  const groups = materialGroups(mod, op);
   const group = getMaterial(own).group;
   const metal = METAL_GROUPS.includes(group);
-  // metals: any wrought metal; plastics: the family of the default material
+  // metals: any wrought metal; plastics: the family of the material the operation opens with
   return MATERIALS.filter((m) => groups.includes(m.group) && (metal ? METAL_GROUPS.includes(m.group) && m.group !== 'Cast Iron & Custom' : m.group === group)).map((m) => m.id);
 }
 
@@ -180,14 +179,14 @@ export function makeQuestion(mod: ProcessModule, op: string, seed: number): Ques
     return a;
   };
   const opField = mod.inputs[0] as SelectField;
-  const base: Values = { ...defaultValues(mod.inputs), ...rule.base, [opField.key]: op };
-  const ownMaterial = mod.defaultMaterial ?? 'al1100o';
-  const mats = materialsFor(mod);
+  const base: Values = { ...startValues(mod, op), ...rule.base };
+  const ownMaterial = startMaterial(mod, op);
+  const mats = materialsFor(mod, op, ownMaterial);
   const kept = new Set([...(rule.keep ?? []), ...Object.keys(rule.base ?? {})]);
   const named = (list: string[] | undefined, f: { key: string }, value: number | string) => Boolean(list?.includes(f.key) || list?.includes(`${f.key}:${value}`));
 
   for (let attempt = 0; attempt < 120; attempt++) {
-    // when nothing fits, stay closer to the defaults
+    // when nothing fits, stay closer to the start values
     const wide = attempt < 60;
     const values: Values = { ...base };
     if (wide) {
@@ -197,16 +196,16 @@ export function makeQuestion(mod: ProcessModule, op: string, seed: number): Ques
     }
     const materialId = rnd() < 0.5 ? ownMaterial : pick(mats);
     const material = getMaterial(materialId);
-    // warnings that already belong to the default case are part of the method
+    // warnings that already belong to the start of the operation are part of the method
     const usual = run(mod, values, getMaterial(ownMaterial));
     if (!usual) continue;
-    // numbers of one unit grow together, so that a part keeps its proportions: 0.7 … 1.4 times the default in all
+    // numbers of one unit grow together, so that a part keeps its proportions: 0.7 … 1.4 times the start value in all
     const size = new Map<string, number>();
     for (const f of mod.inputs) {
-      if (f.kind !== 'number' || kept.has(f.key) || !isVisible(f, values) || f.default === 0 || isOptionalCheck(f)) continue;
+      if (f.kind !== 'number' || kept.has(f.key) || !isVisible(f, values) || base[f.key] === 0 || isOptionalCheck(f)) continue;
       const unit = f.unit || f.key;
       if (!size.has(unit)) size.set(unit, wide ? 0.76 + 0.54 * rnd() : 0.93 + 0.14 * rnd());
-      const x = round(f.default * size.get(unit)! * (rule.together?.includes(f.key) ? 1 : 0.92 + 0.16 * rnd()), 2);
+      const x = round(num(base, f.key) * size.get(unit)! * (rule.together?.includes(f.key) ? 1 : 0.92 + 0.16 * rnd()), 2);
       const y = (f.step ?? 0) >= 1 ? Math.round(x) : x;
       if (inside(f, y)) values[f.key] = y;
     }

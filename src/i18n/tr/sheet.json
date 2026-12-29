@@ -423,7 +423,6 @@
 "membrane p ∝ σt/ρ": "membran p ∝ σt/ρ",
 "Pressure against dome height": "Kubbe yüksekliğine göre basınç",
 "full pressure: # kN": "tam basınç: # kN",
-"Press force F = p·πD_b²/#": "Pres kuvveti F = p·πD_b²/#",
 "height h": "yükseklik h",
 "area ratio # + (h/a)²": "alan oranı # + (h/a)²",
 "mean thickness": "ortalama kalınlık",
@@ -470,7 +469,6 @@
 "safety margin": "güvenlik payı",
 "(Erichsen cup depth": "(Erichsen kap derinliği",
 "#. Thickness strain (volume constancy)": "#. Kalınlık gerinimi (hacim sabitliği)",
-"Deep drawing / tension-compression (e_# < #)": "Derin çekme / çekme-basma (e_# < #)",
 "thinning": "incelme",
 "Forming-Limit Diagram (Keeler–Goodwin FLC)": "Şekillendirme sınır diyagramı (Keeler–Goodwin FLC)",
 "Minor surface strain e₂ (%)": "Küçük yüzey gerinimi e₂ (%)",
@@ -528,7 +526,6 @@
 "The stretched length l must be larger than the initial length l₀.": "Gerilmiş uzunluk l, başlangıç uzunluğu l₀'dan büyük olmalıdır.",
 "Thickness reduction # % per pass is very large; most metals need α ≥ ~#° (r ≤ # %) or several passes.": "Paso başına %# kalınlık azalması çok büyüktür; çoğu metal α ≥ ~#° (r ≤ %#) veya birkaç paso ister.",
 "Major strain e₁ = # % exceeds the forming limit (# %): necking or fracture expected.": "Büyük gerinim e₁ = %#, şekillendirme sınırını (%#) aşıyor: boyun verme veya kırılma beklenir.",
-"Biaxial stretching (e_# > #)": "İki eksenli germe (e_# > #)",
 "Plane-strain stretching (e_# \\approx #)": "Düzlem gerinimli germe (e_# \\approx #)",
 "Punch force F = #·UTS·A_shear for blanking/punching and straight-blade shearing (blade angle: A = t²/tan α), clearance and punch/die sizes, blank layout scrap % (single and multiple rows); bend allowance L_b = α(R + kT), bending strain and minimum bend radius R = T(#/r − #), bending force F = k·UTS·L·T²/W (V-die, U-die, wiping die, three-roll), springback R_i/R_f and factor K_s, bead outside diameter after springback; deep drawing force, R̄, ΔR (earing), LDR = # R̄^# and the no-blankholder check; ironing (wall thinning, cup height, ideal force); stretch forming F = L·t·Y_f; hydroforming press force; shear spinning (sine law t_f = t₀ sin α).": "Kesip çıkarma/delme ve düz bıçakla kesmede zımba kuvveti F = #·UTS·A_kesme (bıçak açısı: A = t²/tan α), boşluk ve zımba/kalıp ölçüleri, yerleşim fire %'si (tek ve çok sıra); bükme payı L_b = α(R + kT), bükme gerinimi ve en küçük bükme yarıçapı R = T(#/r − #), bükme kuvveti F = k·UTS·L·T²/W (V kalıp, U kalıp, silme kalıbı, üç merdane), geri yaylanma R_i/R_f ve K_s katsayısı, geri yaylanma sonrası boncuk dış çapı; derin çekme kuvveti, R̄, ΔR (kulaklanma), LDR = # R̄^# ve baskı plakasız çekme kontrolü; ütüleme (cidar inceltme, kap yüksekliği, ideal kuvvet); gererek şekillendirme F = L·t·Y_f; hidroform pres kuvveti; kesmeli sıvama (sinüs kuralı t_f = t₀ sin α).",
 "A usual value is s = #R.": "Alışılmış değer s = #R.",
@@ -540,5 +537,13 @@
 "An inclined blade shears only the length l = t/tan α at a time, so the force no longer depends on the cut length L.": "Eğik bıçak bir anda yalnızca l = t/tan α uzunluğunu keser; kuvvet artık kesme boyu L'ye bağlı değildir.",
 "L = entered perimeter. Shear strength ≈ #·UTS (F = #·T·L·UTS).": "L = girilen çevre. Kesme dayanımı ≈ #·UTS (F = #·T·L·UTS).",
 "Can be drawn without a blankholder (D₀ − D_p < #T).": "Baskı plakasız çekilebilir (D₀ − D_p < #T).",
-"Bending-force factor": "Bükme kuvveti katsayısı"
+"Bending-force factor": "Bükme kuvveti katsayısı",
+"Press force F = p·πD₀²/#": "Pres kuvveti F = p·πD₀²/#",
+"target (#, #) %": "hedef (#, #) %",
+"Deep drawing: tension in one direction, compression in the other (e₂ < #).": "Derin çekme: bir yönde çekme, öteki yönde basma (e₂ < #).",
+"The die radius takes up the whole flange: no flat ring is left for the blankholder to press on.": "Kalıp köşe yarıçapı flanşın tamamını kaplar: baskı plakasının basacağı düz bir halka kalmaz.",
+"thickening": "kalınlaşma",
+"Stretching in both directions (e₂ > #).": "İki yönde germe (e₂ > #).",
+"Plane-strain stretching (e₂ ≈ #).": "Düzlem gerinimli germe (e₂ ≈ #).",
+"R and T enlarged against the die opening, bend length enlarged": "R ve T kalıp ağzına göre büyütülmüş, bükme boyu büyütülmüş"
 }

@@ -283,7 +283,7 @@ export function drawRoll({ p, progress, Fmax }: BendCtx): Drawing {
     dim(P(a.c.x, a.c.y + a.r + 38), P(b.c.x, b.c.y + b.r + 38), -12, `W = ${fmt(p.Wdie, 4)} mm`),
     ...(F > 0 ? [vec(P(cx + 24, top.c.y - top.r - 46), P(cx + 24, top.c.y - top.r - 8), 'force', undefined, 2.4), txt(cx + 32, top.c.y - top.r - 30, 'F', 'start'), vec(P(a.c.x - 24, a.c.y + a.r + 14), P(a.c.x - 24, a.c.y + a.r - 14), 'force', undefined, 1.8), vec(P(b.c.x + 24, b.c.y + b.r + 14), P(b.c.x + 24, b.c.y + b.r - 14), 'force', undefined, 1.8), txt(a.c.x - 32, a.c.y + a.r + 8, 'F/2', 'end'), txt(b.c.x + 32, b.c.y + b.r + 8, 'F/2', 'start')] : []),
     ...(feeding ? [...rotArrow(a.c, a.r * 0.66, -2.4, -0.7), ...rotArrow(b.c, b.r * 0.66, -2.4, -0.7), ...rotArrow(top.c, top.r * 0.66, 2.4, 0.7)] : []),
-    lead(P(a.c.x - a.r * 0.7, a.c.y + 10), P(a.c.x - 64, a.c.y + 22), 'Driven rolls', 'end'),
+    lead(P(a.c.x + a.r * 0.6, a.c.y + 14), P(cx, a.c.y + a.r + 6), 'Driven rolls', 'middle'),
   ];
   // bending-moment diagram of the span: M = F·x/2, plastic where M reaches the elastic limit (2/3 of M_p)
   const Mp = (Fmax * p.Wdie) / 4;
@@ -304,7 +304,7 @@ export function drawRoll({ p, progress, Fmax }: BendCtx): Drawing {
         now: [0.5, Mp * on],
         area: false,
         nowText: `M = ${fmt((Mp * on) / 1e6, 3)} kN·m`,
-        h: [{ y: Mp, text: 'M_p = UTS·L·T²/4', left: true, below: true }],
+        h: [{ y: Mp, text: 'M_p = UTS·L·T²/4', left: true }],
         x0Text: 'left roll',
         xText: 'right roll',
       }),

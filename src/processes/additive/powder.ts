@@ -14,12 +14,12 @@ import type { BinderValues } from './model';
 import { BED, bedFrame, bedProbe, hatchCount, type AmValues, type BedFrame } from './scene';
 
 type Kind = 'sls' | 'lpbf' | 'ebm' | 'binder';
-const PL = 205;
-const PR = 295;
+export const PL = 205;
+export const PR = 295;
 const POLY: Fill = 'rgb(238 232 214)';
 /** Powder that holds binder. */
 const BOUND: Fill = 'rgb(196 140 62)';
-const ROLL = 11;
+export const ROLL = 11;
 
 /** Part (or bound powder) in section. */
 function solid(kind: Kind, x: number, y: number, w: number, h: number, stroke = 1.1): Shape[] {
@@ -197,7 +197,7 @@ function electronHead(g: AmValues, f: BedFrame, volt: number): Shape[] {
 }
 
 /** Print head over the bed, x of its nozzle row (px). */
-const printX = (f: BedFrame) => (f.phase === 'scan' ? lerp(BED.buildX[0] - 26, BED.buildX[1] + 26, f.u) : lerp(BED.buildX[1] + 26, 430, smooth(f.u * 1.5)));
+export const printX = (f: BedFrame) => (f.phase === 'scan' ? lerp(BED.buildX[0] - 26, BED.buildX[1] + 26, f.u) : lerp(BED.buildX[1] + 26, 430, smooth(f.u * 1.5)));
 
 function binderHead(f: BedFrame, progress: number): Shape[] {
   const out: Shape[] = [];

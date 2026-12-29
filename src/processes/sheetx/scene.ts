@@ -2,21 +2,18 @@
  * Drawings of the sheet-forming gallery. The geometry comes from frames.ts (length, area and volume
  * conserving, tested); this file turns it into sections with real sheet thickness, tooling and process data.
  */
-import { arcPts, offsetPath, polylineLength, type Pt } from '../../core/geometry2d';
-import { EASE } from '../../core/kinematics';
+import { arcPts, offsetPath, type Pt } from '../../core/geometry2d';
 import { DEG, clamp, lerp } from '../../core/numeric';
 import { gearPts, mirrorX, mirrorY, rect, rotate, shift, type Fill, type Scene, type Shape } from '../../core/shapes';
 import { P, TAU, along, axis, box, circ, clipTo, dim, flow, hash, inset, lead, line, mod, pathLen, place, poly, roll, rotArrow, sheetBody, spring, txt, vec } from '../../core/tech';
 import * as F from './frames';
+import { compoundPose, corrugationPose, edgeProfile, embossPose, empPose, explosivePose, fineBlankPose, flangingPose, honeycombPose, incrementalPose, laserPose, peenPose, progressivePose, redrawPose, rollFormPose, shavingPose, slittingPose, spfDbPose, superplasticPose, tailorPose, transferPose, tubeHydroPose, VW } from './poses';
 
 export * from './frames';
+export { VH, VW } from './poses';
 
-export const VW = 760;
-export const VH = 320;
 const { cx } = F;
 const r3 = (v: number) => Number(v.toPrecision(3));
-const ramp = (p: number, a: number, b: number) => clamp((p - a) / (b - a), 0, 1);
-const smooth = (u: number) => u * u * (3 - 2 * u);
 const deg = (r: number) => `${Math.round(r / DEG)}°`;
 /** Both mirror halves of a drawing about x = x0. */
 const both = (f: (s: 1 | -1) => Shape[]): Shape[] => [...f(1), ...f(-1)];
@@ -24,14 +21,7 @@ const both = (f: (s: 1 | -1) => Shape[]): Shape[] => [...f(1), ...f(-1)];
 // ───────────────────────────── progressive die ─────────────────────────────
 
 function progressiveScene(p: number): Scene {
-  const { pitch, x1, strokes, wS } = F.PROG;
-  const f = F.progressiveFrame(p);
-  const yT = 186; // plan view of the strip
-  const yMid = yT + wS / 2;
-  const st = [0, 1, 2, 3].map((s) => x1 + s * pitch);
-  let lastParted = -1;
-  for (let j = 0; j < strokes; j++) if (f.done(j, 3)) lastParted = j;
-  const front = lastParted >= 0 ? f.partX(lastParted) - pitch / 2 : x1 + pitch / 2 + f.advance;
+  const { pitch, strokes, wS, f, yT, yMid, st, lastParted, front, down, yS, yP } = progressivePose(p);
   const features = (j: number, dx = 0): Shape[] => {
     const xc = f.partX(j) + dx;
     const out: Shape[] = [];
@@ -40,9 +30,6 @@ function progressiveScene(p: number): Scene {
     if (f.done(j, 2)) out.push(box(xc + 8, yMid - 11, 30, 22, 'shade', { op: 0.55 }), line([P(xc + 8, yMid - 11), P(xc + 38, yMid - 11), P(xc + 38, yMid + 11), P(xc + 8, yMid + 11)], 'edge', 1.3));
     return out;
   };
-  const down = f.down;
-  const yS = 118; // strip in the elevation
-  const yP = yS - 24 + 26 * down; // punch faces
   const punch = (x: number, w: number, fill: 'tool' | 'tool2' = 'tool'): Shape => box(x - w / 2, yP - 44, w, 44, fill, { stroke: 'edge' });
   const elev: Shape[] = [
     box(90, yP - 66, 450, 22, 'steel', { stroke: 'edge' }),
@@ -53,7 +40,7 @@ function progressiveScene(p: number): Scene {
     box(118, yS - 16 - 9 * (1 - Math.min(1, down * 1.6)), 394, 8, 'frame', { stroke: 'edge' }),
     punch(st[0] - 18, 24),
     punch(st[1] + pitch / 2, 26, 'tool2'),
-    poly([P(st[2] + 8, yP - 44), P(st[2] + 38, yP - 44), P(st[2] + 38, yP - 9), P(st[2] + 8, yP)], 'tool', { stroke: 'edge' }),
+    poly([P(st[2] + 8, yP - 44), P(st[2] + 38, yP - 44), P(st[2] + 38, yP), P(st[2] + 8, yP - 9)], 'tool', { stroke: 'edge' }),
     punch(st[3] - pitch / 2, 7, 'tool2'),
     poly([P(96, yS + 4), P(536, yS + 4), P(536, yS + 40), P(96, yS + 40)], 'die', { holes: [rect(st[0] - 31, yS + 4, 26, 36), rect(st[1] + pitch / 2 - 14, yS + 4, 28, 36), rect(st[2] + 7, yS + 4, 32, 14), rect(st[3] - pitch / 2 - 4, yS + 4, 8, 36)], stroke: 'edge', w: 1.1 }),
     box(8, yS, Math.max(0, front - 8), 4, 'work', { stroke: 'edge', w: 0.8 }),
@@ -91,25 +78,7 @@ function progressiveScene(p: number): Scene {
 // ───────────────────────────── compound die ─────────────────────────────
 
 function compoundDieScene(p: number): Scene {
-  const x0 = 290;
-  const yS = 168;
-  const t = 12;
-  const Ro = 92;
-  const Ri = 26;
-  const c = 1.6;
-  const down = smooth(ramp(p, 0.04, 0.4));
-  const up = smooth(ramp(p, 0.52, 0.8));
-  const eject = smooth(ramp(p, 0.78, 0.88));
-  const yU = yS - 34 + 34 * down + 22 * down - 70 * up; // face of the upper die and the piercing punch
-  const strain = clamp((yU - yS) / (0.45 * t), 0, 1);
-  const done = yU - yS >= 0.45 * t || p > 0.4;
-  // the die pushes the strip down, the piercing punch pushes the slug down; the washer stays on the blanking punch
-  const sY = Math.max(yS, yU);
-  const deep = 22;
-  const slugY = yS + (up > 0 ? deep : Math.max(0, yU - yS)) + 150 * ramp(p, 0.36, 0.62) ** 2;
-  const blow = 330 * ramp(p, 0.88, 1) ** 1.5; // an air jet takes the finished washer away
-  const washerY = up > 0 ? yU - deep + (deep + 5) * eject : yS;
-  const knock = up > 0 ? washerY : Math.min(yU, yS);
+  const { x0, yS, t, Ro, Ri, c, down, up, eject, yU, strain, done, sY, slugY, blow, washerY, knock } = compoundPose(p);
   const shapes: Shape[] = [
     // lower die: blanking punch with the piercing hole, spring stripper
     poly([P(x0 - Ro + c, yS + t), P(x0 + Ro - c, yS + t), P(x0 + Ro - c, 262), P(x0 - Ro + c, 262)], 'tool', { holes: [[P(x0 - Ri - c, yS + t), P(x0 + Ri + c, yS + t), P(x0 + Ri + c + 5, 262), P(x0 - Ri - c - 5, 262)]], stroke: 'edge', w: 1.1 }),
@@ -161,81 +130,46 @@ function compoundDieScene(p: number): Scene {
 // ───────────────────────────── transfer die ─────────────────────────────
 
 function transferDieScene(p: number): Scene {
-  const n = 3;
-  const { u } = F.cyc(p, n);
-  const press = Math.sin(Math.PI * clamp(u / 0.56, 0, 1));
-  const move = smooth(ramp(u, 0.6, 1));
-  const X = [120, 290, 460, 630];
-  const yD = 196;
-  const t = 5;
-  // volume/area constant: D0² = d1² + 4 d1 h1 = d2² + 4 d2 h2
-  const D0 = 128;
-  const d1 = 74;
-  const h1 = (D0 * D0 - d1 * d1) / (4 * d1);
-  const d2 = 50;
-  const h2 = (D0 * D0 - d2 * d2) / (4 * d2);
-  const cup = (x: number, y: number, d: number, h: number, flange: number, hole = 0): Shape[] => {
-    const R = d / 2;
-    const half = (s: 1 | -1): Pt[] => [P(x + s * hole, y + h), P(x + s * (R - 5), y + h), P(x + s * R, y + h - 5), P(x + s * R, y + (flange > R ? 4 : 0)), ...(flange > R ? [P(x + s * (R + 4), y), P(x + s * flange, y)] : [])];
-    if (hole > 0) return both((s) => [sheetBody(half(s), t, 'fresh')]);
-    return [sheetBody([...half(-1).slice(1).reverse(), ...half(1).slice(1)], t, 'fresh')];
+  const { n, u, press, up, grip, down, X, yD, yB, t, PIN, CLEAR, D0, d1, h1, d2, h2, Ds, cupPath, redrawnPath, travel, slug, pierced, carry, lifted, h, flange, dies, punches, seen, leave, enter } = transferPose(p);
+  const sides = (x: number, path: readonly Pt[], open: boolean): Shape[] => {
+    const at = (s: 1 | -1) => path.map((q) => P(x + s * q.x, q.y));
+    return open ? both((s) => [sheetBody(at(s), t, 'fresh')]) : [sheetBody([...at(-1).slice(1).reverse(), ...at(1).slice(1)], t, 'fresh')];
   };
-  const stage = (k: number, x: number, y: number, q: number): Shape[] => {
-    // k = station where the part is being worked, q = progress of that operation
-    if (k === 0) {
-      const h = h1 * q;
-      const fl = Math.sqrt(Math.max((d1 / 2) ** 2, (D0 * D0) / 4 - d1 * h));
-      return q < 0.02 ? [box(x - D0 / 2, y - t / 2, D0, t, 'work', { stroke: 'edge' })] : cup(x, y, d1, h, fl);
-    }
-    if (k === 1) {
-      const d = lerp(d1, d2, smooth(q));
-      return cup(x, y, d, (D0 * D0 - d * d) / (4 * d), 0);
-    }
-    if (k === 2) return cup(x, y, d2, h2, 0, q > 0.5 ? 12 : 0);
-    return cup(x, y, d2, h2, 0, 12);
-  };
-  const q = u < 0.28 ? smooth(u / 0.28) : 1;
-  const shapes: Shape[] = [box(40, 290, 680, 16, 'steel', { stroke: 'edge' })];
-  const Ds = [d1, d2, d2];
-  const Hs = [h1, h2, h2];
-  // dies
+  const cup = (x: number, y: number, d: number, h: number, flange = 0, hole = 0) => sides(x, cupPath(y, d, h, flange, hole), hole > 0);
+  const plate = (x0: number, x1: number): Shape => box(x0, yB, x1 - x0, 16, 'steel', { stroke: 'edge' });
+  const shapes: Shape[] = [];
+  if (pierced && slug < yB + 14) shapes.push(box(X[2] - 11, slug, 22, t, 'fresh', { stroke: 'edge' }));
+  shapes.push(plate(40, X[2] - 14), plate(X[2] + 14, 780));
+  // dies with knock-out pads
   for (let k = 0; k < 3; k++) {
-    const R = Ds[k] / 2 + t / 2 + 1;
-    shapes.push(...both((s) => [poly([P(X[k] + s * R, yD + t / 2 + 4), P(X[k] + s * (R + 5), yD + t / 2), P(X[k] + s * 76, yD + t / 2), P(X[k] + s * 76, 290), P(X[k] + s * R, 290)], s > 0 ? 'die' : 'die2', { stroke: 'edge' })]));
-    if (k === 2) shapes.push(...both((s) => [box(s > 0 ? X[k] + 13 : X[k] - R, yD + Hs[k] + t / 2 + 1, R - 13, Math.max(2, 290 - yD - Hs[k] - t / 2 - 1), 'tool', { stroke: 'edge' })]));
+    const { R, rest, y, inner } = dies[k];
+    if (k === 2) shapes.push(...both((s) => [box(s > 0 ? X[k] + inner : X[k] - R, rest + 8, R - inner, yB - rest - 8, 'tool', { stroke: 'edge' })]));
+    if (y + 8 < yB) shapes.push(...both((s) => [box(X[k] + s * (R - 9) - 3, y + 8, 6, yB - y - 8, 'steel', { cyl: 'y', stroke: 'edge' })]));
+    shapes.push(...(inner ? both((s) => [box(s > 0 ? X[k] + inner : X[k] - R + 2, y, R - 2 - inner, 8, 'brass', { stroke: 'edge' })]) : [box(X[k] - R + 2, y, 2 * R - 4, 8, 'brass', { stroke: 'edge' })]));
+    shapes.push(...both((s) => [poly([P(X[k] + s * R, yD + t / 2 + 4), P(X[k] + s * (R + 5), yD + t / 2), P(X[k] + s * 76, yD + t / 2), P(X[k] + s * 76, yB), P(X[k] + s * R, yB)], s > 0 ? 'die' : 'die2', { stroke: 'edge' })]));
   }
   // parts: one in every station
-  for (let k = 0; k < 4; k++) {
-    const working = k < 3 ? stage(k, X[k], yD, q) : stage(3, X[3], yD - 0, 1);
-    if (move <= 0) {
-      shapes.push(...(k === 3 ? [place(working, 0, 84 - h2)] : working));
-    } else if (k < 3) {
-      const lift = Math.sin(Math.PI * Math.min(1, move)) * 10 + (move < 1 ? 58 * (1 - Math.abs(2 * clamp(move, 0, 1) - 1) ** 3) : 0);
-      const after = stage(k, X[k], yD, 1);
-      const dyEnd = k === 2 ? 84 - h2 : 0;
-      shapes.push(place(after, (X[k + 1] - X[k]) * move, -lift + dyEnd * smooth(move)));
-    }
-  }
-  if (move > 0.55) shapes.push(place(stage(0, X[0], yD, 0), -150 * (1 - ramp(move, 0.55, 1)), 0));
+  shapes.push(
+    ...(h < 0.3 ? [box(X[0] - D0 / 2, yD - t / 2, D0, t, 'fresh', { stroke: 'edge' })] : cup(X[0] + carry, lifted(0) + CLEAR * down, d1, h, flange)),
+    ...(up > 0 ? cup(X[1] + carry, lifted(1) + (h2 + CLEAR) * down, d2, h2) : sides(X[1], redrawnPath(clamp(travel(1), 0, h2)), false)),
+    ...cup(X[2] + carry, lifted(2) + (CLEAR + yB - t / 2 - yD) * down, d2, h2, 0, pierced ? 12 : 0),
+    ...(u < 0.62 ? cup(X[3] + leave, yB - t / 2 - h2, d2, h2, 0, 12) : []),
+    ...(u > 0.74 ? [box(X[0] - D0 / 2 - enter, yD - t / 2, D0, t, 'fresh', { stroke: 'edge' })] : []),
+  );
   // punches on a common slide
-  const yB = yD - 92;
   for (let k = 0; k < 3; k++) {
-    const R = Ds[k] / 2 - t / 2 - 1;
-    const depth = press * (92 + Hs[k] - t / 2);
-    const y = yB + depth;
-    if (k === 2) shapes.push(box(X[k] - 11, y - 20 - 150, 22, 172, 'brass', { stroke: 'edge' }), box(X[k] - R, y - 170 - 6, 2 * R, 120, 'tool', { stroke: 'edge' }));
+    const { R, y } = punches[k];
+    if (k === 2) shapes.push(box(X[k] - 11, y - 170, 22, 170 + PIN, 'brass', { stroke: 'edge' }), box(X[k] - R, y - 170 - 6, 2 * R, 120, 'tool', { stroke: 'edge' }));
     else shapes.push(poly([P(X[k] - R, y - 170), P(X[k] + R, y - 170), P(X[k] + R, y - 5), P(X[k] + R - 5, y), P(X[k] - R + 5, y), P(X[k] - R, y - 5)], k % 2 ? 'tool2' : 'tool', { stroke: 'edge', w: 1.1 }));
   }
   shapes.push(box(50, 14 + press * 60, 500, 22, 'steel', { stroke: 'edge' }));
-  // transfer rails with fingers
-  const xr = move > 0 ? 170 * move : 0;
-  const yr = yD - 12 - (move > 0 ? 60 * (1 - Math.abs(2 * move - 1) ** 3) : 0);
-  if (u >= 0.5) for (let k = 0; k < 3; k++) shapes.push(...both((s) => [box(X[k] + xr + s * (k === 0 ? 46 : 36) - 8, yr, 16, 8, 'brass', { stroke: 'edge' })]));
+  // transfer fingers grip the walls from both sides
+  if (seen > 0) for (let k = 0; k < 3; k++) shapes.push(...both((s) => [box(X[k] + carry + s * (Ds[k] / 2 + t / 2 + 8 + 12 * (1 - grip)) - 8, yD - 34, 16, 10, 'brass', { stroke: 'edge', op: seen })]));
   shapes.push(...['1  Draw', '2  Redraw', '3  Pierce', 'Finished'].map((s, k) => txt(X[k], 316, s, 'middle')));
   return {
     shapes,
     view: 'Sections at the press stations',
-    phase: move > 0 ? 'transfer fingers move all parts one station' : 'all stations work in the same stroke',
+    phase: u > 0.56 ? 'transfer fingers move all parts one station' : 'all stations work in the same stroke',
     stages: Array.from({ length: n }, (_, k) => [[`Stroke ${k + 1}`, (k + 0.6) / n] as [string, number], ['Transfer', (k + 1) / n] as [string, number]]).flat(),
     hud: [
       ['Draw ratio', `D₀/d₁ = ${r3(D0 / d1)}, then d₁/d₂ = ${r3(d1 / d2)}`],
@@ -248,29 +182,8 @@ function transferDieScene(p: number): Scene {
 
 // ───────────────────────────── fine blanking ─────────────────────────────
 
-/** Sheared edge zones drawn on a vertical edge at x: rollover, burnish, fracture, burr. */
-function edgeProfile(x: number, y: number, t: number, s: 1 | -1, fine: boolean): Pt[] {
-  return fine
-    ? [P(x - s * 1.6, y), P(x, y + 2), P(x, y + t)]
-    : [P(x - s * 7, y), P(x - s * 2, y + t * 0.05), P(x, y + t * 0.12), P(x, y + t * 0.42), P(x - s * 2.6, y + t * 0.6), P(x - s * 4.2, y + t * 0.8), P(x - s * 5, y + t), P(x - s * 5.6, y + t + 4), P(x - s * 7, y + t)];
-}
-
 function fineBlankingScene(p: number): Scene {
-  const { fineTl } = F;
-  const at = fineTl.at(p);
-  const t = 18;
-  const yS = 130;
-  const half = 84;
-  const c = 0.9;
-  const x0 = 270;
-  const eC = fineTl.e(p, 'clamp');
-  const hb = yS - 22 * (1 - eC);
-  const vr = 7 * eC;
-  const dyCut = (t + 5) * fineTl.u(p, 'blank');
-  const eject = fineTl.e(p, 'eject');
-  const dy = dyCut * (1 - eject) - 4 * eject;
-  const yPunch = at.name === 'eject' ? yS + dy - 40 * eject : at.name === 'clamp' || at.name === 'support' ? yS - 26 * (1 - eC) : yS + dy;
-  const cpTop = yS + t + dy + 22 * (1 - fineTl.e(p, 'support'));
+  const { fineTl, at, t, yS, half, c, x0, eC, hb, vr, dyCut, eject, dy, yPunch, cpTop } = fineBlankPose(p);
   const shapes: Shape[] = [];
   for (const s of [-1, 1] as const) {
     const X = (d: number) => x0 + s * d;
@@ -328,26 +241,7 @@ function fineBlankingScene(p: number): Scene {
 // ───────────────────────────── shaving ─────────────────────────────
 
 function shavingScene(p: number): Scene {
-  const t = 64;
-  const yD = 168; // die top
-  const xd = 330; // die opening edge (right side of the part)
-  const allow = 13;
-  const z = smooth(ramp(p, 0.12, 0.8)) * (t + 16);
-  const app = 1 - smooth(ramp(p, 0, 0.12)) + 1.6 * smooth(ramp(p, 0.84, 1)); // punch comes down, and goes up again
-  const yT = yD - t - 2 + z; // part top
-  const prof = edgeProfile(xd + allow, yT, t, 1, false);
-  const cutY = clamp(yD, yT, yT + t);
-  // part outline: rough edge above the die edge, shaved edge below it
-  const roughUp = prof.filter((q) => q.y < cutY);
-  const part = [P(60, yT), ...(z > 2 ? [...roughUp, P(xd + allow - 3, cutY), P(xd, cutY), P(xd, yT + t)] : prof), P(60, yT + t)];
-  const L = Math.max(0, yT + t - yD);
-  const chip: Pt[] = [];
-  const turns = L / 78;
-  for (let i = 0; i <= 60; i++) {
-    const a = (i / 60) * Math.max(0.02, turns) * TAU;
-    const r = 15 - 5 * (i / 60) * Math.min(1.4, turns);
-    chip.push(P(xd + 22 + 1 * a - r * Math.cos(a) + 0, yD - 7 - r * Math.sin(a) - 0));
-  }
+  const { t, yD, xd, allow, z, app, yT, part, L, chip } = shavingPose(p);
   const shapes: Shape[] = [
     poly([P(xd + 0.5, yD), P(xd + 190, yD), P(xd + 190, 300), P(xd + 5, 300), P(xd + 0.5, yD + 26)], 'tool', { stroke: 'edge', w: 1.2 }),
     poly(part, 'work', { stroke: 'edge', w: 1.2 }),
@@ -392,13 +286,7 @@ function shavingScene(p: number): Scene {
 // ───────────────────────────── slitting ─────────────────────────────
 
 function slittingScene(p: number): Scene {
-  const { w, xK, travelMax } = F.SLIT;
-  const yT = 34;
-  const travel = clamp(p, 0, 1) * travelMax;
-  const head = 250 + travel;
-  const r = 35;
-  const knives = [1, 2, 3].map((k) => yT + (k * w) / 4);
-  const xe = 620;
+  const { w, xK, travelMax, yT, travel, head, r, knives, xe, yc, t, a, ov } = slittingPose(p);
   const shapes: Shape[] = [box(-10, yT, Math.min(head, xK) + 10, w, 'work', { stroke: 'edge' })];
   if (head > xK)
     for (let s = 0; s < 4; s++) {
@@ -421,10 +309,6 @@ function slittingScene(p: number): Scene {
     shapes.push(box(xe - 8, yT - 20, 16, w + 40, 'steel', { cyl: 'y', stroke: 'edge' }), box(xe - rc, yT - 6, 2 * rc, w + 12, head > xe ? 'fresh' : 'steel', { cyl: 'y', stroke: 'edge' }), lead(P(xe + 8, yT + 20), P(xe + 48, yT + 4), 'Recoiler', 'start'), ...[1, 2, 3].map((k) => line([P(xe - rc, yT - 6 + (k * (w + 12)) / 4), P(xe + rc, yT - 6 + (k * (w + 12)) / 4)], 'edge', 1.4)));
   }
   // side view: knives overlap, strip speed = rim speed
-  const yc = 238;
-  const t = 8;
-  const a = travel / r;
-  const ov = 4;
   shapes.push(
     box(30, yc - t / 2, Math.min(head, 560) - 30, t, 'work', { stroke: 'edge', w: 0.9 }),
     ...roll(P(xK, yc - r + ov - 0), r, -a / DEG, { neck: 12 }),
@@ -515,16 +399,9 @@ function fourSlideScene(p: number): Scene {
 // ───────────────────────────── flanging ─────────────────────────────
 
 function flangingScene(p: number): Scene {
-  const { R1, R2, h } = F.FLANGE;
-  const phi = (Math.PI / 2) * EASE.inOut(clamp((p - 0.08) / 0.84, 0, 1));
+  const { R1, R2, h, phi, C1, a0, a1, eS, eT, amp, C2, b0, b1, ri } = flangingPose(p);
   const shapes: Shape[] = [];
-  const C1 = P(190, 258);
-  const a0 = -150 * DEG;
-  const a1 = -30 * DEG;
-  const eS = F.flangeEdgeStrain(R1, h, phi, true);
-  const eT = F.flangeEdgeStrain(R2, h, phi, false);
   const pct = (e: number) => (Math.round(e * 1000) / 10 || 0).toFixed(1).replace('-', '−');
-  const amp = 24 * Math.sqrt(Math.max(0, -eS));
   const outer = Array.from({ length: 181 }, (_, i) => {
     const a = lerp(a0, a1, i / 180);
     const r = R1 + h * Math.cos(phi) + amp * Math.sin(i * 0.63) * 0.32;
@@ -535,10 +412,6 @@ function flangingScene(p: number): Scene {
     poly([C1, ...arcPts(C1.x, C1.y, R1, a0, a1, 40)], 'work', { stroke: 'edge', w: 1.1 }),
     poly([...arcPts(C1.x, C1.y, R1, a0, a1, 40), ...[...outer].reverse()], { g: 'rad', c: C1, r: R1 + h, stops: [[R1 / (R1 + h), shadeC(0)], [1, shadeC(eS * 3)]] }, { stroke: 'edge', w: 1.1 }),
   );
-  const C2 = P(560, -24);
-  const b0 = 38 * DEG;
-  const b1 = 142 * DEG;
-  const ri = R2 - h * Math.cos(phi);
   shapes.push(
     poly([...arcPts(C2.x, C2.y, R2, b0, b1, 40), ...arcPts(C2.x, C2.y, R2 + 78, b1, b0, 40)], 'work', { stroke: 'edge', w: 1.1 }),
     poly([...arcPts(C2.x, C2.y, R2, b0, b1, 40), ...arcPts(C2.x, C2.y, ri, b1, b0, 40)], { g: 'rad', c: C2, r: R2, stops: [[Math.max(0, ri / R2 - 0.01), shadeC(eT * 1.4)], [1, shadeC(0)]] }, { stroke: 'edge', w: 1.1 }),
@@ -580,23 +453,7 @@ function flangingScene(p: number): Scene {
 // ───────────────────────────── roll forming ─────────────────────────────
 
 function rollFormingScene(p: number): Scene {
-  const { stands, tp } = F.ROLLF;
-  const X = stands.map((x) => x * 1.08 - 6);
-  const r = 34;
-  const yW = 104;
-  const hF = 34;
-  const travel = clamp(p, 0, 1) * 720;
-  const head = 60 + travel;
-  const ang = (k: number) => (90 * (k + 1)) / X.length;
-  const flangeAt = (x: number) => {
-    for (let k = 0; k < X.length; k++) {
-      const xa = k === 0 ? X[0] - 60 : X[k - 1];
-      if (x <= X[k]) return hF * Math.sin(lerp(k === 0 ? 0 : ang(k - 1), ang(k), smooth(clamp((x - xa) / (X[k] - xa), 0, 1))) * DEG);
-    }
-    return hF;
-  };
-  const xe = Math.min(head, VW);
-  const xs = Array.from({ length: 121 }, (_, i) => lerp(0, xe, i / 120));
+  const { tp, X, r, yW, travel, head, ang, flangeAt, xe, xs, web, fl } = rollFormPose(p);
   const shapes: Shape[] = [
     ...X.flatMap((x) => roll(P(x, yW - tp / 2 - r), r, -travel / r / DEG, { neck: 9 })),
     poly([...xs.map((x) => P(x, yW - tp / 2 - flangeAt(x))), P(xe, yW + tp / 2), P(0, yW + tp / 2)], 'work', { stroke: 'edge', w: 1, op: 0.94 }),
@@ -606,8 +463,6 @@ function rollFormingScene(p: number): Scene {
     vec(P(16, yW + 34), P(56, yW + 34), 'velocity'),
   ];
   // forming rolls in section with the strip between them
-  const web = 22;
-  const fl = 26;
   X.forEach((x, k) => {
     const th = ang(k) * DEG;
     const y0 = 248;
@@ -986,16 +841,7 @@ function tubeSpinScene(p: number): Scene {
 // ───────────────────────────── incremental forming ─────────────────────────────
 
 function incrementalScene(p: number): Scene {
-  const { y0, R0, Z, psi, turns, t0 } = F.INC;
-  const pp = clamp(p, 0, 1);
-  const z = Z * pp;
-  const rC = R0 - z / Math.tan(psi);
-  const phi = TAU * turns * pp;
-  const x0 = 270;
-  const tw = t0 * Math.cos(psi);
-  const xt = x0 + rC * Math.cos(phi);
-  const op = 0.3 + 0.7 * Math.abs(Math.cos(phi)) ** 4;
-  const tipY = y0 + z - t0 / 2 - 9;
+  const { y0, R0, Z, psi, turns, t0, pp, z, rC, x0, tw, xt, op, tipY } = incrementalPose(p);
   const shapes: Shape[] = [
     ...both((s) => [
       box(s > 0 ? x0 + R0 - 0 : x0 - R0 - 64, y0 - 24, 64, 21, 'die', { stroke: 'edge' }),
@@ -1038,22 +884,7 @@ function incrementalScene(p: number): Scene {
 // ───────────────────────────── tube hydroforming ─────────────────────────────
 
 function tubeHydroScene(p: number): Scene {
-  const { cy, R0, t, Rc, xa, xb, feed, x0, x1 } = F.THYD;
-  const e = EASE.inOut(clamp((p - 0.12) / 0.8, 0, 1));
-  const fd = feed * e;
-  const xl = x0 + fd;
-  const xr = x1 - fd;
-  const rDie = (x: number) => R0 + t / 2 + (Rc - R0) * F.bumpG(x, xa, xb);
-  const rTube = (x: number) => R0 + e * (Rc - R0) * F.bumpG(x, xa, xb);
-  const xs = Array.from({ length: 121 }, (_, i) => lerp(xl, xr, i / 120));
-  // wall from volume constancy of the tube (feed shortens it, the bulge stretches it)
-  const V0 = (x1 - x0) * R0 * t;
-  const area = xs.slice(1).reduce((s, x, i) => s + ((rTube(x) + rTube(xs[i])) / 2) * Math.hypot(x - xs[i], rTube(x) - rTube(xs[i])), 0);
-  const tn = V0 / area;
-  const wall = [...xs.map((x) => P(x, cy - rDie(x) * 0 - (rTube(x) + t / 2))), ...[...xs].reverse().map((x) => P(x, cy - (rTube(x) + t / 2 - tn)))];
-  const dieXs = Array.from({ length: 121 }, (_, i) => lerp(40, 680, i / 120));
-  const dieUp = [P(40, 2), P(680, 2), ...[...dieXs].reverse().map((x) => P(x, cy - rDie(x)))];
-  const fluid = [...xs.map((x) => P(x, cy - rTube(x) + t / 2)), ...[...xs].reverse().map((x) => P(x, cy + rTube(x) - t / 2))];
+  const { cy, R0, t, x0, x1, e, fd, xl, xr, rTube, tn, wall, dieUp, fluid } = tubeHydroPose(p);
   const g: Shape[] = [
     poly(dieUp, 'die', { stroke: 'edge', w: 1.2 }),
     poly(mirrorY(dieUp, cy), 'die2', { stroke: 'edge', w: 1.2 }),
@@ -1095,11 +926,7 @@ function tubeHydroScene(p: number): Scene {
 // ───────────────────────────── superplastic forming ─────────────────────────────
 
 function superplasticScene(p: number): Scene {
-  const { y0, xa, xb, D, t0 } = F.SPF;
-  const prof = F.spfProfile(p);
-  const L = polylineLength(prof);
-  const tNow = (t0 * (xb - xa)) / L;
-  const eps = Math.log(L / (xb - xa));
+  const { y0, xa, xb, D, t0, prof, L, tNow, eps } = superplasticPose(p);
   const g: Shape[] = [
     poly([P(140, y0 + t0 / 2), P(xa, y0 + t0 / 2), P(xa, y0 + D + t0 / 2), P(xb, y0 + D + t0 / 2), P(xb, y0 + t0 / 2), P(580, y0 + t0 / 2), P(580, 246), P(140, 246)], 'die', { stroke: 'edge', w: 1.2 }),
     ...Array.from({ length: 9 }, (_, i) => circ(P(172 + i * 47, 228), 5.5, 'heat', { stroke: 'edge' })),
@@ -1145,30 +972,7 @@ function superplasticScene(p: number): Scene {
 // ───────────────────────────── SPF / diffusion bonding ─────────────────────────────
 
 function spfDbScene(p: number): Scene {
-  const heat = smooth(ramp(p, 0.02, 0.2));
-  const bond = ramp(p, 0.1, 0.32);
-  const e = smooth(ramp(p, 0.34, 0.96));
-  const x0 = 90;
-  const L = 540;
-  const n = 6; // bonds along the panel
-  const t = 8;
-  const H = 96 * e; // extra height
-  const yB = 226;
-  const pitch = L / n;
-  const yBot = yB - t / 2;
-  const yTop = yB - 2.5 * t - H;
-  const bw = 20; // bonded land
-  // core bonded alternately to the bottom and the top face sheet
-  const core: Pt[] = [];
-  for (let i = 0; i <= n; i++) {
-    const x = x0 + i * pitch;
-    const y = i % 2 === 0 ? yB - 1.5 * t : yTop + t;
-    core.push(P(x - bw / 2, y), P(x + bw / 2, y));
-  }
-  const L0 = L + bw;
-  const Lc = polylineLength(core);
-  const tc = (t * L0) / Lc;
-  const hot = 0.2 + 0.8 * heat;
+  const { heat, bond, e, x0, L, n, t, H, yB, pitch, yBot, yTop, bw, core, L0, Lc, tc, hot } = spfDbPose(p);
   /** The sheet, glowing more and more while the press heats up. */
   const warm = (f: (fill: Fill, op: number) => Shape, glow: `#${string}`): Shape[] => [f('work', 1), ...(heat > 0 ? [f(glow, heat)] : [])];
   const gasA: Pt[] = [P(x0, yB - 2 * t), ...core, P(x0 + L, yB - 2 * t)];
@@ -1214,14 +1018,7 @@ function spfDbScene(p: number): Scene {
 // ───────────────────────────── explosive & electrohydraulic ─────────────────────────────
 
 function explosiveScene(p: number, spark: boolean): Scene {
-  const { yd, xa, xb, depth, t, charge } = F.EXPL;
-  const at = F.expTl.at(p);
-  const e = F.expTl.e(p, 'form');
-  const blank = F.explosiveBlank(e);
-  const half = (xb - xa) / 2;
-  const R = (half * half + depth * depth) / (2 * depth);
-  const a = Math.asin(half / R);
-  const cav = arcPts(cx, yd + depth - R, R, Math.PI / 2 + a, Math.PI / 2 - a, 40);
+  const { yd, xa, xb, depth, t, charge, at, e, blank, cav, shock, low, bub } = explosivePose(p);
   const g: Shape[] = [
     poly([P(90, 14), P(630, 14), P(630, 250), P(90, 250)], 'water', { stroke: 'none' }),
     line([P(90, 0), P(90, 252), P(630, 252), P(630, 0)], 'edge', 5),
@@ -1232,16 +1029,11 @@ function explosiveScene(p: number, spark: boolean): Scene {
     sheetBody(blank.filter((_, i) => i % 3 === 0), t),
     ...both((s) => [box(cx + s * 134 - 30, yd - t - 20, 60, 20, 'tool', { stroke: 'edge' }), box(cx + s * 134 - 5, yd - t - 34, 10, 14, 'steel', { stroke: 'edge' })]),
   ];
-  const shock = F.expTl.u(p, 'shock') * (yd - charge.y + 6);
   if (at.name === 'shock' || at.name === 'form') {
     const r = shock + (at.name === 'form' ? 40 * F.expTl.u(p, 'form') : 0);
     const fade = at.name === 'form' ? 1 - F.expTl.u(p, 'form') : 1;
     g.push(clipTo([P(93, 14), P(627, 14), P(627, 250), P(93, 250)], [circ(charge, r, undefined, { stroke: 'force', w: 2.4, op: 0.85 * fade }), circ(charge, r * 0.9, undefined, { stroke: 'force', w: 1.2, op: 0.5 * fade }), circ(charge, r * 0.8, undefined, { stroke: 'force', w: 0.7, op: 0.3 * fade })]));
   }
-  // the charge (or the pair of electrodes) is lowered into the water first
-  const low = 74 * (1 - smooth(ramp(F.expTl.u(p, 'set-up'), 0, 0.8)));
-  // gas bubble grows, then collapses
-  const bub = at.name === 'shock' ? 18 * F.expTl.u(p, 'shock') : at.name === 'form' ? 18 + 12 * F.expTl.u(p, 'form') : at.name === 'settle' ? 30 * (1 - F.expTl.u(p, 'settle')) : 0;
   if (bub > 0.5) g.push(circ(charge, bub, { g: 'rad', c: charge, r: bub, stops: [[0, '#fff3d6'], [0.6, '#f3c27a'], [1, '#d98a3c', 0.5]] }, { stroke: 'edge', w: 0.7 }));
   if (spark) g.push(line([P(charge.x - 60, -44 - low), P(charge.x - 60, 22 - low), P(charge.x - 7, charge.y - low)], 'edge', 4), line([P(charge.x + 60, -44 - low), P(charge.x + 60, 22 - low), P(charge.x + 7, charge.y - low)], 'edge', 4), ...(at.name === 'shock' && F.expTl.u(p, 'shock') < 0.5 ? [line([P(charge.x - 7, charge.y), P(charge.x - 2, charge.y - 4), P(charge.x + 2, charge.y + 3), P(charge.x + 7, charge.y)], '#f7d56b', 2)] : []));
   else if (at.name === 'set-up') g.push(line([P(charge.x, -44 - low), P(charge.x, charge.y - 8 - low)], 'edge', 1.6), box(charge.x - 9, charge.y - 9 - low, 18, 18, 'brass', { stroke: 'edge' }));
@@ -1278,18 +1070,7 @@ function explosiveScene(p: number, spark: boolean): Scene {
 // ───────────────────────────── electromagnetic forming ─────────────────────────────
 
 function empScene(p: number): Scene {
-  const { cy, Rf, t, xa, xb, grooves } = F.EMP;
-  const at = F.empTl.at(p);
-  const e = F.empTl.e(p, 'form');
-  const rT = F.empTube(e);
-  const xs = Array.from({ length: 121 }, (_, i) => lerp(220, 640, i / 120));
-  const tube = [...xs.map((x) => P(x, cy - rT(x) - t / 2)), ...[...xs].reverse().map((x) => P(x, cy - rT(x) + t / 2))];
-  const fitR = (x: number) => Rf - grooves.reduce((s, g) => s + 7 * F.bumpG(x, g - 6, g + 6, 6), 0);
-  const fx = Array.from({ length: 121 }, (_, i) => lerp(120, 640, i / 120));
-  const fitting = [...fx.map((x) => P(x, cy - fitR(x))), ...[...fx].reverse().map((x) => P(x, cy + fitR(x)))];
-  const on = at.name === 'discharge' || at.name === 'form';
-  const I = at.name === 'discharge' ? F.empTl.u(p, 'discharge') : at.name === 'form' ? 1 - 0.7 * F.empTl.u(p, 'form') : 0;
-  const V = at.name === 'charge' ? F.empTl.u(p, 'charge') : at.name === 'hold' ? 0 : Math.max(0, 1 - F.empTl.u(p, 'discharge'));
+  const { cy, Rf, xa, xb, at, e, rT, tube, fitting, on, I, V } = empPose(p);
   const g: Shape[] = [
     poly(fitting, 'die', { stroke: 'edge', w: 1.2 }),
     poly(tube, 'work', { stroke: 'edge' }),
@@ -1342,10 +1123,7 @@ function empScene(p: number): Scene {
 // ───────────────────────────── peen forming ─────────────────────────────
 
 function peenScene(p: number): Scene {
-  const { x0, y0, t } = F.PEEN;
-  const f = F.peenSheet(p);
-  const yAt = (x: number) => f.pts.reduce((b, q) => (Math.abs(q.x - x) < Math.abs(b.x - x) ? q : b), f.pts[0]).y;
-  const nz = P(f.xn, 22);
+  const { x0, y0, t, f, yAt, nz } = peenPose(p);
   const g: Shape[] = [box(x0 - 46, y0 - t / 2 - 20, 78, 20, 'tool', { stroke: 'edge' }), box(x0 - 46, y0 + t / 2, 78, 20, 'tool2', { stroke: 'edge' }), line([P(x0, y0), P(570, y0)], 'muted', 0.9, { dash: '5 4' }), sheetBody(f.pts.filter((_, i) => i % 3 === 0 || i === f.pts.length - 1), t)];
   const pe = f.pts.filter((q) => q.x > x0 + 40 && q.x < f.xn);
   if (pe.length > 2) g.push(line(offsetPath(pe, t / 2 - 1.2), 'velocity', 2.4), ...pe.filter((_, i) => i % 3 === 0).map((q) => circ(P(q.x, q.y - t / 2), 1.5, 'bg', { stroke: 'edge', w: 0.5 })));
@@ -1383,10 +1161,7 @@ function peenScene(p: number): Scene {
 // ───────────────────────────── laser forming ─────────────────────────────
 
 function laserScene(p: number): Scene {
-  const { x0, xb, x1, y0, t, scans } = F.LASER;
-  const f = F.laserAngle(p);
-  const free = rotate([P(xb, y0), P(x1, y0)], P(xb, y0), -f.angle);
-  const glow = f.heat ? Math.sin((Math.PI * f.u) / 0.4) : Math.max(0, 1 - (f.u - 0.4) / 0.3);
+  const { x0, xb, x1, y0, t, scans, f, free, glow } = laserPose(p);
   const g: Shape[] = [
     box(x0 - 76, y0 - t / 2 - 22, 86, 22, 'tool', { stroke: 'edge' }),
     box(x0 - 76, y0 + t / 2, 86, 22, 'tool2', { stroke: 'edge' }),
@@ -1436,10 +1211,7 @@ function laserScene(p: number): Scene {
 // ───────────────────────────── embossing ─────────────────────────────
 
 function embossingScene(p: number): Scene {
-  const f = F.embossFrame(p);
-  const xs = Array.from({ length: 141 }, (_, i) => lerp(100, 620, i / 140));
-  const mid = xs.map((x) => P(x, f.S(x)));
-  const st = polylineLength(mid) / 520 - 1;
+  const { f, xs, mid, st } = embossPose(p);
   const g: Shape[] = [
     poly([...xs.map((x) => P(x, f.L(x))), P(620, 236), P(100, 236)], 'die', { stroke: 'edge', w: 1.2 }),
     sheetBody(mid, F.EMB.t),
@@ -1470,17 +1242,7 @@ function embossingScene(p: number): Scene {
 // ───────────────────────────── redrawing ─────────────────────────────
 
 function redrawScene(p: number): Scene {
-  const { yd, D1, D2, t, H1 } = F.REDRAW;
-  const f = F.redrawFrame(p);
-  const r2 = D2 / 2 + t / 2;
-  const yb = yd + f.h - (t / 2) * (1 - clamp(f.h / 8, 0, 1)); // mid-plane of the cup bottom: flat on the die at first
-  const half = (s: number): Pt[] => {
-    const pts: Pt[] = [P(cx + s * (r2 - 6), yb), P(cx + s * r2, yb - Math.min(6, f.h * 0.5)), P(cx + s * r2, yd - t / 2 + Math.min(5, f.h * 0.4)), P(cx + s * (r2 + 5), yd - t / 2), P(cx + s * Math.max(r2 + 6, f.Ro - (f.Hold > 0 ? 8 : 0)), yd - t / 2)];
-    if (f.Hold > 2) pts.push(P(cx + s * (D1 / 2 - t / 2), yd - t / 2 - 5), P(cx + s * (D1 / 2 - t / 2), yd - t / 2 - f.Hold));
-    return pts;
-  };
-  const sIn = D2 / 2 + t + 1;
-  const sOut = D1 / 2 - t - 1;
+  const { yd, D1, D2, t, H1, f, r2, yb, half, sIn, sOut } = redrawPose(p);
   const g: Shape[] = [
     ...both((s) => [poly([P(cx + s * (D2 / 2 + t), yd + 8), P(cx + s * (D2 / 2 + t + 8), yd), P(cx + s * 230, yd), P(cx + s * 230, 246), P(cx + s * (D2 / 2 + t), 246)], s > 0 ? 'die' : 'die2', { stroke: 'edge', w: 1.1 })]),
     sheetBody([...half(-1).reverse(), ...half(1)], t),
@@ -1515,8 +1277,7 @@ function redrawScene(p: number): Scene {
 // ───────────────────────────── honeycomb: expansion ─────────────────────────────
 
 function honeycombScene(p: number): Scene {
-  const { a, foils, yBase } = F.HONEY;
-  const th = lerp(2, 60, EASE.inOut(clamp((p - 0.12) / 0.8, 0, 1))) * DEG;
+  const { a, foils, yBase, th } = honeycombPose(p);
   const g: Shape[] = [];
   for (let i = 0; i < foils; i++) {
     const pts = F.honeyFoil(i, th);
@@ -1561,36 +1322,7 @@ function honeycombScene(p: number): Scene {
 // ───────────────────────────── honeycomb: corrugation ─────────────────────────────
 
 function honeycombCorrugationScene(p: number): Scene {
-  // the rolls make the profile, the strip runs on over the table, is cut to length and laid on the stack
-  const n = 8;
-  const rp = 46;
-  const pitch = (TAU * rp) / n;
-  const A = pitch / 3; // cell wall
-  const h = A * 0.866;
-  const W = 7 * pitch; // length of one sheet
-  const sheets = 6;
-  const sx = 482;
-  const first = sx + W - 176; // travel until the first sheet is complete
-  const fall = 0.62 * W;
-  const total = first + (sheets - 1) * W + fall + 0.3 * W;
-  const travel = p * total;
-  const cuts = Math.max(0, Math.floor((travel - first) / W) + 1);
-  const y0 = 118;
-  const c1 = P(176, y0 - rp);
-  const c2 = P(176, y0 + rp);
-  const a = travel / rp;
-  /** Trapezoidal profile between two stations; `lead` is the position of a trough. */
-  const profile = (xa: number, xb: number, lead: number, y: number, grow = false): Pt[] => {
-    const at = (x: number) => {
-      const u = mod((x - lead) / pitch, 1);
-      return (h / 2) * clamp((Math.abs(u - 0.5) * 4 - 1) * 3, -1, 1);
-    };
-    const xs = [xa, xb];
-    for (let k = Math.floor((xa - lead) / pitch) - 1; lead + k * pitch < xb; k++) for (const u of [1 / 6, 1 / 3, 2 / 3, 5 / 6]) { const x = lead + (k + u) * pitch; if (x > xa && x < xb) xs.push(x); }
-    return xs.sort((q, r) => q - r).map((x) => P(x, y + at(x) * (grow ? clamp((x - 160) / 16, 0, 1) : 1)));
-  };
-  const xEnd = 176 + travel - cuts * W;
-  const foil = [P(40, y0), P(161, y0), ...(xEnd > 162 ? profile(162, xEnd, 176 + travel, y0, true) : [])];
+  const { n, rp, pitch, A, h, W, sheets, sx, first, fall, total, travel, cuts, c1, c2, a, profile, foil, table, laying, laid } = corrugationPose(p);
   const shapes: Shape[] = [
     poly(gearPts(c1, rp - h * 0.62, h * 1.1, n, a * -1 + Math.PI / 2 - Math.PI / n / 2, 0.46).map((q) => q), 'steel', { stroke: 'edge', w: 1.1 }),
     poly(gearPts(c2, rp - h * 0.62, h * 1.1, n, a - Math.PI / 2 + Math.PI / n / 2, 0.46), 'steel', { stroke: 'edge', w: 1.1 }),
@@ -1609,15 +1341,7 @@ function honeycombCorrugationScene(p: number): Scene {
     txt(sx, 50, 'Cut to length', 'middle'),
   ];
   // stacking with adhesive at the nodes
-  const table = 292;
-  const yOf = (i: number) => table - 2 - h / 2 - i * (h + 2.4);
-  let laid = 0;
-  for (let i = 0; i < cuts && i < sheets; i++) {
-    const u = clamp((travel - first - i * W) / fall, 0, 1);
-    if (u >= 1) laid++;
-    const y = lerp(y0, yOf(i), smooth(u));
-    // every second sheet is laid half a pitch further, so that crest meets trough
-    const slip = (i % 2) * (pitch / 2) * smooth(clamp(u * 1.6, 0, 1));
+  for (const [i, { u, y, slip }] of laying.entries()) {
     const pts = profile(sx + slip, sx + W + slip, sx + slip, y);
     shapes.push(line(pts, 'edge', 3.4, { join: 'miter' }), line(pts, i % 2 ? 'fresh' : 'work', 2, { join: 'miter' }));
     if (u >= 1 && i > 0) for (let k = 0; k <= 7; k++) {
@@ -1646,12 +1370,7 @@ function honeycombCorrugationScene(p: number): Scene {
 // ───────────────────────────── tailor-welded blanks ─────────────────────────────
 
 function tailorScene(p: number): Scene {
-  const weld = ramp(p, 0.04, 0.62);
-  const form = smooth(ramp(p, 0.7, 0.98));
-  const y0 = 34;
-  const y1 = 240;
-  const yL = lerp(y0, y1, weld);
-  const xw = 170;
+  const { weld, form, y0, y1, yL, xw, py, D, bend, xsh, xsA, xsB } = tailorPose(p);
   const shapes: Shape[] = [
     box(40, y0, xw - 40, y1 - y0, 'work', { stroke: 'edge', w: 1.1 }),
     box(xw, y0, 130, y1 - y0, 'fresh', { stroke: 'edge', w: 1.1 }),
@@ -1672,12 +1391,6 @@ function tailorScene(p: number): Scene {
     txt(sx, sy + 34, 'Section: narrow keyhole weld, small HAZ', 'middle', 'note'),
   );
   // stamped panel: weld line shifts towards the thick side because the thin side strains more
-  const py = 232;
-  const D = 46 * form;
-  const bend = (x: number) => P(x, py + D * smooth(clamp((x - 350) / 40, 0, 1)) * (1 - smooth(clamp((x - 640) / 40, 0, 1))));
-  const xsh = 500 - 14 * form;
-  const xsA = Array.from({ length: 30 }, (_, i) => lerp(310, xsh, i / 29));
-  const xsB = Array.from({ length: 30 }, (_, i) => lerp(xsh, 730, i / 29));
   shapes.push(
     sheetBody(xsA.map(bend), 12, 'work'),
     sheetBody(xsB.map(bend), 7.4, 'fresh'),

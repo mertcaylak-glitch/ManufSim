@@ -2,7 +2,7 @@
 import type { Pt } from '../../core/geometry2d';
 import { linspace } from '../../core/numeric';
 import { meshVolume, type TriangleMesh, type Vec3 } from '../../core/solid3d';
-import { flip, type Kit, type Plan } from './kit3d';
+import { flip, type Kit, type Plan } from '../../core/kit3d';
 import type { PourView } from './pour';
 
 const TAU = 2 * Math.PI;

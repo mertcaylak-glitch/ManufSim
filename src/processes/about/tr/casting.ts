@@ -2,7 +2,7 @@ import type { AboutModule } from '../types';
 
 export const casting: AboutModule = {
   sand: [
-    "En eski ve en çok kullanılan döküm yöntemi: metal, sıkıştırılmış kumdan bir kalıba dökülür; kalıp her dökümden sonra kırılır.",
+    "En çok kullanılan döküm yöntemi: metal, sıkıştırılmış kumdan bir kalıba dökülür; kalıp her dökümden sonra kırılır.",
     "Model, kalıbın iki yarısında (üst ve alt derece) boşluğu oluşturur; delikleri maçalar verir. Eriyik düşey yolluk, yatay yolluk ve girişten geçip boşluğa akar. Besleyici parçadan daha uzun süre sıvı kalır ve çekmeyi besler.",
     "Motor blokları, makine gövdeleri, pompa gövdeleri ve vanalar: neredeyse her metal, her boyut, tek parçadan büyük serilere kadar.",
     "Yüzey pürüzlü, toleranslar geniştir; bu yüzden işlev yüzeyleri talaşlı işlenir. Her döküm yeni bir kalıp ister.",

@@ -23,6 +23,9 @@ const cast = (riser: boolean): Casting =>
     x0: 8, y0: 40, w: 352, h: 228, metal: [riser ? WITH : PART, g.metal], air: [g.air, ...(riser ? [rect(R0 - 6, 34, R1 - R0 + 12, FLOOR - 34)] : [])], shrink: 0.12, after: 0.25,
   }));
 
+export const SHRINK = { YP, TOP, WITH, PART, X0, B0, B1, R0, R1, g, cast };
+export const shrinkPose = (p: number) => ({ run: ramp(p, 0, 0.12), fill: ramp(p, 0.09, 0.36), u: ramp(p, 0.36, 0.94), cold: ramp(p, 0.94, 1) });
+
 const curves = (riser: boolean) =>
   once(`shrink curves ${riser}`, () => {
     const { f } = cast(riser);
@@ -50,17 +53,14 @@ function chart(riser: boolean, u: number): Shape[] {
 }
 
 /** The riser is wider than the boss below it: its shoulders fill with the level. */
-function shoulders(fill: number): Shape[] {
+export function shoulders(fill: number): Pt[][] {
   if (fill <= 0) return [];
   const y = runSection(WITH, { x: X0, gate: [g.low, g.high] }, fill).top(235);
-  return y < TOP ? [poly(clipBelow([P(B0, TOP), P(R0, TOP - 8), P(R0, FLOOR), P(R1, FLOOR), P(R1, TOP - 8), P(B1, TOP)], y), LIQUID)] : [];
+  return y < TOP ? [clipBelow([P(B0, TOP), P(R0, TOP - 8), P(R0, FLOOR), P(R1, FLOOR), P(R1, TOP - 8), P(B1, TOP)], y)] : [];
 }
 
 export function shrinkage(p: number): Scene {
-  const run = ramp(p, 0, 0.12);
-  const fill = ramp(p, 0.09, 0.36);
-  const u = ramp(p, 0.36, 0.94);
-  const cold = ramp(p, 0.94, 1);
+  const { run, fill, u, cold } = shrinkPose(p);
   const col = (good: boolean): Shape[] => {
     const cav = good ? WITH : PART;
     const c = cast(good);
@@ -68,7 +68,7 @@ export function shrinkage(p: number): Scene {
       ...flask(YP),
       ...heated(c, u, cold),
       ...openings([cav, g.open]),
-      ...(u > 0 ? frozenMetal(c, u, { cold, hole: (q) => (!good && q.x > X0 ? { stroke: 'force', w: 1.4 } : {}) }) : [...g.run(run), ...running(cav, { x: X0, gate: [g.low, g.high] }, fill), ...(good ? shoulders(fill) : [])]),
+      ...(u > 0 ? frozenMetal(c, u, { cold, hole: (q) => (!good && q.x > X0 ? { stroke: 'force', w: 1.4 } : {}) }) : [...g.run(run), ...running(cav, { x: X0, gate: [g.low, g.high] }, fill), ...(good ? shoulders(fill).map((q) => poly(q, LIQUID)) : [])]),
       ...pouring(46, ramp(p, 0, 0.36)),
       ...(good && u > 0.04 && u < 0.72 ? [vec(P(235, 120), P(235, 168), 'velocity', undefined, 2.2)] : []),
       ...chart(good, u),

@@ -6,7 +6,7 @@ import SolidView, { type CamPreset } from '../../../src/components/three/SolidVi
 import { TechDefs } from '../../../src/components/svg/TechDefs';
 import { extentPoints } from '../../../src/core/solidView';
 import type { Values } from '../../../src/core/types';
-import { defaultValues } from '../../../src/core/values';
+import { startMaterial, startValues, str, usesMaterial } from '../../../src/core/values';
 import { setLang } from '../../../src/i18n';
 import { getMaterial } from '../../../src/materials/materials';
 import { PROCESS_MODULES } from '../../../src/processes/registry';
@@ -20,8 +20,9 @@ const no = () => {};
 
 function One({ c, i }: { c: Cell; i: number }) {
   const mod = PROCESS_MODULES.find((m) => m.id === c.mod)!;
-  const v = { ...defaultValues(mod.inputs), ...c.values };
-  const m = getMaterial(c.mat ?? mod.defaultMaterial ?? 'al1100o');
+  const op = str({ [mod.inputs[0].key]: mod.inputs[0].default, ...c.values }, mod.inputs[0].key);
+  const v = { ...startValues(mod, op), ...c.values };
+  const m = getMaterial(c.mat ?? startMaterial(mod, op));
   const r = mod.compute(v, m);
   const name = `${c.mod} ${JSON.stringify(c.values)} @${c.progress}${r.ok ? '' : ' NOT OK'}`;
   const solid = mod.solid;
@@ -38,6 +39,7 @@ function One({ c, i }: { c: Cell; i: number }) {
             extent={extentPoints([0, 0.5, 1].map((p) => solid(v, m, p, { strain: false, cutaway: false })))}
             preset={c.preset}
             material={m}
+            named={usesMaterial(mod, v)}
             progress={c.progress}
             cutaway={c.cutaway}
             onToggleCutaway={no}

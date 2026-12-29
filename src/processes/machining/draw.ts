@@ -8,7 +8,7 @@ import { arcPts, type Pt } from '../../core/geometry2d';
 import { fmt, fmtScaled, scaleForce, scalePower } from '../../core/format';
 import { clamp, lerp } from '../../core/numeric';
 import { rect, type Fill, type Scene, type Shape } from '../../core/shapes';
-import { DEG, P, TAU, axis, box, chuck, circ, clipTo, dim, inset, lead, line, mod, place, poly, rotArrow, scaleBar, tailstock, txt, vec } from '../../core/tech';
+import { DEG, P, TAU, axis, box, chuck, circ, clipTo, dim, inset, labelWidth, lead, line, mod, place, poly, rotArrow, scaleBar, tailstock, txt, vec } from '../../core/tech';
 import { bladeTool, commaChips, helicalChip, latheTool, merchantPanel, millingCutter, twistDrill } from '../../core/cutting';
 import { passForce, usesDavg, type MachParams, type MachSolution, type PassPlan } from './model';
 import {
@@ -79,7 +79,7 @@ interface Series {
 function plotPanel(
   [x, y, w, h]: readonly number[],
   title: string,
-  o: { series: Series[]; yMax: number; u: number; xl: string; xr: string; yLabel: string; rows?: string[]; band?: [number, number]; marks?: [number, string][] },
+  o: { series: Series[]; yMax: number; u: number; now?: number; xl: string; xr: string; yLabel: string; rows?: string[]; band?: [number, number]; marks?: [number, string][] },
 ): Shape[] {
   const rows = o.rows ?? [];
   const gx = x + 14;
@@ -97,11 +97,11 @@ function plotPanel(
     out.push(line(pts, s.stroke ?? 'velocity', s.w ?? 1.6, { dash: s.dash }));
   }
   for (const [u, lab] of o.marks ?? []) out.push(line([P(X(u), gy + 4), P(X(u), gy + gh)], 'muted', 0.8, { dash: '3 2' }), txt(X(u), gy, lab, 'middle', 'note'));
-  const s0 = o.series[0];
+  const yNow = Y(o.now ?? o.series[0].f(o.u));
   out.push(
     line([P(gx, gy - 4), P(gx, gy + gh), P(gx + gw, gy + gh)], 'ink', 1),
-    line([P(X(o.u), gy + gh), P(X(o.u), Y(s0.f(o.u)))], 'force', 0.8, { dash: '2 2' }),
-    circ(P(X(o.u), Y(s0.f(o.u))), 3.4, 'force', { stroke: 'bg', w: 1 }),
+    line([P(X(o.u), gy + gh), P(X(o.u), yNow)], 'force', 0.8, { dash: '2 2' }),
+    circ(P(X(o.u), yNow), 3.4, 'force', { stroke: 'bg', w: 1 }),
     txt(gx, gy + gh + 11, o.xl, 'start', 'note'),
     txt(gx + gw, gy + gh + 11, o.xr, 'end', 'note'),
     txt(gx + 4, gy - 1, o.yLabel, 'start', 'note'),
@@ -194,7 +194,7 @@ function endTool(tip: Pt, rake: number, Fc: string, turns: number, chip = true):
     box(tip.x - 64, tip.y + 6, 40, 22, 'steel', { stroke: 'edge' }),
     poly(ins, 'brass', { stroke: 'edge', w: 1.1 }),
     ...(chip ? helicalChip(P(tip.x - 2, tip.y - 2), -Math.PI / 2 - 0.35 - a * 0.4, turns, { len: 30, r: 4.5, w: 1.8 }) : []),
-    vec(P(tip.x - 22, tip.y - 34), P(tip.x - 22, tip.y + 22 * Math.tan(a) - 1.5), 'force', Fc ? 'F_c' : undefined, 1.8),
+    ...(chip ? [vec(P(tip.x - 22, tip.y - 34), P(tip.x - 22, tip.y + 22 * Math.tan(a) - 1.5), 'force', Fc ? 'F_c' : undefined, 1.8)] : []),
   ];
 }
 
@@ -253,11 +253,12 @@ function facingTool(tip: Pt): Shape[] {
   ];
 }
 
-/** Feed arrow ahead of the tool (towards −x) with its label underneath. */
-function feedArrow(xTool: number, y: number, label: string, slope = 0, dir: 1 | -1 = 1): Shape[] {
+/** Feed arrow ahead of the tool (towards −x) with its label underneath, or behind the arrow where the label would reach `xLeft`. */
+function feedArrow(xTool: number, y: number, label: string, slope = 0, dir: 1 | -1 = 1, xLeft = -Infinity): Shape[] {
   const a = P(xTool - 8 - (dir < 0 ? 30 : 0), y);
   const b = P(a.x - 30 * dir, y + 30 * slope * dir);
-  return [vec(a, b, 'velocity', undefined, 1.6), txt(clamp(xTool - 10, 116, 512), y + 15, label, 'end')];
+  const tight = xTool - 10 - labelWidth(label) < xLeft;
+  return [vec(a, b, 'velocity', undefined, 1.6), tight ? txt(Math.max(a.x, b.x) + 8, y + 4, label, 'start') : txt(clamp(xTool - 10, 116, 512), y + 15, label, 'end')];
 }
 
 function hud(p: MachParams, sol: MachSolution): [string, string][] {
@@ -714,7 +715,7 @@ function boring(p: MachParams, sol: MachSolution, progress: number): MachDrawing
     line([P(xTool, cy + r1), P(xTool, cy + r0)], 'force', 1.6),
     box(xTool + 20 + f.len + 60, cy - f.barR - 12, 56, 2 * f.barR + 24, 'frame', { stroke: 'edge' }),
     ...(progress > 0.005 && progress < 0.999 ? helicalChip(P(xTool + 4, cy + r1 - 3), -0.75, turns, { len: 30, r: 4, w: clamp(1.4 + p.f * 3, 1.4, 4) }) : []),
-    ...feedArrow(xTool, cy + Rout + 12, `f = ${fmt(p.f, 3)} mm/rev`),
+    ...feedArrow(xTool, cy + Rout + 27, `f = ${fmt(p.f, 3)} mm/rev`, 0, 1, xF - 50),
     dim(P(f.xEnd, cy - Rout), P(f.xStart, cy - Rout), 12, `l = ${mm(p.Lcut)}`),
     lead(P(xF + 22, cy - r0 - 1), P(xF + 36, cy - Rout - 26 < 8 ? 10 : cy - Rout - 26), `Bore Ø${fmt(p.D, 3)}`, 'start'),
     lead(P(f.xStart - 10, cy + r1 + 1), P(f.xStart + 36, cy + Rout + 16), `Ø${fmt(p.D + 2 * p.d, 3)} after the pass`, 'start'),
@@ -842,7 +843,8 @@ function drilling(p: MachParams, sol: MachSolution, progress: number): MachDrawi
 // ───────────────────────────── milling ─────────────────────────────
 
 /** Cutting force over two tooth pitches (sum of the chip thicknesses), scaled to the mean F_c of the solver. */
-function forceWave(box_: readonly number[], p: MachParams, sol: MachSolution, rot: number, title: string): Shape[] {
+/** Cutting force over two tooth pitches in the full cut; the marker drops while the cutter enters or leaves the work. */
+function forceWave(box_: readonly number[], p: MachParams, sol: MachSolution, rot: number, title: string, inWork: (q: number) => boolean): Shape[] {
   const pitch = TAU / p.zTeeth;
   const span = 2 * pitch;
   const mean = toothLoad(p, 0).mean;
@@ -850,15 +852,17 @@ function forceWave(box_: readonly number[], p: MachParams, sol: MachSolution, ro
   const r0 = Math.floor(rot / span) * span;
   const u = (rot - r0) / span;
   const Fn = (v: number) => (sol.Fc * toothLoad(p, r0 + v * span).sum) / (mean || 1);
-  const now = toothLoad(p, rot);
+  const now = toothLoad(p, rot, inWork);
+  const FNow = (sol.Fc * now.sum) / (mean || 1);
   return plotPanel(box_, title, {
     series: [{ f: Fn, stroke: 'force', area: false }, { f: () => sol.Fc, stroke: 'muted', w: 1, dash: '4 3' }],
     yMax: (sol.Fc * peak) / (mean || 1),
     u,
+    now: FNow,
     xl: '0',
     xr: '2 tooth pitches',
     yLabel: 'F_c(θ)',
-    rows: [`${now.engaged} ${now.engaged === 1 ? 'tooth' : 'teeth'} in the cut, F ${F(Fn(u))}`, `mean ${F(sol.Fc)}, peak ${F((sol.Fc * peak) / (mean || 1))}`],
+    rows: [`${now.engaged} ${now.engaged === 1 ? 'tooth' : 'teeth'} in the cut, F ${F(FNow)}`, `mean ${F(sol.Fc)}, peak ${F((sol.Fc * peak) / (mean || 1))}`],
   });
 }
 
@@ -937,7 +941,7 @@ function milling(p: MachParams, sol: MachSolution, progress: number): MachDrawin
   const chipPanel_ = toothChip(p, Math.acos(clamp(1 - (2 * p.d) / p.D, -1, 1)), `Uncut chip of one tooth, ${p.climb ? 'climb' : 'up'} milling`, `t_c = 2f√(d/D) = ${mm(sol.tcMill)}`, sol);
   return {
     H,
-    shapes: [clipTo(rect(0, 0, W, PY - 4), g), ...merchant(p, sol, PA, progress * 14), ...chipPanel_, ...forceWave(PC, p, sol, (-ang * DEG) * (p.climb ? -1 : 1), 'Cutting force over the rotation')],
+    shapes: [clipTo(rect(0, 0, W, PY - 4), g), ...merchant(p, sol, PA, progress * 14), ...chipPanel_, ...forceWave(PC, p, sol, (-ang * DEG) * (p.climb ? -1 : 1), 'Cutting force over the rotation', (q) => f.xC + f.r * q > f.x0 + 1e-6 && f.xC + f.r * q < f.x1)],
     view: `Side view of peripheral milling, ${p.climb ? 'climb' : 'up'} milling`,
     scale: f.schematic ? 'Length or depth of cut not to scale' : 'To scale',
     phase: progress < sol.approach / (p.Lcut + sol.approach) ? 'cutter entering' : 'milling',
@@ -1018,7 +1022,7 @@ function endMilling(p: MachParams, sol: MachSolution, progress: number): MachDra
       clipTo(rect(520, 0, W - 520, PY - 4), section),
       ...merchant(p, sol, PA, progress * 14),
       ...toothChip(p, f.psi, `Uncut chip of one tooth, ${p.climb ? 'climb' : 'up'} milling`, `thickest chip ${p.wMill >= p.D / 2 ? 'f' : 'f·sin ψ'} = ${mm(sol.tcMill)}`, sol),
-      ...forceWave(PC, p, sol, f.turn, 'Cutting force over the rotation'),
+      ...forceWave(PC, p, sol, f.turn, 'Cutting force over the rotation', (q) => f.xC + r * q > f.x0 + 1e-6 && f.xC + r * q < f.x1),
     ],
     view: `Plan view of end milling, ${p.climb ? 'climb' : 'up'} milling`,
     scale: f.lengthToScale ? 'To scale' : 'Length of cut not to scale',
@@ -1104,7 +1108,7 @@ function faceMilling(p: MachParams, sol: MachSolution, progress: number): MachDr
   const D2 = sol.approach / (p.Lcut + 2 * sol.approach);
   return {
     H,
-    shapes: [clipTo(rect(0, 0, W, PY - 4), g), ...merchant(p, sol, PA, progress * 14), ...plan, ...forceWave(PC, p, sol, f.theta, 'Cutting force over the rotation')],
+    shapes: [clipTo(rect(0, 0, W, PY - 4), g), ...merchant(p, sol, PA, progress * 14), ...plan, ...forceWave(PC, p, sol, f.theta, 'Cutting force over the rotation', (q) => f.xMill + f.R * q > f.x0 + 1e-6 && f.xMill + f.R * q < f.x1)],
     view: 'Face milling, front view and plan view',
     scale: f.schematic ? 'Length or depth of cut not to scale' : 'To scale',
     phase: 'face milling',
@@ -1161,7 +1165,7 @@ function broaching(p: MachParams, sol: MachSolution, progress: number): MachDraw
   const yBot = f.ySurf + 64;
   const stock = [P(f.xPartL, yBot), ...f.surface, P(f.xPartR, yBot)];
   const xV = clamp(f.xB + 40, 40, 600);
-  const xPull = clamp(f.xB + f.len + 50, 60, 680);
+  const xPull = clamp(f.xB + f.len + 50, 60, 700);
   const g: Shape[] = [
     box(f.xPartL - 30, yBot, f.xPartR - f.xPartL + 78, 18, 'die', { stroke: 'edge' }),
     box(f.xPartR, f.ySurf + 42, 20, yBot - f.ySurf - 42, 'die2', { stroke: 'edge' }),

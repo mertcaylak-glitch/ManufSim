@@ -59,13 +59,14 @@ export const fourTl = timeline([
   { name: 'retract', share: 0.19, ease: EASE.inOut },
 ] as const);
 
-export const FOUR = { half: 45, yB: 62, yF: 152, tp: 8, endLen: 40 };
+/** `park`: the side slides wait outside the arc on which the legs swing up. */
+export const FOUR = { half: 45, yB: 62, yF: 152, tp: 8, endLen: 40, park: 102 };
 
 /** Wiping: a corner passing a pivot at distance `gap` bends the piece by atan(travel / gap). */
 const wipe = (travel: number, gap: number) => (travel <= 0 ? 0 : Math.atan2(travel, gap));
 
 export function fourSlideFrame(p: number) {
-  const { half, yB, yF, tp, endLen } = FOUR;
+  const { half, yB, yF, tp, endLen, park } = FOUR;
   const at = fourTl.at(p);
   const yf = yF + tp / 2;
   const yb = yB - tp / 2;
@@ -74,12 +75,13 @@ export function fourSlideFrame(p: number) {
   // bends are plastic: the angles follow the furthest slide position, not the retracting slides
   const yFront = lerp(yf + tp / 2 + 2, yb + 6, fourTl.u(p, 'front'));
   const notchDepth = yf + tp / 2 - (yb + 6);
-  const ySlide = yFront + 60 * fourTl.e(p, 'retract');
+  const ySlide = lerp(yFront, yf + tp / 2 + 2, fourTl.e(p, 'retract')); // back to where it started
   const th1 = Math.min(Math.PI / 2, wipe(yf - (yFront - tp / 2), tp * 0.6));
-  const xLf = lerp(cx - half - tp - 60, cx - half + endLen - 4, fourTl.u(p, 'left'));
-  const xRf = lerp(cx + half + tp + 60, cx + half - endLen + 4, fourTl.u(p, 'right'));
-  const xL = xLf - 60 * fourTl.e(p, 'retract');
-  const xR = xRf + 60 * fourTl.e(p, 'retract');
+  const xLf = lerp(cx - half - tp - park, cx - half + endLen - 4, fourTl.u(p, 'left'));
+  const xRf = lerp(cx + half + tp + park, cx + half - endLen + 4, fourTl.u(p, 'right'));
+  const back = (tp + park + endLen - 4) * fourTl.e(p, 'retract');
+  const xL = xLf - back;
+  const xR = xRf + back;
   const th2L = Math.min(Math.PI / 2, wipe(xLf - (cx - half - tp / 2), tp * 0.6));
   const th2R = Math.min(Math.PI / 2, wipe(cx + half + tp / 2 - xRf, tp * 0.6));
   const halfPath = (s: number, th2: number): Pt[] => {
@@ -129,7 +131,7 @@ export function tubeBendFrame(p: number) {
 
 // ───────────────────────────── dimpling (hole flanging) ─────────────────────────────
 
-export const DIMPLE = { y0: 112, Rd: 72, r0: 30, t: 8 };
+export const DIMPLE = { y0: 112, Rd: 72, r0: 46, t: 8 };
 
 /**
  * Flange angle for a hemispherical punch nose (centre N, radius ρ = R_p + t/2 to the sheet centreline):
@@ -188,7 +190,7 @@ export function dimpleFrame(p: number) {
 
 // ───────────────────────────── flaring ─────────────────────────────
 
-export const FLARE = { Rt: 46, t: 8, yTop: 64, alpha: 40 * DEG, travel: 58 };
+export const FLARE = { Rt: 46, t: 8, yTop: 64, alpha: 40 * DEG, travel: 30 };
 
 export function flareFrame(p: number) {
   const { Rt, t, yTop, alpha, travel } = FLARE;
@@ -439,7 +441,7 @@ export function embossFrame(p: number) {
 
 // ───────────────────────────── redrawing ─────────────────────────────
 
-export const REDRAW = { yd: 112, D1: 140, H1: 50, D2: 88, t: 6 };
+export const REDRAW = { yd: 112, D1: 160, H1: 50, D2: 116, t: 6 };
 
 export function redrawFrame(p: number) {
   const { D1, H1, D2 } = REDRAW;

@@ -1,11 +1,11 @@
 /** Technical drawings of the time-dependent tests: rotating-beam fatigue and creep. Pure, no React. */
 import { strainColor, strainScale } from '../../core/colormap';
-import { fmt } from '../../core/format';
+import { fmt, pow10 } from '../../core/format';
 import { arcPts, type Pt } from '../../core/geometry2d';
 import { clamp, linspace } from '../../core/numeric';
 import type { Fill, Shape } from '../../core/shapes';
 import { DEG, P, TAU, axis, box, circ, clipTo, dim, inset, lead, line, poly, rotArrow, txt, vec } from '../../core/tech';
-import { ENG, TRUE, cross, dot, force, logTicks, plot, pow10, stress, trace, type TestDrawOpts, type TestDrawing } from './plot';
+import { ENG, TRUE, cross, dot, force, logTicks, plot, stress, trace, type TestDrawOpts, type TestDrawing } from './plot';
 import { FATIGUE_END, HOURGLASS, creepFrame, creepRate, creepStrain, fatigueFrame, hourglassRadius, neckState, type CreepParams } from './scene';
 
 const cycles = (N: number) => (N >= 1e4 ? `${fmt(N / Math.pow(10, Math.floor(Math.log10(N))), 3)}×${pow10(Math.floor(Math.log10(N)))}` : fmt(N, 3));
@@ -180,21 +180,21 @@ export const creepScale = (c: CreepParams) => strainScale(neckState(creepFrame(c
 
 export function creepDrawing(q: CreepData, progress: number, o: TestDrawOpts, hot: boolean): TestDrawing {
   const f = creepFrame(q, progress);
-  const S = 0.5;
+  const S = 0.44; // the longest specimen ends at 132 px, the weight below it stays in the picture
   const cx = 150;
-  const yG = 160; // upper gage mark, fixed
+  const yG = 128; // upper gage mark, fixed
   const map = (x: number, r: number) => P(cx + r * S, yG + (x - f.xL) * S);
   const rEnd = f.profile[0].y * S;
   const r0 = f.r0 * S;
   const rg = r0 * 1.6;
   const yGb = yG + (f.xR - f.xL) * S;
-  const gap = f.broken ? 8 : 0;
+  const gap = f.broken ? 12 : 0; // the lower half falls together with its coupling and the weight
   const right = f.profile.map((q2) => map(q2.x, q2.y));
   const fil = (y0: number, s: 1 | -1) => Array.from({ length: 7 }, (_, i) => {
     const a = (i / 6) * (Math.PI / 2);
     return P(cx + rEnd + (rg - rEnd) * (1 - Math.cos(a)), y0 + s * 14 * Math.sin(a));
   });
-  const half = [P(cx + rg, yG - 46), ...fil(yG, -1).reverse(), ...right, ...fil(yGb, 1), P(cx + rg, yGb + 46)];
+  const half = [P(cx + rg, yG - 38), ...fil(yG, -1).reverse(), ...right, ...fil(yGb, 1), P(cx + rg, yGb + 38)];
   const full = [...half, ...half.map((p) => P(2 * cx - p.x, p.y)).reverse()];
   const ys = right.map((p) => p.y);
   const yN = (yG + yGb) / 2;
@@ -203,8 +203,8 @@ export function creepDrawing(q: CreepData, progress: number, o: TestDrawOpts, ho
     : hot ? 'hotv' : o.work;
   const g: Shape[] = [];
   // frame, furnace, load train
-  g.push(box(20, 14, 290, 22, 'die', { stroke: 'edge', w: 1.1 }), box(20, 36, 14, 360, 'steel', { cyl: 'y', stroke: 'edge' }), box(296, 36, 14, 360, 'steel', { cyl: 'y', stroke: 'edge' }));
-  g.push(box(cx - 6, 36, 12, yG - 46 - 36 - 18, 'steel', { cyl: 'y', stroke: 'edge' }), box(cx - rg - 9, yG - 46 - 18, 2 * rg + 18, 30, 'die2', { stroke: 'edge', w: 1.1 }));
+  g.push(box(20, 14, 308, 22, 'die', { stroke: 'edge', w: 1.1 }), box(20, 36, 14, 400, 'steel', { cyl: 'y', stroke: 'edge' }), box(314, 36, 14, 400, 'steel', { cyl: 'y', stroke: 'edge' }));
+  g.push(box(cx - 6, 36, 12, yG - 52 - 36, 'steel', { cyl: 'y', stroke: 'edge' }), box(cx - rg - 9, yG - 52, 2 * rg + 18, 24, 'die2', { stroke: 'edge', w: 1.1 }));
   const specimen = (clip?: Pt[]): Shape[] => {
     const s: Shape[] = [poly(full, fill, { stroke: 'edge', w: 1.1, ...(o.strain ? {} : { cyl: 'y' as const }) })];
     for (const u of linspace(0, 1, 9).slice(1, 8)) {
@@ -217,13 +217,13 @@ export function creepDrawing(q: CreepData, progress: number, o: TestDrawOpts, ho
     g.push(...specimen([P(0, 0), P(330, 0), P(330, yN - 0.8), P(cx + 30, yN + 1.4), P(cx, yN - 1.2), P(cx - 30, yN + 1.4), P(0, yN - 0.8)]));
     g.push({ k: 'group', tf: `translate(0 ${gap})`, shapes: specimen([P(0, 400), P(330, 400), P(330, yN - 0.8), P(cx + 30, yN + 1.4), P(cx, yN - 1.2), P(cx - 30, yN + 1.4), P(0, yN - 0.8)]) });
   } else g.push(...specimen());
-  const low: Shape[] = [box(cx - rg - 9, yGb + 34, 2 * rg + 18, 30, 'die2', { stroke: 'edge', w: 1.1 }), box(cx - 6, yGb + 64, 12, 300, 'steel', { cyl: 'y', stroke: 'edge' })];
-  const yW = Math.max(yGb + 150, 318);
-  low.push(box(cx - 52, yW, 104, 16, 'frame', { stroke: 'edge' }), box(cx - 46, yW + 16, 92, 16, 'frame', { stroke: 'edge' }), box(cx - 52, yW + 32, 104, 16, 'frame', { stroke: 'edge' }));
-  g.push({ k: 'group', tf: `translate(0 ${gap * 3})`, shapes: low });
+  const yW = yGb + 94; // the weight sinks with the lower gage mark
+  const low: Shape[] = [box(cx - rg - 9, yGb + 28, 2 * rg + 18, 24, 'die2', { stroke: 'edge', w: 1.1 }), box(cx - 6, yGb + 52, 12, yW - yGb - 52, 'steel', { cyl: 'y', stroke: 'edge' })];
+  low.push(...[36, 32, 36].map((hw, i) => box(cx - hw, yW + 12 * i, 2 * hw, 12, 'frame', { stroke: 'edge' })));
+  g.push({ k: 'group', tf: `translate(0 ${gap})`, shapes: low });
   // furnace in section around the gage section
-  const fy0 = 92;
-  const fy1 = 284;
+  const fy0 = 72;
+  const fy1 = 316;
   for (const s of [-1, 1]) {
     const x0 = s < 0 ? cx - 92 : cx + 58;
     g.push(box(x0, fy0, 34, fy1 - fy0, 'refractory', { stroke: 'edge', w: 1.1 }));
@@ -231,18 +231,17 @@ export function creepDrawing(q: CreepData, progress: number, o: TestDrawOpts, ho
   }
   g.push(box(cx - 92, fy0 - 10, 184, 10, 'refractory', { stroke: 'edge', w: 1 }), box(cx - 92, fy1, 184, 10, 'refractory', { stroke: 'edge', w: 1 }));
   // thermocouple on the gage section and extensometer rods from the gage marks
-  g.push(line([P(cx + 92, yN - 20), P(cx + rEnd + 2, yN - 20)], 'copper', 1.6), circ(P(cx + rEnd + 2, yN - 20), 2.2, 'copper'));
-  for (const yy of [yG, yGb]) g.push(line([P(cx - rEnd, yy), P(cx - 46, yy)], 'steel', 1.6));
-  g.push(line([P(cx - 46, yG), P(cx - 46, fy1 + 40)], 'steel', 2), line([P(cx - 40, yGb), P(cx - 40, fy1 + 26)], 'steel', 2), box(cx - 52, fy1 + 26, 18, 30, 'frame', { stroke: 'edge' }));
-  g.push(axis(P(cx, 40), P(cx, 392)));
-  g.push(lead(P(cx + 92, yN - 20), P(222, 62), 'Thermocouple', 'start'), lead(P(cx + 75, fy1 - 30), P(222, fy1 + 20), 'Split furnace', 'start'), lead(P(cx - 43, fy1 + 44), P(46, fy1 + 84), 'Extensometer', 'start'), txt(cx + 74, yW + 10 + gap * 3, 'Dead weight', 'start', 'note'), txt(cx + 74, yW + 24 + gap * 3, `W = σA₀ = ${force(q.sigma * 78.54)}`, 'start'));
-  if (!f.broken) g.push(vec(P(cx + 62, yW + 4), P(cx + 62, yW + 40), 'force', undefined, 2.2));
-  g.push(dim(P(cx + rEnd, yG), P(cx + rEnd, yGb), -(r0 - rEnd + 14), 'l'));
+  g.push(line([P(cx + 108, yN - 20), P(cx + rEnd + 2, yN - 20)], 'copper', 1.6), circ(P(cx + rEnd + 2, yN - 20), 2.2, 'copper'));
+  for (const [yy, xr, yEnd] of [[yG, cx - 52, fy1 + 40], [yGb + gap, cx - 44, fy1 + 26]]) g.push(line([P(cx - rEnd, yy), P(xr, yy), P(xr, yEnd)], 'edge', 1.6));
+  g.push(box(cx - 60, fy1 + 26, 24, 30, 'frame', { stroke: 'edge' }), axis(P(cx, 40), P(cx, 416)));
+  g.push(lead(P(cx + 104, yN - 20), P(222, 54), 'Thermocouple', 'start'), lead(P(cx - 75, fy0 + 26), P(44, 54), 'Split furnace', 'start'), lead(P(cx - 56, fy1 + 46), P(38, fy1 + 98), 'Extensometer', 'start'), txt(cx + 60, yW + 14 + gap, 'Dead weight', 'start', 'note'), txt(cx + 60, yW + 28 + gap, `W = σA₀ = ${force(q.sigma * 78.54)}`, 'start'));
+  if (!f.broken) g.push(vec(P(cx + 48, yW), P(cx + 48, yW + 36), 'force', undefined, 2.2));
+  g.push(dim(P(cx + rEnd, yG), P(cx + rEnd, yGb), r0 - rEnd + 16, 'l'));
   // ── curves
   const ts = linspace(0, q.tr, 120);
   const eR = creepStrain(q, q.tr);
   const t2 = Math.min(3 * q.tau, 0.7 * q.tr);
-  const p1 = plot(342, 12, 406, 236, 'Creep curve at constant load and temperature', { x: [0, q.tr * 1.04], y: [0, eR * 1.15], xl: 'time t (h)', yl: 'strain ε', val: `ε = ${fmt(f.strain, 3)}` }, (to) => {
+  const p1 = plot(342, 12, 406, 248, 'Creep curve at constant load and temperature', { x: [0, q.tr * 1.04], y: [0, eR * 1.15], xl: 'time t (h)', yl: 'strain ε', val: `ε = ${fmt(f.strain, 3)}` }, (to) => {
     const sh = (a: number, b: number, name: string, op: number): Shape[] => [box(to(a, 0).x, to(0, eR * 1.15).y, to(b, 0).x - to(a, 0).x, to(0, 0).y - to(0, eR * 1.15).y, 'muted', { op }), txt((to(a, 0).x + to(b, 0).x) / 2, to(0, eR * 1.15).y + 13, name, 'middle', 'title')];
     const ta = t2 * 0.6;
     const tb = q.t3 * 0.95;
@@ -261,7 +260,7 @@ export function creepDrawing(q: CreepData, progress: number, o: TestDrawOpts, ho
   const rMin = Math.min(...ts.map((t) => creepRate(q, t)));
   const lo = Math.log10(rMin) - 0.25;
   const hi = Math.log10(Math.max(rMax, creepRate(q, 0))) + 0.2;
-  const p2 = plot(342, 256, 406, 136, 'Creep rate (log scale)', { x: [0, q.tr * 1.04], y: [lo, hi], xl: 't (h)', yl: 'ε̇ (h⁻¹)', yt: logTicks(lo, hi) }, (to) => [
+  const p2 = plot(342, 268, 406, 146, 'Creep rate (log scale)', { x: [0, q.tr * 1.04], y: [lo, hi], xl: 't (h)', yl: 'ε̇ (h⁻¹)', yt: logTicks(lo, hi) }, (to) => [
     line([to(0, Math.log10(q.rate)), to(q.tr * 1.04, Math.log10(q.rate))], 'ink', 0.9, { dash: '5 3' }),
     txt(to(q.tr * 0.5, 0).x, to(0, Math.log10(q.rate)).y + 13, 'steady-state minimum', 'middle', 'note'),
     ...trace(to, ts.map((t) => [t, Math.log10(creepRate(q, t))]), progress, ENG),
@@ -269,7 +268,7 @@ export function creepDrawing(q: CreepData, progress: number, o: TestDrawOpts, ho
   ]);
   const stage = f.t < t2 ? 'I, primary (rate falls)' : f.t < q.t3 ? 'II, steady state' : f.broken ? 'rupture' : 'III, tertiary (neck, voids)';
   return {
-    H: 402,
+    H: 426,
     shapes: [...g, ...p1, ...p2],
     view: `Creep test at ${fmt(q.T, 4)} °C, external view in the furnace (section)`,
     scale: f.notToScale ? 'Specimen 10 × 50 mm, elongation shortened' : 'Specimen 10 × 50 mm to scale',

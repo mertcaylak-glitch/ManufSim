@@ -31,9 +31,10 @@ export interface DedFrame extends Clock<DedPhase> {
 /** Drawn height of a layer: to scale with the part unless that is too thin or too thick to see. */
 export const dedLayer = (g: DedValues) => clamp(g.dz * ((DED.PR - DED.PL) / g.a), 4, 26);
 
-export function dedFrame(g: DedValues, progress: number): DedFrame {
+/** `beads` = passes drawn behind the plane (even): 2 stand for all of them in the drawing, the 3D view shows more. */
+export function dedFrame(g: DedValues, progress: number, beads = 2): DedFrame {
   const tb = g.a / g.vs;
-  const nb = g.a / g.w >= 3 ? 2 : 0;
+  const nb = g.a / g.w >= 3 ? beads : 0;
   const rest = Math.max(0, g.tScan / 2 - tb);
   const pass = (layer: 0 | 1): StageDef<DedPhase>[] => (nb ? [{ name: 'Beads behind', kind: 'behind', layer, share: 0.19, s: rest }] : []);
   const defs: StageDef<DedPhase>[] = [
@@ -56,9 +57,9 @@ export function dedFrame(g: DedValues, progress: number): DedFrame {
   return { ...base, behind: q, x: back % 2 === 0 ? lerp(PR, PL, w) : lerp(PL, PR, w), dir: back % 2 === 0 ? -1 : 1 };
 }
 
-const RISE = 20;
+export const RISE = 20;
 /** Height (0..1) of a bead at the distance s behind its front: the pool rises to the full height. */
-const nose = (s: number) => (s <= 0 ? 0 : s >= RISE ? 1 : Math.sqrt(1 - (1 - s / RISE) ** 2));
+export const nose = (s: number) => (s <= 0 ? 0 : s >= RISE ? 1 : Math.sqrt(1 - (1 - s / RISE) ** 2));
 
 /** Bead laid from x0 to the front x1 on the surface y. */
 function beadBody(x0: number, x1: number, y: number, t: number): Pt[] {

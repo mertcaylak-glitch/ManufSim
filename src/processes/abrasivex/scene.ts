@@ -6,6 +6,7 @@ import { arcPts, type Pt } from '../../core/geometry2d';
 import { clamp, lerp } from '../../core/numeric';
 import { rect, rotate, type Scene, type Shape } from '../../core/shapes';
 import { DEG, P, TAU, axis, box, circ, clipTo, dim, flow, grain, hash, inset, lead, line, mod, poly, roll, rotArrow, scatter, swarf, txt, vec, wheel } from '../../core/tech';
+import { coatedFrame, cmpFrame, cmpTopography, dressingFrame, electroFrame, honingFrame, lappingFrame, magneticFrame, rough, superfinishingFrame, threadGrindingFrame } from './frames';
 
 export const VW = 760;
 export const VH = 320;
@@ -13,37 +14,12 @@ export const VH = 320;
 export type AbrasiveXMode = 'dressing' | 'thread_grinding' | 'coated_abrasive' | 'honing' | 'superfinishing' | 'lapping' | 'cmp' | 'magnetic_polishing' | 'electropolishing';
 
 const r3 = (v: number) => Number(v.toPrecision(3));
-const ramp = (p: number, a: number, b: number) => clamp((p - a) / (b - a), 0, 1);
-/** Repeatable ground-surface profile, −1..1. */
-const rough = (x: number, s = 0) => 0.5 * Math.sin(x * 0.31 + s) + 0.32 * Math.sin(x * 0.77 + 1.3 + s * 2) + 0.18 * Math.sin(x * 1.63 + 0.4 + s);
 
 // ───────────────────────────── dressing ─────────────────────────────
 
 function dressingScene(p: number): Scene {
-  const c = P(176, 166);
-  const R = 98;
-  const deg = p * 4200;
-  const passes = 3;
-  const q = Math.min(passes - 1e-6, p * passes);
-  const k = Math.floor(q);
-  const u = q - k;
-  const dir = k % 2 === 0 ? 1 : -1;
-  const x0 = 372;
-  const w = 130;
-  const yF = 206; // dressed level after pass 0
-  const inf = 5;
-  const xD = dir > 0 ? x0 - 12 + (w + 24) * u : x0 + w + 12 - (w + 24) * u;
-  // wheel face: worn, crowned and wavy profile cut down pass by pass
-  const worn = (x: number) => yF + 11 - 9 * ((x - x0 - w / 2) / (w / 2)) ** 2 + 2.2 * rough(x, 1);
-  const cutAt = (i: number) => yF + 8 - (i + 1) * inf;
-  const face = (x: number) => {
-    const passed = dir > 0 ? x < xD : x > xD;
-    const lvl = Math.min(k > 0 ? cutAt(k - 1) : 1e9, passed ? cutAt(k) : 1e9);
-    return Math.min(worn(x), lvl);
-  };
+  const { c, R, deg, k, dir, x0, w, face, depth, tip } = dressingFrame(p);
   const xs = Array.from({ length: 66 }, (_, i) => x0 + (w * i) / 65);
-  const depth = cutAt(k);
-  const tip = P(xD, depth);
   const shapes: Shape[] = [
     ...wheel(c, R, deg),
     ...rotArrow(c, R + 12, -2.3, -1.5),
@@ -102,14 +78,7 @@ function dressingScene(p: number): Scene {
 // ───────────────────────────── thread grinding ─────────────────────────────
 
 function threadGrindingScene(p: number): Scene {
-  const cy = 226;
-  const R = 46;
-  const pitch = 22;
-  const h = 13;
-  const x0 = 150;
-  const turns = 14 * p;
-  const xW = x0 + pitch * (1 + turns); // wheel centre advances one pitch per revolution
-  const x1 = 560;
+  const { cy, R, pitch, h, x0, turns, xW, x1, Rw, tip } = threadGrindingFrame(p);
   // helix: groove centre on the upper profile at x where (x - xW)/pitch is an integer
   const profile = (s: 1 | -1) => {
     const pts: Pt[] = [P(x0 - 40, cy - s * R), P(x0, cy - s * R)];
@@ -125,8 +94,6 @@ function threadGrindingScene(p: number): Scene {
   };
   const up = profile(1);
   const lo = profile(-1);
-  const Rw = 120;
-  const tip = cy - R + h;
   const helix: Shape[] = [];
   for (let x = xW - pitch * 0.0; x > x0; x -= pitch) {
     const seg = (dr: number) => Array.from({ length: 13 }, (_, i) => {
@@ -181,30 +148,7 @@ function threadGrindingScene(p: number): Scene {
 // ───────────────────────────── coated abrasives ─────────────────────────────
 
 function coatedAbrasiveScene(p: number): Scene {
-  const v = p * 2600;
-  const a = P(120, 120);
-  const b = P(400, 120);
-  const R = 40;
-  const yB = a.y + R;
-  const wear = 10 * p;
-  const yW = yB + 5; // belt surface
-  const loop = [P(a.x, a.y - R), P(b.x, b.y - R), ...arcPts(b.x, b.y, R, -Math.PI / 2, Math.PI / 2, 16), P(a.x, a.y + R), ...arcPts(a.x, a.y, R, Math.PI / 2, (3 * Math.PI) / 2, 16)];
-  const L = 2 * (b.x - a.x) + TAU * R;
-  const pos = (s: number): { q: Pt; n: Pt } => {
-    let d = mod(s, L);
-    const w = b.x - a.x;
-    if (d < w) return { q: P(b.x - d, yB), n: P(0, 1) };
-    d -= w;
-    if (d < Math.PI * R) {
-      const t = Math.PI / 2 + d / R;
-      return { q: P(a.x + R * Math.cos(t), a.y + R * Math.sin(t)), n: P(Math.cos(t), Math.sin(t)) };
-    }
-    d -= Math.PI * R;
-    if (d < w) return { q: P(a.x + d, a.y - R), n: P(0, -1) };
-    d -= w;
-    const t = -Math.PI / 2 + d / R;
-    return { q: P(b.x + R * Math.cos(t), b.y + R * Math.sin(t)), n: P(Math.cos(t), Math.sin(t)) };
-  };
+  const { v, a, b, R, yB, wear, yW, loop, L, pos } = coatedFrame(p);
   const shapes: Shape[] = [
     ...roll(a, R - 2, v / R / DEG, { neck: 11 }),
     ...roll(b, R - 2, v / R / DEG, { neck: 11 }),
@@ -266,20 +210,7 @@ function coatedAbrasiveScene(p: number): Scene {
 // ───────────────────────────── honing ─────────────────────────────
 
 function honingScene(p: number): Scene {
-  const cx = 250;
-  const R0 = 70;
-  const R = R0 + 5 * p; // bore grows as the stones expand
-  const yT = 46;
-  const yB = 276;
-  const LS = 74; // stone length
-  const strokes = 7;
-  const turnsPer = 1.15;
-  const travel = yB - yT - LS + 36; // over-run of about a third of the stone length
-  const yAt = (q: number) => yT - 18 + LS / 2 + travel * (0.5 - 0.5 * Math.cos(Math.PI * q));
-  const q = p * strokes;
-  const th = q * turnsPer * TAU;
-  const y = yAt(q);
-  const alpha = Math.atan(travel / (TAU * R0 * turnsPer)) / DEG;
+  const { cx, R0, R, yT, yB, LS, turnsPer, yAt, q, th, y, alpha } = honingFrame(p);
   const lines: Shape[] = [];
   // traces on the visible (rear) wall
   for (let g = 0; g < 4; g++) {
@@ -364,17 +295,7 @@ function honingScene(p: number): Scene {
 // ───────────────────────────── superfinishing ─────────────────────────────
 
 function superfinishingScene(p: number): Scene {
-  const cy = 190;
-  const R = 52;
-  const turns = p * 5;
-  const oscN = 10; // oscillations per work turn (drawn)
-  const amp = 13;
-  const x0 = 70;
-  const x1 = 440;
-  const feed = p * 170;
-  const xs = 190 + feed + amp * Math.sin(turns * oscN * TAU * 0.5);
-  const wS = 62;
-  const flat = clamp(p * 1.25, 0, 1);
+  const { cy, R, turns, oscN, amp, x0, x1, feed, xs, wS, flat } = superfinishingFrame(p);
   const traces: Shape[] = [];
   for (let g = -2; g <= 2; g++) {
     let seg: Pt[] = [];
@@ -452,12 +373,7 @@ function superfinishingScene(p: number): Scene {
 // ───────────────────────────── lapping ─────────────────────────────
 
 function lappingScene(p: number): Scene {
-  const turns = p * 3;
-  const c = P(172, 168);
-  const R = 132;
-  const th = turns * TAU;
-  const rr = 36;
-  const ringR = 82;
+  const { c, R, th, rr, ringR } = lappingFrame(p);
   const top: Shape[] = [
     circ(c, R, 'graphite', { stroke: 'edge', w: 1.3 }),
     circ(c, 26, 'frame', { stroke: 'edge' }),
@@ -528,12 +444,7 @@ function lappingScene(p: number): Scene {
 // ───────────────────────────── CMP ─────────────────────────────
 
 function cmpScene(p: number): Scene {
-  const c = P(168, 172);
-  const R = 126;
-  const th = p * 4 * TAU;
-  const e = 66; // centre distance
-  const w = P(c.x + e, c.y - 4);
-  const rw = 46;
+  const { c, R, th, w, rw } = cmpFrame(p);
   const shapes: Shape[] = [
     circ(c, R, 'rubber', { stroke: 'edge', w: 1.3, rot: th / DEG }),
     ...[40, 62, 84, 106].map((r) => circ(c, r, undefined, { stroke: 'muted', w: 0.9, op: 0.6 })),
@@ -566,20 +477,9 @@ function cmpScene(p: number): Scene {
   const x0 = 366;
   const W = 380;
   const yb = 226;
-  const over = 46 * (1 - p); // remaining overburden above the trenches
+  const { over, step, trench, tw, top } = cmpTopography(p);
   const cu: Pt[] = [];
-  const step = 24 * Math.exp(-3.2 * p);
-  const trench = [34, 112, 176, 240, 318];
-  const tw = [44, 30, 30, 30, 34];
-  for (let i = 0; i <= 190; i++) {
-    const x = i * 2;
-    let d = 0;
-    trench.forEach((t, k) => {
-      const uu = clamp(1 - Math.abs(x - t - tw[k] / 2) / (tw[k] / 2 + 8), 0, 1);
-      d = Math.max(d, Math.min(1, uu * 2.2));
-    });
-    cu.push(P(x0 + x, yb - over - (step - step * d)));
-  }
+  for (let i = 0; i <= 190; i++) cu.push(P(x0 + i * 2, yb - top(i * 2)));
   const oxide: Pt[] = [P(x0, yb)];
   trench.forEach((t, k) => oxide.push(P(x0 + t, yb), P(x0 + t, yb + 34), P(x0 + t + tw[k], yb + 34), P(x0 + t + tw[k], yb)));
   oxide.push(P(x0 + W, yb), P(x0 + W, yb + 50), P(x0, yb + 50));
@@ -621,15 +521,7 @@ function cmpScene(p: number): Scene {
 // ───────────────────────────── magnetic float polishing ─────────────────────────────
 
 function magneticPolishingScene(p: number): Scene {
-  const cx = 250;
-  const yM = 248; // magnet top
-  const rb = 24;
-  const xb = 92; // ball orbit radius
-  const yB = 150;
-  const load = ramp(p, 0, 0.14);
-  const yF = yB + rb; // float top
-  const spin = p * 26;
-  const orbit = p * 12;
+  const { cx, yM, rb, xb, yB, load, yF, spin, orbit, lift } = magneticFrame(p);
   const shapes: Shape[] = [
     // chamber
     poly([P(cx - 150, 70), P(cx - 138, 70), P(cx - 138, yM - 8), P(cx + 138, yM - 8), P(cx + 138, 70), P(cx + 150, 70), P(cx + 150, yM), P(cx - 150, yM)], 'brass', { stroke: 'edge', w: 1.1 }),
@@ -644,7 +536,6 @@ function magneticPolishingScene(p: number): Scene {
     ...[-0.8, -0.35, 0.35, 0.8].map((u) => vec(P(cx + u * 120, yF + 44), P(cx + u * 120, yF + 18), 'force')),
   ];
   // drive shaft with a bevelled end that rolls the balls
-  const lift = (1 - load) * 30;
   shapes.push(
     poly([P(cx - 22, -10), P(cx + 22, -10), P(cx + 22, 62), P(cx + xb + 12, 62), P(cx + xb + 12, 102), P(cx + xb - rb * 0.72 + 4, yB - rb * 0.7), P(cx + 40, yB - 4), P(cx - 40, yB - 4), P(cx - xb + rb * 0.72 - 4, yB - rb * 0.7), P(cx - xb - 12, 102), P(cx - xb - 12, 62), P(cx - 22, 62)].map((q) => P(q.x, q.y - lift - 2)), 'steel', { cyl: 'y', stroke: 'edge', w: 1.1 }),
   );
@@ -695,13 +586,7 @@ function magneticPolishingScene(p: number): Scene {
 // ───────────────────────────── electropolishing ─────────────────────────────
 
 function electropolishingScene(p: number): Scene {
-  const x0 = 70;
-  const x1 = 470;
-  const yC = 84;
-  const y0 = 196;
-  const rec = 26 * p; // mean recession (Faraday: ∝ charge)
-  const amp = 22 * Math.exp(-3.4 * p);
-  const prof = (x: number) => y0 + rec + amp * rough(x * 0.9, 3) + amp * 0.35 * Math.sin(x * 0.5);
+  const { x0, x1, yC, y0, rec, amp, prof } = electroFrame(p);
   const xs = Array.from({ length: 134 }, (_, i) => x0 + ((x1 - x0) * i) / 133);
   const line0 = xs.map((x) => P(x, prof(x)));
   const initial = xs.map((x) => P(x, y0 + 22 * rough(x * 0.9, 3) + 7.7 * Math.sin(x * 0.5)));

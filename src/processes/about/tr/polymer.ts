@@ -102,7 +102,7 @@ export const plasticsx: AboutModule = {
   ],
   potting: [
     "Sıvı reçine bir kalıba veya bir bileşenin çevresine dökülür ve orada basınçsız sertleşir.",
-    "Reçine ve sertleştirici karıştırılır, havası alınır ve dökülür. Kimyasal tepkime katı bir blok oluşturur. Kaba gömmede kap üründe kalır; kaplamada bileşen yalnızca örtülür.",
+    "Reçine ve sertleştirici karıştırılır, havası alınır ve dökülür. Kimyasal tepkime katı bir blok oluşturur. Gömmede kap üründe kalır; kapsüllemede bileşen yalnızca örtülür.",
     "Bobinler, sensörler, devre kartları, mercekler ve süs eşyaları.",
     "Hava kabarcıkları, çekme ve tepkime ısısı hata yapabilir; kürleme uzun sürer. Gömülmüş bir aygıt neredeyse onarılamaz.",
   ],

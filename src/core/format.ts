@@ -5,15 +5,25 @@ function trimZeros(s: string): string {
   return s.replace(/\.?0+$/, '');
 }
 
-/** Plain-text number with `sig` significant digits. */
-export function fmt(x: number, sig = 4): string {
-  if (!Number.isFinite(x)) return '—';
-  if (x === 0) return '0';
+/** Very large and very small numbers are written as mantissa and power of ten: [digits, exponent]. */
+function powerForm(x: number, sig: number): [string, number] | null {
   const ax = Math.abs(x);
-  if (ax >= 1e7 || ax < 1e-3) {
-    const [m, e] = x.toExponential(sig - 1).split('e');
-    return `${trimZeros(m)}e${Number(e)}`;
-  }
+  if (x === 0 || !Number.isFinite(x) || (ax < 1e7 && ax >= 1e-3)) return null;
+  const [m, e] = x.toExponential(sig - 1).split('e');
+  return [trimZeros(m), Number(e)];
+}
+
+const SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+/** Power of ten in plain text: 10⁻⁴. */
+export const pow10 = (k: number) => `10${k < 0 ? '⁻' : ''}${String(Math.abs(k)).replace(/\d/g, (c) => SUPERSCRIPTS[Number(c)])}`;
+
+/** Plain-text number with `sig` significant digits, e.g. 12.5 or 8×10⁻⁴. */
+export function fmt(x: number, sig = 4): string {
+  if (Number.isNaN(x)) return '—';
+  if (!Number.isFinite(x)) return x > 0 ? '∞' : '-∞';
+  if (x === 0) return '0';
+  const p = powerForm(x, sig);
+  if (p) return `${p[0]}×${pow10(p[1])}`;
   const s = x.toPrecision(sig);
   if (s.includes('e')) return String(Number(s));
   return trimZeros(s);
@@ -21,10 +31,10 @@ export function fmt(x: number, sig = 4): string {
 
 /** TeX number, e.g. 1.2\times10^{7}. */
 export function texNum(x: number, sig = 4): string {
-  const s = fmt(x, sig);
-  const m = s.match(/^(-?[\d.]+)e(-?\d+)$/);
-  if (m) return `${m[1]}\\times10^{${m[2]}}`;
-  return s;
+  if (Number.isNaN(x)) return '\\text{—}';
+  if (!Number.isFinite(x)) return x > 0 ? '\\infty' : '-\\infty';
+  const p = powerForm(x, sig);
+  return p ? `${p[0]}\\times10^{${p[1]}}` : fmt(x, sig);
 }
 
 /**

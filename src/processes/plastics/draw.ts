@@ -4,40 +4,30 @@
  */
 import type { Pt } from '../../core/geometry2d';
 import { fmt, fmtScaled, scaleForce } from '../../core/format';
-import { DEG, clamp, lerp } from '../../core/numeric';
+import { clamp, lerp } from '../../core/numeric';
 import { num, str } from '../../core/values';
 import { rect, type Fill, type Scene, type Shape } from '../../core/shapes';
-import { P, TAU, axis, box, circ, clipTo, dim, flow, hash, heaterBands, hopper, inset, lead, line, mod, poly, rotArrow, scaleBar, scatter, screw, txt, vec } from '../../core/tech';
+import { P, TAU, axis, box, circ, clipTo, dim, flow, hash, heaterBands, hopper, inset, labelWidth, lead, line, mod, poly, rotArrow, scaleBar, scatter, screw, txt, vec } from '../../core/tech';
 import type { FrameProbe, Values } from '../../core/types';
-import type { Material, PolymerData } from '../../materials/materials';
+import type { Material } from '../../materials/materials';
+import { W, blowPart, blowSetup, compLoad, compSetup, compositeFrame, extruderFrame, filmFrame, injectionFrame, shearFrame, smooth, thermoSetup } from './frames';
 import { niceTicks, plotMap, plotPanel } from './panel';
 import {
   BLOW,
-  FO_COOL,
   blowFrame,
   blowTimeline,
-  bottleProfile,
-  compFrame,
   drapeSheet,
   filmBubble,
-  injectionTimeline,
-  frozenSkin,
-  thermoFrame,
   trayFill,
-  traySize,
+  coolWall,
   wallModel,
   wallTemp,
 } from './scene';
 
-export const W = 760;
 
 export type PlasticDrawing = Scene & { H: number; scale: string };
 
-const DEFAULT_POLY: PolymerData = { Tg: 100, alphaTh: 0.1, etaRef: 200, powerIndex: 0.5, Tproc: 220, Teject: 80, cte: 80, kind: 'thermoplastic_amorphous' };
-const polyOf = (m: Material): PolymerData => m.polymer ?? DEFAULT_POLY;
 const degC = (t: number) => `${fmt(t, 3)} °C`;
-const smooth = (u: number) => u * u * (3 - 2 * u);
-const isThermoset = (p: PolymerData) => !p.kind.startsWith('thermoplastic');
 
 /** Melt colour fading to the solid polymer as it cools (or cures). */
 function meltFill(solid: number): Fill {
@@ -54,91 +44,43 @@ function mixHex(a: string, b: string, u: number): string {
 }
 
 /** Mid-plane temperature against time with the live point (plate cooling model). */
-function coolingPanel(x: number, y: number, w: number, h: number, title: string, wm: ReturnType<typeof wallModel>, s: number, alpha: number, tNow: number | null, tEnd: number): Shape[] {
-  const tMax = tEnd * 1.3;
+function coolingPanel(x: number, y: number, w: number, h: number, title: string, wm: ReturnType<typeof wallModel>, s: number, alpha: number, tNow: number | null, tEnd: number, tOpen = tEnd): Shape[] {
+  const tMax = tOpen * 1.3;
   const Tc = (t: number) => wallTemp(wm, 0.5, (alpha * t) / (s * s));
   const ts = Array.from({ length: 61 }, (_, i) => (tMax * i) / 60);
   const lo = Math.min(wm.T0, wm.Tw);
   const hi = Math.max(wm.T0, wm.Tw);
   const span = hi - lo;
-  const yr: [number, number] = [Math.max(0, lo - span * 0.08), hi + span * 0.12];
-  const step = span > 160 ? 50 : span > 80 ? 25 : 10;
+  // heating: room above the curve for the names of the two times
+  const yr: [number, number] = [Math.max(0, lo - span * 0.08), hi + span * (wm.heating ? 0.4 : 0.12)];
+  const step = span > 160 ? 50 : span > 60 ? 25 : 10;
+  const t = clamp(tNow ?? 0, 0, tMax);
+  // the label of the moving point stays off the curve: right of a rising one, above and later below a falling one
+  const side = wm.heating ? { dx: 7, dy: 14 } : t < 0.6 * tMax ? { dx: 7, dy: -5 } : { dx: -4, dy: 15 };
+  // the mould temperature is named in the widest field between the vertical lines
+  const opens = tOpen > 1.25 * tEnd;
+  const cuts = [0, tEnd, ...(opens ? [tOpen] : []), tMax];
+  const field = cuts.slice(1).reduce((b, c, i) => (c - cuts[i] > b[1] - b[0] ? [cuts[i], c] : b), [0, 0]);
   const yTicks: [number, string][] = [];
   for (let v = Math.ceil(yr[0] / step) * step; v <= yr[1]; v += step) yTicks.push([v, String(v)]);
   return plotPanel(x, y, w, h, title, {
     x: [0, tMax],
     y: yr,
     xLabel: 'time, s',
-    yLabel: 'mid-plane T, °C',
+    yLabel: 'T, °C',
     xTicks: niceTicks(tMax, 4),
     yTicks,
     curves: [{ pts: ts.map((t) => [t, Tc(t)]), color: wm.heating ? 'force' : 'velocity' }],
-    hRef: [[wm.Tend, wm.heating ? `cured, ${degC(wm.Tend)}` : `T_eject ${degC(wm.Tend)}`, 'start']],
-    vRef: [[tEnd, `t_cool = ${fmt(tEnd, 3)} s`]],
-    live: tNow === null ? [] : [{ at: [clamp(tNow, 0, tMax), Tc(clamp(tNow, 0, tMax))], text: degC(Tc(tNow)), anchor: 'end', dx: -8, dy: wm.heating ? -8 : -8 }],
+    hRef: wm.heating ? [[wm.Tw, `mould ${degC(wm.Tw)}`, (field[0] + field[1]) / 2]] : [[wm.Tend, `T_eject ${degC(wm.Tend)}`, 'start']],
+    vRef: wm.heating ? [[tEnd, `heated, ${fmt(tEnd, 3)} s`], ...(opens ? [[tOpen, 'open'] as [number, string]] : [])] : [[tEnd, `t_cool = ${fmt(tEnd, 3)} s`]],
+    live: tNow === null ? [] : [{ at: [t, Tc(t)], text: degC(Tc(tNow)), anchor: side.dx > 0 ? 'start' : 'end', ...side }],
   });
 }
 
 // ───────────────────────────── injection moulding ─────────────────────────────
 
 function injection(v: Values, m: Material, p: number): PlasticDrawing {
-  const pd = polyOf(m);
-  const A = num(v, 'AprojMold');
-  const pInj = num(v, 'pInj');
-  const s = num(v, 'sWall');
-  const tCool = (0.18 * s * s) / pd.alphaTh;
-  const tCycle = tCool + 4;
-  const F = pInj * A * 100;
-  const tl = injectionTimeline(tCool);
-  const fInj = tl.u(p, 'inject');
-  const uPack = tl.u(p, 'pack');
-  const uCool = tl.u(p, 'cool');
-  const uOpen = tl.e(p, 'open');
-  const uEj = tl.u(p, 'eject');
-  // real time: 1.5 s fill, t_cool for packing and cooling, 1.25 s each to open and eject
-  const holdU = (p - tl.start('pack')) / Math.max(1e-6, tl.end('cool') - tl.start('pack'));
-  const tHold = clamp(holdU, 0, 1) * tCool;
-  const tNow = fInj < 1 ? 1.5 * fInj : holdU <= 1 ? 1.5 + tHold : 1.5 + tCool + 1.25 * tl.u(p, 'open') + 1.25 * uEj;
-  const wm = wallModel(pd, m.Tm);
-  const Fo = fInj < 1 ? 0 : (pd.alphaTh * tHold) / (s * s);
-  const skin = frozenSkin(wm, Fo);
-  const pc = (t: number) => {
-    if (t <= 1.5) return 0.32 * pInj * (t / 1.5) ** 2;
-    const th = t - 1.5;
-    const tp = 0.1 / (0.1 + 0.45 * (tCool / (tCool + 4))) * tCool;
-    if (th <= tp) return pInj * lerp(0.32, 1, smooth(th / Math.max(1e-6, tp)));
-    if (th <= tCool) {
-      const gate = 0.3 * tCool;
-      if (th <= gate) return pInj;
-      return pInj * Math.exp(-(th - gate) / (0.16 * tCool)) * (1 - (th - gate) / (tCool - gate + 1e-9)) ** 0.5;
-    }
-    return 0;
-  };
-
-  const t = traySize(A, s);
-  const { hc, w, d } = t;
-  const y0 = hc + 66;
-  const xPl = 268;
-  const xFix = xPl + d + 30;
-  const xNoz = xFix + 12;
-  const xb0 = xNoz + 26;
-  const xDrive = 664;
-  const R = t.R;
-  const open = uOpen * (d + (xNoz - (xPl + d)) + 10);
-  const ejMax = d - w + 4;
-  const ejPush = clamp(uEj / 0.45, 0, 1) * ejMax;
-  const fall = uEj > 0.5 ? ((uEj - 0.5) / 0.5) ** 2 * 170 : 0;
-  const shot = fInj < 1 ? fInj : 1;
-  const cushion = 5;
-  const xTipFwd = xb0 + cushion;
-  const recover = smooth(clamp(uCool / 0.7, 0, 1));
-  const xTip = xTipFwd + t.stroke * (1 - shot) - t.stroke * 0.04 * smooth(uPack) + t.stroke * 1.04 * recover - (uPack > 0 || uCool > 0 ? 0 : 0);
-  const xTipAdj = Math.max(xTipFwd - t.stroke * 0.04, xTip);
-  const turns = recover * 6;
-  const hM = hc + 30;
-  const top = y0 - hM;
-  const bot = y0 + hM;
-  const xMP = 166 - open;
+  const { A, pInj, s, tCycle, F, tl, fInj, uCool, tNow, wm, Fo, skin, pc, t, hc, w, d, y0, xPl, xFix, xNoz, xb0, xDrive, R, ejPush, fall, shot, xTipFwd, recover, xTipAdj, turns, top, bot, xMP, xm, xWin, coreFace, yPins, winW, solidAll, partDx } = injectionFrame(v, m, p);
   const g: Shape[] = [];
 
   // machine bed and tie bars
@@ -153,11 +95,6 @@ function injection(v: Values, m: Material, p: number): PlasticDrawing {
     box(xFix, y0 - hc - 52, 18, 2 * hc + 104, 'frame', { stroke: 'edge' }),
   );
   // moving half with core, ejector window and pin bores
-  const xm = -open;
-  const xWin = xMP + 24;
-  const coreFace = xPl + d - w + xm;
-  const yPins = [y0 - (hc - w) * 0.55, y0 + (hc - w) * 0.55];
-  const winW = 12 + ejMax;
   g.push(
     poly(
       [P(xMP + 20, top), P(xPl + xm, top), P(xPl + xm, y0 - (hc - w)), P(coreFace, y0 - (hc - w)), P(coreFace, y0 + (hc - w)), P(xPl + xm, y0 + (hc - w)), P(xPl + xm, bot), P(xMP + 20, bot)],
@@ -179,10 +116,8 @@ function injection(v: Values, m: Material, p: number): PlasticDrawing {
 
   // the shot: sprue, disc and rim, frozen skin grows from both mould walls
   const U = (i: number): Pt[] => [P(xPl, y0 - hc + i), P(xPl + d - i, y0 - hc + i), P(xPl + d - i, y0 + hc - i), P(xPl, y0 + hc - i), P(xPl, y0 + hc - w + i), P(xPl + d - w + i, y0 + hc - w + i), P(xPl + d - w + i, y0 - hc + w - i), P(xPl, y0 - hc + w - i)];
-  const partDx = xm + ejPush;
   const partShapes: Shape[] = [];
   const meltPart = (pts: Pt[]) => pts.map((q) => P(q.x + partDx, q.y + fall));
-  const solidAll = p >= tl.end('cool') - 1e-9;
   if (shot > 0) {
     const fr = trayFill(t, shot);
     const fill: Fill = 'polymelt';
@@ -300,30 +235,8 @@ function injection(v: Values, m: Material, p: number): PlasticDrawing {
 // ───────────────────────────── extrusion blow moulding ─────────────────────────────
 
 function blowMoulding(v: Values, m: Material, p: number): PlasticDrawing {
-  const pd = polyOf(m);
-  const A = num(v, 'AprojMold');
-  const pb = num(v, 'pBlow');
-  const s = num(v, 'sWall');
-  const F = pb * A * 100;
-  const tCool = (0.18 * s * s) / pd.alphaTh;
-  const Rb = clamp(36 + Math.sqrt(A) * 2.1, 44, 86);
-  const wp = 6;
-  const { H, Rp } = BLOW;
-  const cx = 224;
-  const yT = 62;
-  const yDie = 44;
-  const uExt = blowTimeline.u(p, 'extrude');
-  const uClose = blowTimeline.e(p, 'close');
-  const uBlow = blowTimeline.e(p, 'blow');
-  const uCool = blowTimeline.u(p, 'cool');
-  const uOpen = blowTimeline.e(p, 'open');
-  const G = Rb + 34;
-  const gap = (1 - uClose) * G + uOpen * G;
-  const cav = bottleProfile(Rb, wp);
-  const silhouette = 2 * cav.slice(1).reduce((a, q, i) => a + ((q.x + cav[i].x) / 2) * (q.y - cav[i].y), 0);
-  const k = Math.sqrt(silhouette / (A * 100));
-  const enlarge = wp / (s * k);
-  const yPocket = H + 8;
+  const bs = blowSetup(v, m, p);
+  const { pd, A, pb, s, F, tCool, Rb, wp, H, Rp, cx, yT, yDie, uExt, uClose, uBlow, uCool, uOpen, gap, k, enlarge, yPocket, cav } = bs;
   const g: Shape[] = [];
   // mould halves
   for (const sg of [-1, 1] as const) {
@@ -351,18 +264,13 @@ function blowMoulding(v: Values, m: Material, p: number): PlasticDrawing {
     for (let yy = mod(uExt * (yT + H + 30 - yDie), 14) + yDie; yy < yF - 2; yy += 14) for (const sg of [-1, 1]) shapes.push(line([P(cx + sg * (Rp - wp), yy), P(cx + sg * Rp, yy)], 'edge', 0.6, { op: 0.45 }));
     if (uExt > 0) shapes.push(vec(P(cx + Rp + 12, yF - 34), P(cx + Rp + 12, yF - 8), 'velocity', undefined, 1.4));
   } else {
-    const c = uBlow > 0 ? 1 : clamp(1 - gap / Rp, 0, 1);
-    const f0 = blowFrame(Rb, wp, uBlow);
-    const straight = (q: Pt, i: number, inner: boolean) => P(lerp(inner ? Rp - wp : Rp, q.x, c), lerp(f0.outer[i].y, q.y, 1));
-    const outer = uBlow > 0 ? f0.outer : f0.outer.map((q, i) => straight(q, i, false));
-    const innerR = uBlow > 0 ? f0.inner : f0.inner.map((q, i) => straight(q, i, true));
+    const { outer, inner: innerR, tailW } = blowPart(bs);
     const half = (pts: Pt[], sg: number) => pts.map((q) => P(cx + sg * q.x, yT + q.y));
     const last = outer[outer.length - 1];
     const lastIn = innerR[innerR.length - 1];
     const body = [...half(outer, -1), P(cx, yT + last.y), ...half(outer, 1).reverse()];
     const hole = [...half(innerR, -1), P(cx, yT + Math.min(lastIn.y, last.y - 0.5)), ...half(innerR, 1).reverse()];
     // moil between die and mould and the flattened tail in the pocket
-    const tailW = lerp(Rp, wp, c);
     shapes.push(
       poly(body, fill, { holes: [hole], stroke: 'edge', w: 0.9 }),
       ...[-1, 1].map((sg) => box(cx + (sg < 0 ? -Rp : Rp - wp), yDie, wp, yT - yDie, fill, { stroke: 'edge', w: 0.8 })),
@@ -384,7 +292,7 @@ function blowMoulding(v: Values, m: Material, p: number): PlasticDrawing {
     lead(P(cx + gap + wp + 1, yT + H + 20), P(cx + 60, yT + H + 66), 'Pinch-off, flash', 'start'),
   );
   if (uBlow > 0 && uOpen === 0) g.push(lead(P(cx, yT + 70), P(cx + Rp + 50, 24), `Air, p = ${fmt(pb, 3)} MPa`, 'start'));
-  if (uClose > 0 && uOpen < 1) g.push(vec(P(cx - Rb - gap - 96, yT + 100), P(cx - Rb - gap - 56, yT + 100), 'force', undefined, 2.2), vec(P(cx + Rb + gap + 96, yT + 100), P(cx + Rb + gap + 56, yT + 100), 'force', undefined, 2.2));
+  if (uClose > 0 && uOpen === 0) g.push(vec(P(cx - Rb - gap - 96, yT + 100), P(cx - Rb - gap - 56, yT + 100), 'force', undefined, 2.2), vec(P(cx + Rb + gap + 96, yT + 100), P(cx + Rb + gap + 56, yT + 100), 'force', undefined, 2.2));
   g.push(dim(P(cx - Rb, yT + H + 46), P(cx + Rb, yT + H + 46), -8, `Ø ${fmt((2 * Rb) / k, 3)} mm`));
   g.push(...scaleBar(452, 388, k, 70));
 
@@ -395,6 +303,16 @@ function blowMoulding(v: Values, m: Material, p: number): PlasticDrawing {
   const body = f.target.map((q) => q.x > 2.5 * wp);
   const tMm = f.t.map((q, i) => (body[i] ? (q / wp) * s : NaN));
   const iMin = tMm.reduce((b, q, i) => (Number.isFinite(q) && (!Number.isFinite(tMm[b]) || q < tMm[b]) ? i : b), 0);
+  const wall = f.outer.map((q, i) => [q.y / k, tMm[i]] as [number, number]).filter((q) => Number.isFinite(q[1]));
+  // the label of the thinnest place stands above everything that the plot shows across its width
+  const tText = `t_min ${fmt(tMm[iMin], 3)} mm`;
+  const map = plotMap(482, 8, 268, 196, { x: [0, hMm], y: [0, s * 1.25] });
+  const low = map.at(f.outer[iMin].y / k, tMm[iMin]);
+  const toLeft = low.x - labelWidth(tText) - 10 > map.X0;
+  const xSpan = toLeft ? [low.x - labelWidth(tText) - 10, low.x + 2] : [low.x - 2, low.x + labelWidth(tText) + 10];
+  const yCurve = Math.min(low.y, ...wall.map(([a, b]) => map.at(a, b)).filter((q) => q.x >= xSpan[0] && q.x <= xSpan[1]).map((q) => q.y));
+  const yParison = map.at(0, s).y;
+  const yLabel = (yCurve - 18 < yParison ? Math.min(yCurve, yParison) : yCurve) - 7;
   const thick = plotPanel(482, 8, 268, 196, 'Wall thickness along the bottle', {
     x: [0, hMm],
     y: [0, s * 1.25],
@@ -403,13 +321,13 @@ function blowMoulding(v: Values, m: Material, p: number): PlasticDrawing {
     xTicks: niceTicks(hMm, 3),
     yTicks: niceTicks(s * 1.2, 3),
     curves: [
-      { pts: f.outer.map((q, i) => [q.y / k, tMm[i]] as [number, number]).filter((q) => Number.isFinite(q[1])), color: 'velocity', w: 1.9 },
+      { pts: wall, color: 'velocity', w: 1.9 },
       { pts: [[0, s], [hMm, s]], color: 'muted', w: 1, dash: '4 3', label: 'parison', at: 0, anchor: 'start', dy: -5 },
     ],
-    live: uBlow > 0 ? [{ at: [f.outer[iMin].y / k, tMm[iMin]], text: `t_min ${fmt(tMm[iMin], 3)} mm`, anchor: 'end', dx: -6, dy: -10 }] : [],
+    live: uBlow > 0 ? [{ at: [f.outer[iMin].y / k, tMm[iMin]], text: tText, anchor: toLeft ? 'end' : 'start', dx: toLeft ? -6 : 6, dy: yLabel - low.y }] : [],
   });
   const wm = wallModel(pd, m.Tm);
-  const cool = coolingPanel(482, 212, 268, 180, 'Mid-plane temperature of the wall', wm, s, pd.alphaTh, uCool > 0 || uOpen > 0 ? uCool * tCool * 1.0 + uOpen * 0.25 * tCool : null, tCool);
+  const cool = coolingPanel(482, 212, 268, 180, 'Temperature of the inner face', wm, coolWall('blow_molding', s), pd.alphaTh, uCool > 0 || uOpen > 0 ? uCool * tCool * 1.0 + uOpen * 0.25 * tCool : null, tCool);
   const minT = tMm[iMin];
   return {
     H: 400,
@@ -447,21 +365,7 @@ function blowProbe(Rb: number, wp: number, p: number, cx: number, yT: number): F
 // ───────────────────────────── vacuum thermoforming ─────────────────────────────
 
 function thermoforming(v: Values, m: Material, p: number): PlasticDrawing {
-  const pd = polyOf(m);
-  const A = num(v, 'AprojMold');
-  const dp = num(v, 'pVac');
-  const s = num(v, 'sWall');
-  const F = dp * A * 100;
-  const tCool = (0.18 * s * s) / pd.alphaTh;
-  const a = clamp(70 + Math.sqrt(A) * 4.2, 80, 170);
-  const aMm = (Math.sqrt(A) * 10) / 2;
-  const k = a / aMm;
-  const t0 = clamp(s * k, 2.4, 12);
-  const enlarge = t0 / (s * k);
-  const f = thermoFrame(a, t0, p);
-  const cx = 380;
-  const y0 = 104;
-  const H = f.H;
+  const { A, dp, s, F, tCool, a, k, t0, enlarge, f, cx, y0, H, R, fl, lower, upper } = thermoSetup(v, m, p);
   const g: Shape[] = [];
   // female mould with vacuum holes, on a vacuum box
   const holes = [P(a - 3, H - 3), P(a * 0.5, H), P(0, H)];
@@ -481,16 +385,6 @@ function thermoforming(v: Values, m: Material, p: number): PlasticDrawing {
     for (const x of holeXs) g.push(...flow([P(x, y0 + H - 2), P(x, yB + 8)], p * 300, { gap: 10, len: 4, stroke: 'velocity', w: 1 }));
   }
   // sheet: lower surface on the mould side, clamped flange
-  const R = (q: Pt, sg: number) => P(cx + sg * q.x, y0 + q.y);
-  const lowR = f.lower.map((q) => R(q, 1));
-  const upR = f.upper.map((q) => R(q, 1));
-  const lowL = f.lower.map((q) => R(q, -1)).reverse();
-  const upL = f.upper.map((q) => R(q, -1)).reverse();
-  const fl = 52;
-  const lower = [P(cx - a - fl, y0), ...lowL.slice(0, -1), ...lowR, P(cx + a + fl, y0)];
-  // where the sheet already lies on the side wall it bends over the rim edge
-  const bend = f.upper[f.upper.length - 1].y > -t0 + 0.5;
-  const upper = [P(cx - a - fl, y0 - t0), ...(bend ? [P(cx - a, y0 - t0)] : []), ...upL.slice(0, -1), ...upR, ...(bend ? [P(cx + a, y0 - t0)] : []), P(cx + a + fl, y0 - t0)];
   const sheetFill: Fill = meltFill(1 - f.heat);
   g.push(poly([...lower, ...[...upper].reverse()], sheetFill, { stroke: 'edge', w: 0.9 }));
   // clamp frame on the flange
@@ -577,46 +471,11 @@ function thermoforming(v: Values, m: Material, p: number): PlasticDrawing {
 
 // ───────────────────────────── single-screw extruder ─────────────────────────────
 
-function extruderSolve(v: Values, pd: PolymerData) {
-  const D = num(v, 'Dscrew') / 1000;
-  const L = num(v, 'Lscrew') / 1000;
-  const H = num(v, 'Hchan') / 1000;
-  const th = num(v, 'thetaHelix') * DEG;
-  const N = num(v, 'Nscrew') / 60;
-  const dp = num(v, 'pDieExt');
-  const Qd = 0.5 * Math.PI * Math.PI * D * D * N * H * Math.sin(th) * Math.cos(th) * 1e6;
-  const kP = ((Math.PI * D * H ** 3 * Math.sin(th) ** 2) / (12 * pd.etaRef * L)) * 1e12;
-  return { Qd, kP, dp, Qp: kP * dp, Q: Math.max(0, Qd - kP * dp), Vb: Math.PI * D * N * Math.cos(th) * 1000 };
-}
-
 function extruder(v: Values, m: Material, p: number): PlasticDrawing {
-  const pd = polyOf(m);
-  const e = extruderSolve(v, pd);
-  const D = num(v, 'Dscrew');
-  const Hc = num(v, 'Hchan');
-  const th = num(v, 'thetaHelix') * DEG;
-  const N = num(v, 'Nscrew');
-  const B = num(v, 'dieSwell');
-  const y0 = 92;
-  const R = 26;
-  const k = (2 * R) / D;
-  const xb0 = 66;
-  const xb1 = 556;
-  const time = 8 * p;
-  const turns = (N / 60) * time;
-  const pitch = 2 * Math.PI * R * Math.tan(th);
-  const hPx = clamp(Hc * k, 1.6, R * 0.5);
-  const r1 = R - hPx;
-  const r0 = Math.max(R * 0.36, R - 3 * hPx);
-  const rd = R * 0.4;
-  const xDie = 640;
-  const dieMm = (2 * rd) / k;
-  const extMm = dieMm * B;
-  const vExt = (e.Q * 1000) / ((Math.PI * extMm * extMm) / 4);
+  const { e, N, B, y0, R, xb0, xb1, time, turns, pitch, r1, r0, rd, xDie, dieMm, extMm, vExt, zoneX, re, xSw, pxs } = extruderFrame(v, m, p);
   const g: Shape[] = [];
   // drive, barrel, zones
   g.push(box(10, y0 - 40, 50, 80, 'frame', { stroke: 'edge' }), box(60, y0 - 9, 8, 18, 'steel', { cyl: 'x', stroke: 'edge', w: 0.8 }));
-  const zoneX = [xb0, 236, 396, xb1];
   g.push(box(xb0, y0 - R, xb1 - xb0, 2 * R, 'polymelt'));
   g.push(clipTo(rect(xb0, y0 - R, 236 - xb0 + 60, 2 * R), [box(xb0, y0 - R, 240, 2 * R, 'pellet'), ...scatter(xb0, y0 - R, 236 - xb0 + 60, 2 * R, 5.2, 7).filter((q) => q.x < 236 || hash(Math.round(q.x * 7 + q.y)) > (q.x - 236) / 60).map((q, i) => circ(P(xb0 + mod(q.x - xb0 + turns * pitch * 0.42, 236 - xb0 + 60), q.y), 2.1 + 0.6 * hash(i, 2), 'pellet', { stroke: 'edge', w: 0.4 }))]));
   g.push(...flow([P(400, y0), P(xb1 + 10, y0)], turns * pitch * 0.35, { gap: 26, len: 8, stroke: 'ink', w: 1, op: 0.5 }));
@@ -629,11 +488,8 @@ function extruder(v: Values, m: Material, p: number): PlasticDrawing {
   for (const sg of [-1, 1]) g.push(poly([P(xb1 + 7, y0 + sg * R), P(xb1 + 7, y0 + sg * (R + 14)), P(xDie, y0 + sg * (R + 14)), P(xDie, y0 + sg * rd), P(xDie - 30, y0 + sg * rd), P(xb1 + 40, y0 + sg * R)], sg < 0 ? 'die2' : 'die', { stroke: 'edge', w: 1.1 }));
   g.push(poly([P(xb1 + 7, y0 - R), P(xb1 + 40, y0 - R), P(xDie - 30, y0 - rd), P(xDie, y0 - rd), P(xDie, y0 + rd), P(xDie - 30, y0 + rd), P(xb1 + 40, y0 + R), P(xb1 + 7, y0 + R)], 'polymelt'));
   // extrudate with die swell; material marks travel at the extrudate speed
-  const re = rd * B;
-  const xSw = xDie + rd * 2.2;
   const outline = [P(xDie, y0 - rd), P(xDie + rd * 0.8, y0 - re * 0.96), P(xSw, y0 - re), P(W + 10, y0 - re), P(W + 10, y0 + re), P(xSw, y0 + re), P(xDie + rd * 0.8, y0 + re * 0.96), P(xDie, y0 + rd)];
   const marks: Shape[] = [];
-  const pxs = vExt * k;
   for (let x = xSw + mod(pxs * time, 22); x < W; x += 22) marks.push(line([P(x, y0 - re + 1), P(x, y0 + re - 1)], 'edge', 0.6, { op: 0.4 }));
   g.push(poly(outline, 'polymer', { stroke: 'edge', w: 0.9 }), ...marks);
   if (e.Q > 0) g.push(vec(P(W - 58, y0 + re + 16), P(W - 14, y0 + re + 16), 'velocity', undefined, 1.4), txt(W - 62, y0 + re + 20, `${fmt(vExt, 3)} mm/s`, 'end'));
@@ -726,26 +582,10 @@ function extruder(v: Values, m: Material, p: number): PlasticDrawing {
 // ───────────────────────────── blown film ─────────────────────────────
 
 function blownFilm(v: Values, _m: Material, p: number): PlasticDrawing {
-  const Dd = num(v, 'DdieFilm');
-  const td = num(v, 'tDieFilm');
-  const BUR = num(v, 'BUR');
-  const DDR = num(v, 'DDR');
-  const tf = td / (BUR * DDR);
-  const cx = 206;
-  const yDie = 352;
-  const Z = 282;
-  const zf = 122;
-  const Rd = clamp(136 / BUR, 8, 44);
-  const k = Rd / (Dd / 2);
-  const b = filmBubble(Rd, BUR, DDR, Z, zf);
-  const tdPx = 5;
+  const { Dd, td, BUR, tf, cx, yDie, Z, zf, Rd, k, b, tdPx, nipHalf, zc, r, tt, tau0, period, yN, ang, yW, rw, cW, zE } = filmFrame(v, p);
   const g: Shape[] = [];
   const zs = Array.from({ length: 81 }, (_, i) => (Z * i) / 80);
-  const nipHalf = 15;
-  const zc = Z - 70;
   // above the collapsing frame the bubble is flattened into the nip
-  const r = (z: number) => (z < zc ? b.r(z) : lerp(b.r(zc), 0.9, smooth((z - zc) / 70)));
-  const tt = (z: number) => Math.max(0.6, tdPx * b.t(z));
   const film: Fill = { g: 'lin', a: P(0, yDie), b: P(0, yDie - Z), stops: [[0, '#e9a15e'], [(zf - 14) / Z, '#e9a15e'], [(zf + 14) / Z, '#9fc3c9'], [1, '#9fc3c9']] };
   g.push(poly([...zs.map((z) => P(cx - Math.max(0, r(z) - tt(z)), yDie - z)), ...zs.map((z) => P(cx + Math.max(0, r(z) - tt(z)), yDie - z)).reverse()], 'gas', { op: 0.08 }));
   for (const sg of [-1, 1]) {
@@ -754,8 +594,6 @@ function blownFilm(v: Values, _m: Material, p: number): PlasticDrawing {
     g.push(poly([...outer, ...inner.reverse()], film, { stroke: 'edge', w: 0.7 }));
   }
   // material rings travel with the film: r·v·t = const, so they spread apart as the film is drawn
-  const tau0 = p * b.T;
-  const period = b.T / 7;
   for (let kk = 0; kk < 9; kk++) {
     const z = b.at(mod(tau0, period) + kk * period);
     if (z <= 2 || z >= Z - 8) continue;
@@ -774,21 +612,14 @@ function blownFilm(v: Values, _m: Material, p: number): PlasticDrawing {
     g.push(line([fa, fb], 'steel', 4), line([fa, fb], 'edge', 0.6));
   }
   // nip rolls run at the haul-off speed DDR·v_die (no slip)
-  const yN = yDie - Z - 4;
-  const ang = (p * b.T * DDR) / nipHalf;
   for (const sg of [-1, 1]) {
     const c = P(cx + sg * (nipHalf + 0.5), yN);
     g.push(circ(c, nipHalf, sg < 0 ? 'rubber' : 'steel', { stroke: 'edge', w: 1, ball: sg > 0 }), line([c, P(c.x + nipHalf * 0.8 * Math.cos(sg * ang - Math.PI / 2), c.y + nipHalf * 0.8 * Math.sin(sg * ang - Math.PI / 2))], 'accent', 1.6));
   }
   // lay-flat web over an idler to the winder; the roll grows by the area of film wound on (drawn thickness)
-  const yW = yN - 30;
-  const wound = p * b.T * DDR * 2 * tt(Z);
-  const rw = Math.sqrt(18 * 18 + wound / Math.PI);
-  const cW = P(430, 300);
   g.push(line([P(cx, yN), P(cx, yW), P(cW.x + rw, yW), P(cW.x + rw, cW.y)], 'edge', 1.8), circ(P(cx - 9, yW), 9, 'steel', { stroke: 'edge', ball: true }), circ(P(cW.x + rw + 9, yW), 9, 'steel', { stroke: 'edge', ball: true }));
   g.push(circ(cW, rw, 'polymer', { stroke: 'edge' }), circ(cW, 7, 'steel', { stroke: 'edge' }), ...rotArrow(cW, rw + 8, -0.3, 1.0));
   // one element followed from the die to the nip
-  const zE = b.at(tau0);
   const pe = P(cx - r(zE), yDie - zE);
   g.push(circ(pe, 3.4, 'force', { stroke: 'var(--t-sheet)', w: 1 }), lead(pe, P(18, clamp(pe.y - 18, 150, 330)), 'Film element', 'start'));
   g.push(axis(P(cx, yDie + 30), P(cx, yN - 6)));
@@ -865,21 +696,10 @@ function zfTime(b: ReturnType<typeof filmBubble>, zf: number): number {
 // ───────────────────────────── compression moulding ─────────────────────────────
 
 function compression(v: Values, m: Material, p: number): PlasticDrawing {
-  const pd = polyOf(m);
-  const A = num(v, 'AprojMold');
-  const pc = num(v, 'pComp');
-  const s = num(v, 'sWall');
-  const F = pc * A * 100;
-  const tCool = (0.18 * s * s) / pd.alphaTh;
-  const f = compFrame(p, s);
-  const c = f.geo;
-  const cx = 236;
-  const yF = 300;
-  const k = c.Rc / Math.sqrt((A * 100) / Math.PI);
-  const yLand = yF - c.gb - c.hr;
+  const cs = compSetup(v, m, p);
+  const { pd, A, pc, s, F, tHeat, tCure, tNow, f, c, cx, yF, k, yLand, ej, solid, yBoss, yStep } = cs;
   const g: Shape[] = [];
   // lower (cavity) half with heaters and ejector pin
-  const ej = f.eject * (c.gb + c.hr + 14);
   g.push(
     poly([P(cx - c.Rc - 60, yLand), P(cx - c.Rc, yLand), P(cx - c.Rc, yF), P(cx - 5, yF), P(cx - 5, yF + 40), P(cx + 5, yF + 40), P(cx + 5, yF), P(cx + c.Rc, yF), P(cx + c.Rc, yLand), P(cx + c.Rc + 60, yLand), P(cx + c.Rc + 60, yF + 44), P(cx - c.Rc - 60, yF + 44)], 'die', { stroke: 'edge', w: 1.1 }),
     box(cx - 4.5, yF - ej, 9, 40 + 30, 'steel', { stroke: 'edge', w: 0.8 }),
@@ -887,7 +707,6 @@ function compression(v: Values, m: Material, p: number): PlasticDrawing {
   );
   for (const x of [-c.Rc - 34, -c.Rc * 0.55, c.Rc * 0.55, c.Rc + 34]) g.push(circ(P(cx + x, yF + 22), 4.5, 'heat', { stroke: 'edge', w: 0.7 }));
   // charge / part
-  const solid = isThermoset(pd) ? smooth(f.cure) : f.cure;
   const fill = meltFill(f.eject > 0 || f.cured ? 1 : solid * 0.9);
   const dy = -ej;
   const shapes: Shape[] = [];
@@ -896,11 +715,7 @@ function compression(v: Values, m: Material, p: number): PlasticDrawing {
   let matProbe: Pt[] | null = null;
   if (!f.touching) {
     const h = f.h0;
-    // the loader slides the charge in above the land, then it drops onto the cavity floor
-    const lift0 = c.gb + c.hr + 10;
-    const lift = lift0 * (1 - clamp((f.load - 0.6) / 0.3, 0, 1) ** 2);
-    const away = cx + c.r0 + 40;
-    const dx = -(1 - smooth(clamp(f.load / 0.6, 0, 1))) * away;
+    const { lift0, lift, away, dx } = compLoad(cs);
     const r0 = c.r0;
     // gripper arm of the loader: brings the charge in, lets it go and moves out again
     if (f.load > 0 && f.load < 1) {
@@ -929,9 +744,6 @@ function compression(v: Values, m: Material, p: number): PlasticDrawing {
   }
   g.push(...shapes);
   // punch (upper half) with heaters
-  const gP = f.punch;
-  const yBoss = yF - gP;
-  const yStep = yBoss - c.hr;
   g.push(
     poly([P(cx - c.Rc - 60, yStep - 70), P(cx + c.Rc + 60, yStep - 70), P(cx + c.Rc + 60, yStep), P(cx + c.Rb, yStep), P(cx + c.Rb, yBoss), P(cx - c.Rb, yBoss), P(cx - c.Rb, yStep), P(cx - c.Rc - 60, yStep)], 'tool', { stroke: 'edge', w: 1.1, at: P(cx, yStep - 70) }),
     box(cx - 50, yStep - 70 - 200, 100, 200, 'steel', { cyl: 'x', stroke: 'edge' }),
@@ -969,7 +781,7 @@ function compression(v: Values, m: Material, p: number): PlasticDrawing {
     live: f.touching && f.phase !== 'open' && f.phase !== 'eject' ? [{ at: [trav(gNow), Fk * Frel(gNow)], text: '', dy: -8 }] : [],
   });
   const wm = wallModel(pd, m.Tm);
-  const dwell = coolingPanel(482, 210, 268, 182, isThermoset(pd) ? 'Mid-plane temperature while curing' : 'Mid-plane temperature in the mould', wm, s, pd.alphaTh, f.cure > 0 ? f.cure * tCool : null, tCool);
+  const dwell = coolingPanel(482, 210, 268, 182, 'Mid-plane temperature while curing', wm, s, pd.alphaTh, f.cure > 0 ? tNow : null, tHeat, tHeat + tCure);
   return {
     H: 400,
     shapes: [...g, ...force, ...dwell],
@@ -979,15 +791,15 @@ function compression(v: Values, m: Material, p: number): PlasticDrawing {
     stages: [
       ['Load', 0.14],
       ['Close', 0.48],
-      [isThermoset(pd) ? 'Cure' : 'Dwell', 0.78],
+      ['Cure', 0.78],
       ['Open', 0.9],
       ['Eject', 1],
     ],
     hud: [
       ['Moulding force', `p·A = ${fmt(pc, 3)} MPa × ${fmt(A, 4)} cm² = ${fmtScaled(scaleForce(F), 3)}`],
       ['Charge', f.charge.full >= 1 ? `cavity full, ${fmt(((f.charge.flash > 0 ? 1 : 0) * 3), 2)} % to flash` : `spread to Ø ${fmt((2 * f.charge.r) / k, 3)} mm`],
-      [isThermoset(pd) ? 'Cure time' : 'Dwell time', `${fmt(tCool, 3)} s (0.18 s²/α)`],
-      ['Mid-plane', degC(wallTemp(wm, 0.5, (f.cure * FO_COOL))) ],
+      ['Time in the mould', `${fmt(tHeat, 3)} s heating + ${fmt(tCure, 3)} s curing`],
+      ['Mid-plane', degC(wallTemp(wm, 0.5, (pd.alphaTh * tNow) / (s * s)))],
     ],
     probe: { material: [matProbe ?? mat, ...flash].map((pts) => ({ pts: clipRight(pts, cx), kind: 'revolve' as const, axisX: cx })).filter((q) => q.pts.length > 2), conserving: true, rigid: { boss: c.Rb } },
   };
@@ -996,20 +808,7 @@ function compression(v: Values, m: Material, p: number): PlasticDrawing {
 // ───────────────────────────── melt viscosity ─────────────────────────────
 
 function viscosity(v: Values, m: Material, p: number): PlasticDrawing {
-  const pd = polyOf(m);
-  const vp = num(v, 'vPlate');
-  const yg = num(v, 'yGap');
-  const gd = vp / yg;
-  const eta = (q: number) => pd.etaRef * Math.pow(q / 1000, pd.powerIndex - 1);
-  const tau = eta(gd) * gd;
-  const gam = 1.4 * p;
-  const tMs = (gam / gd) * 1000;
-  const x0 = 112;
-  const x1 = 552;
-  const yTop = 50;
-  const yBot = 160;
-  const h = yBot - yTop;
-  const slide = gam * h;
+  const { pd, vp, yg, gd, eta, tau, gam, tMs, x0, x1, yTop, yBot, h, slide } = shearFrame(v, m, p);
   const win = rect(x0, yTop - 16, x1 - x0, h + 32);
   // material lines: points move with u(y) = v·y/h, so verticals tilt and horizontals stay
   const grid: Shape[] = [];
@@ -1103,17 +902,8 @@ function viscosity(v: Values, m: Material, p: number): PlasticDrawing {
 
 // ───────────────────────────── composite, rule of mixtures ─────────────────────────────
 
-function composite(v: Values, _m: Material, p: number): PlasticDrawing {
-  const Vf = num(v, 'Vf');
-  const Ef = num(v, 'Ef');
-  const Em = num(v, 'Em');
-  const EL = Vf * Ef + (1 - Vf) * Em;
-  const ET = 1 / (Vf / Ef + (1 - Vf) / Em);
-  const sMax = 0.005 * ET * 1000; // MPa: transverse strain 0.5 %
-  const sig = sMax * p;
-  const eL = sig / (EL * 1000);
-  const eT = sig / (ET * 1000);
-  const X = 30;
+function composite(v: Values, m: Material, p: number): PlasticDrawing {
+  const { Vf, Ef, Em, EL, ET, sMax, sig, eL, eT, X } = compositeFrame(v, m, p);
   const g: Shape[] = [];
   const y0 = 96;
   const hS = 96;

@@ -2,6 +2,7 @@ import type { ComputeResult, InputField, ProcessModule, Values, ViewProps } from
 import { str } from '../../core/values';
 import { SceneView } from '../../components/svg/SceneView';
 import { CASTX_SCENES, VH, VW, type CastXMode } from './scene';
+import { castingxSolid } from './solid';
 
 interface Info {
   label: string;
@@ -167,4 +168,5 @@ export const castingxModule: ProcessModule = {
   frame: (v, _m, progress) => CASTX_SCENES[readMode(v)](progress).probe ?? {},
   warm: (v, _m, progress) => void CASTX_SCENES[readMode(v)](progress),
   View: CastXView,
+  solid: castingxSolid,
 };

@@ -13,7 +13,7 @@ ManufSim was written to make the processes of a manufacturing course easier to u
 - Plastics and composites
 - Additive manufacturing
 
-Every process has an animated 2D drawing. The main ones also have a 3D view, and two galleries show how casting and bulk forming defects occur.
+Every process has an animated 2D drawing and nearly all of them also have a 3D view. Two galleries show how casting and bulk forming defects occur.
 
 **Products** at the top of the menu shows how whole products are made, step by step, in short films: a cola can, a water bottle, a hexagon bolt, a hydraulic cylinder and a pipe elbow. From a step you can open the matching process in the simulator.
 
@@ -55,7 +55,7 @@ ManufSim, imalat dersindeki işlemlerin daha kolay anlaşılması için yazıld�
 - Plastikler ve kompozitler
 - Eklemeli imalat
 
-Her işlemin animasyonlu bir 2B çizimi var. Başlıca işlemlerde 3B görünüm, ayrıca döküm ve kütle şekillendirme hatalarının nasıl oluştuğunu gösteren iki galeri bulunuyor.
+Her işlemin animasyonlu bir 2B çizimi var. Neredeyse hepsinin 3B görünümü de var. İki galeri, döküm ve kütle şekillendirme hatalarının nasıl oluştuğunu gösteriyor.
 
 Menünün en üstündeki **Ürünler**, bazı ürünlerin baştan sona nasıl üretildiğini kısa filmlerle adım adım gösterir: kola kutusu, su şişesi, altıgen başlı cıvata, hidrolik silindir ve boru dirseği. Bir adımdan simülatördeki ilgili işleme geçebilirsiniz.
 

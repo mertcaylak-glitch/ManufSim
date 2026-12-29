@@ -218,7 +218,8 @@ export function drawIron(p: SheetParams, result: ComputeResult, progress: number
     lead(P(xR + 8, cyI + r + t0 + 30), P(xR + 46, cyI + r + t0 + 52), 'Ironing ring', 'start'),
     lead(P(Math.max(60, f.xNose - 160), cyI + r * 0.5), P(Math.max(40, f.xNose - 190), cyI + r + 26), 'Punch', 'middle'),
   );
-  if (f.xRim < xR - 30) g.push(vec(P(f.xRim + 4, cyI - r - t0 - 14), P(f.xRim + 4 + 40 * (sc.A1 / sc.A0), cyI - r - t0 - 14), 'velocity'), txt(f.xRim, cyI - r - t0 - 10, 'v·A_f/A₀', 'end'));
+  // the arrow ends in front of the ring
+  if (f.xRim + 4 + 40 * (sc.A1 / sc.A0) < xR - 22) g.push(vec(P(f.xRim + 4, cyI - r - t0 - 14), P(f.xRim + 4 + 40 * (sc.A1 / sc.A0), cyI - r - t0 - 14), 'velocity'), txt(f.xRim, cyI - r - t0 - 10, 'v·A_f/A₀', 'end'));
   // ring detail at the true ratio T₀ : T_f
   const dx = PX - 252;
   const T0 = 36;
@@ -367,12 +368,12 @@ export function drawHydro(p: SheetParams, result: ComputeResult, progress: numbe
   const die = [P(cx - outer, f.ySheet), P(cx - a, f.ySheet), ...arcPts(cx, f.ySheet + hCav - Rc, Rc, Math.PI / 2 + half, Math.PI / 2 - half, 40), P(cx + a, f.ySheet), P(cx + outer, f.ySheet), P(cx + outer, yBot), P(cx + 3, yBot), P(cx + 3, f.ySheet + hCav + 2), P(cx - 3, f.ySheet + hCav + 2), P(cx - 3, yBot), P(cx - outer, yBot)];
   const chamberIn = Math.max(a + 4, rb - 6);
   const sheet = [P(cx - rb, yS), P(cx - chamberIn, yS), ...f.dome, P(cx + chamberIn, yS), P(cx + rb, yS)];
-  // membrane: p ∝ σ·t/ρ with σ = K εⁿ, ε from the area stretch; scaled to the set pressure at the end
+  // membrane: p ∝ σ·t/ρ with σ = K εⁿ (n = 0.2), ε from the area stretch; scaled to the set pressure at the end
   const memb = (u: number) => {
     const hh = (hCav - tPx / (1 + HYDRO_DEPTH ** 2) / 2 + tPx / 2) * u;
     const R = capRadius(a, hh);
     const ar = 1 + (hh / a) ** 2;
-    return Number.isFinite(R) ? (p.K * Math.pow(Math.max(Math.log(ar), 1e-6), p.n) * (1 / ar)) / R : 0;
+    return Number.isFinite(R) ? Math.pow(Math.max(Math.log(ar), 1e-6), 0.2) / ar / R : 0;
   };
   const uu = linspace(0, 1, 41);
   const mEnd = memb(1) || 1;
@@ -420,12 +421,12 @@ export function drawHydro(p: SheetParams, result: ComputeResult, progress: numbe
       clipTo(rect(0, 0, 498, 388), [place(g, -110, 76)]),
       ...scaleBar(94, 24, k, 70),
       ...chart(PX, 12, PW, 132, 'Pressure against dome height', { xMax: 1, yMax: p.pForm * 1.15, curves: [{ pts: uu.map((q): [number, number] => [q, pOf(q)]) }], now: [f.u, pNow], area: false, nowText: `${fmt(pNow, 3)} MPa`, x0Text: 'membrane p ∝ σt/ρ', xText: 'dome height', h: [{ y: p.pForm, text: `set ${fmt(p.pForm, 3)} MPa`, left: true, below: true }] }),
-      ...inset(PX, 152, PW, 104, 'Press force F = p·πD_b²/4', [...bar(PX + 12, 196, PW - 24, pNow / p.pForm, 'force', 'now', fmtScaled(scaleForce(pNow * A))), txt(PX + 12, 236, `full pressure: ${fmtScaled(scaleForce(outN(result, 'F')))}`, 'start'), txt(PX + 12, 250, `A = ${fmt(A, 4)} mm²`, 'start', 'note')]),
+      ...inset(PX, 152, PW, 104, 'Press force F = p·πD₀²/4', [...bar(PX + 12, 196, PW - 24, pNow / p.pForm, 'force', 'now', fmtScaled(scaleForce(pNow * A))), txt(PX + 12, 236, `full pressure: ${fmtScaled(scaleForce(outN(result, 'F')))}`, 'start'), txt(PX + 12, 250, `A = ${fmt(A, 4)} mm²`, 'start', 'note')]),
       ...rows(PX, 264, PW, 112, 'Dome now (constant volume)', [
         ['height h', `${fmt(f.h / k, 3)} mm`],
         ['area ratio 1 + (h/a)²', fmt(f.areaRatio, 4)],
         ['mean thickness', `${fmt(p.t / f.areaRatio, 4)} mm`],
-        ['D_b/D_p', fmt(p.Db / p.Dp, 3)],
+        ['D₀/D_p', fmt(p.Db / p.Dp, 3)],
       ], 18),
     ],
     view: 'Axial section, sheet hydroforming (fluid cell)',
@@ -607,7 +608,7 @@ export function drawFld(p: SheetParams, values: Values, result: ComputeResult, p
   const ray = (sl: number, label: string): Shape[] => {
     const v = sl === Infinity ? 0 : yMax / Math.max(1e-9, Math.abs(sl)) * Math.sign(sl);
     const end = sl === Infinity ? P(X(0), Yv(yMax)) : P(X(clamp(v, xMin, xMax)), Yv(Math.min(yMax, Math.abs(clamp(v, xMin, xMax) * sl))));
-    return [line([P(X(0), Yv(0)), end], 'muted', 0.8, { dash: '3 3' }), txt(end.x + (sl < 0 ? 4 : sl === Infinity ? 4 : -4), end.y + 12, label, sl < 0 || sl === Infinity ? 'start' : 'end', 'note')];
+    return [line([P(X(0), Yv(0)), end], 'muted', 0.8, { dash: '3 3' }), txt(end.x + (sl < 0 ? 4 : sl === Infinity ? 4 : -4), sl === 1 ? lerp(gy, end.y, 0.6) : end.y + 12, label, sl < 0 || sl === Infinity ? 'start' : 'end', 'note')];
   };
   const fld: Shape[] = [
     poly([...fl, P(X(xMax), Yv(yMax)), P(X(xMin), Yv(yMax))], 'force', { op: 0.1 }),
@@ -626,8 +627,9 @@ export function drawFld(p: SheetParams, values: Values, result: ComputeResult, p
     txt(X(32), Yv(yMax) + 16, 'failure', 'middle', 'title'),
     txt(X(xMax) - 8, gy - 20, 'safe', 'end', 'title'),
     line(path, 'velocity', 2),
+    circ(P(X(e2), Yv(e1)), 5.4, 'none', { stroke: 'velocity', w: 1.2 }),
     circ(now, 4.2, margin < 0 && progress > 0.9 ? 'force' : 'velocity', { stroke: 'edge', w: 0.8 }),
-    txt(X(e2) + (e2 > 30 ? -8 : 8), Yv(e1) - 8, `(${fmt(e2, 3)}, ${fmt(e1, 3)})`, e2 > 30 ? 'end' : 'start'),
+    txt(gx + 6, gy - 7, `target (${fmt(e2, 3)}, ${fmt(e1, 3)}) %`, 'start'),
   ];
   // circle grid
   const cg = P(290 + 62, 330);

@@ -12,14 +12,14 @@ import type {
 } from '../../core/types';
 import { fmt, fmtScaled, scaleForce, scalePower, scaleTorque, texNum, texQ, texScaled } from '../../core/format';
 import { getMetalPalette } from '../../core/colormap';
-import { DEG, linspace } from '../../core/numeric';
-import { num, str } from '../../core/values';
+import { DEG, finiteExp, linspace } from '../../core/numeric';
+import { num, str, usesMaterial } from '../../core/values';
 import type { Material, MaterialPropKey } from '../../materials/materials';
 import { ContourBar } from '../../components/svg/ContourBar';
 import { Hud, Sheet } from '../../components/svg/SceneView';
 import { W as ROLL_W, rollingDrawing } from './draw';
 import { rollingSolid } from './solid';
-import { tandemSchedule, rollingProbe } from './scene';
+import { rollingProbe, shellOf, tandemSchedule, threadOf } from './scene';
 import { tr } from '../../i18n';
 
 /**
@@ -46,7 +46,9 @@ export interface RollingParams {
   model?: RollingModel;
   temp?: 'cold' | 'hot';
   Yhot?: number;
+  /** Thickness before the pass; the diameter of a thread blank or of a billet that is pierced. */
   h0: number;
+  /** Thickness after the pass; the root diameter of a thread or the wall of a pierced shell. */
   hf: number;
   w: number;
   R: number;
@@ -75,8 +77,8 @@ export function readRolling(v: Values, m: Material): RollingParams {
     model: (MODELS as string[]).includes(md) ? (md as RollingModel) : 'high_fric',
     temp: str(v, 'temp') === 'hot' ? 'hot' : 'cold',
     Yhot: num(v, 'Yhot'),
-    h0: num(v, 'h0'),
-    hf: num(v, 'hf'),
+    h0: num(v, rt === 'thread' ? 'dBlank' : rt === 'piercing' ? 'dBillet' : 'h0'),
+    hf: num(v, rt === 'thread' ? 'dRoot' : rt === 'piercing' ? 'tShell' : 'hf'),
     w: num(v, 'w'),
     R: num(v, 'R'),
     N: num(v, 'N'),
@@ -170,7 +172,7 @@ export function solveRolling(p: RollingParams, hf = p.hf): RollingSolution {
   const phiN = neutralOk ? Math.sqrt(hf / p.R) * Math.tan((Hn / 2) * Math.sqrt(hf / p.R)) : 0;
   const hn = hf + p.R * phiN * phiN;
   const xn = p.R * (alphaRad - phiN);
-  const pPeak = YbarPrime * (hn / hf) * Math.exp(p.mu * Hn);
+  const pPeak = YbarPrime * (hn / hf) * finiteExp(p.mu * Hn);
 
   const F = L * p.w * pav;
   const TperRoll = (F * L) / 2;
@@ -254,8 +256,8 @@ export function solveView(p: RollingParams): RollingSolution {
 function hillPressure(p: RollingParams, s: RollingSolution, phi: number): number {
   const h = p.hf + p.R * phi * phi;
   const H = Hfun(p.R, p.hf, phi);
-  const entry = s.YbarPrime * (h / p.h0) * Math.exp(p.mu * (s.H0 - H));
-  const exit = s.YbarPrime * (h / p.hf) * Math.exp(p.mu * H);
+  const entry = s.YbarPrime * (h / p.h0) * finiteExp(p.mu * (s.H0 - H));
+  const exit = s.YbarPrime * (h / p.hf) * finiteExp(p.mu * H);
   return Math.min(entry, exit);
 }
 
@@ -272,6 +274,9 @@ const MODEL_TEX: Record<RollingModel, string> = {
   groover: '\\text{Groover}',
 };
 
+/** Rolled like a strip between two rolls. */
+const strip = (v: Values) => !['thread', 'piercing'].includes(str(v, 'rollType'));
+
 const inputs: InputField[] = [
   {
     key: 'rollType',
@@ -286,8 +291,8 @@ const inputs: InputField[] = [
       { value: 'tandem', label: 'Tandem rolling — multi-stand continuous mill' },
       { value: 'shape', label: 'Shape rolling (I-beam groove pass) — flat-rolling estimate' },
       { value: 'ring', label: 'Ring rolling — flat-rolling estimate of the wall pass' },
-      { value: 'thread', label: 'Thread rolling — kinematic illustration' },
-      { value: 'piercing', label: 'Rotary tube piercing (Mannesmann) — kinematic illustration' },
+      { value: 'thread', label: 'Thread rolling between flat dies' },
+      { value: 'piercing', label: 'Rotary tube piercing (Mannesmann)' },
     ],
   },
   {
@@ -309,6 +314,7 @@ const inputs: InputField[] = [
     kind: 'select',
     default: 'high_fric',
     help: 'The steps also compare all cases.',
+    showIf: strip,
     options: [
       { value: 'rough_avg', label: 'Case 1 · friction neglected (rough): p_av = (Y₁ + Y₂)/2' },
       { value: 'low_fric', label: "Case 2 · low friction: p_av = Ȳ'" },
@@ -322,6 +328,7 @@ const inputs: InputField[] = [
     group: 'Process & Mill Configuration',
     kind: 'select',
     default: 'cold',
+    showIf: strip,
     options: [
       { value: 'cold', label: 'Cold rolling — flow curve K, n (Y₁ = material yield strength)' },
       { value: 'hot', label: 'Hot rolling — constant flow stress Y (n ≈ 0)' },
@@ -337,8 +344,12 @@ const inputs: InputField[] = [
     min: 0.1,
     max: 2000,
     default: 90,
-    showIf: (v) => str(v, 'temp') === 'hot',
+    showIf: (v) => strip(v) && str(v, 'temp') === 'hot',
   },
+  { key: 'dBlank', label: 'Blank diameter', symbol: 'd_b', unit: 'mm', group: 'Strip & Roll Geometry', kind: 'number', min: 0.5, max: 300, default: 9.03, help: 'About the pitch diameter of the thread (M10: 9.03 mm).', showIf: (v) => str(v, 'rollType') === 'thread' },
+  { key: 'dRoot', label: 'Root diameter of the thread', symbol: 'd_r', unit: 'mm', group: 'Strip & Roll Geometry', kind: 'number', min: 0.3, max: 299, default: 8.16, showIf: (v) => str(v, 'rollType') === 'thread' },
+  { key: 'dBillet', label: 'Billet diameter', symbol: 'D_0', unit: 'mm', group: 'Strip & Roll Geometry', kind: 'number', min: 5, max: 1000, default: 100, showIf: (v) => str(v, 'rollType') === 'piercing' },
+  { key: 'tShell', label: 'Wall thickness of the shell', symbol: 't', unit: 'mm', group: 'Strip & Roll Geometry', kind: 'number', min: 0.5, max: 400, default: 15, showIf: (v) => str(v, 'rollType') === 'piercing' },
   {
     key: 'h0',
     label: 'Initial thickness',
@@ -349,6 +360,7 @@ const inputs: InputField[] = [
     min: 0.01,
     max: 1000,
     default: 25,
+    showIf: strip,
   },
   ...STAND_KEYS.map(
     (key, i): InputField => ({
@@ -375,6 +387,7 @@ const inputs: InputField[] = [
     min: 0.005,
     max: 999,
     default: 20,
+    showIf: strip,
   },
   {
     key: 'w',
@@ -386,6 +399,7 @@ const inputs: InputField[] = [
     min: 0.1,
     max: 10000,
     default: 350,
+    showIf: strip,
   },
   {
     key: 'R',
@@ -397,6 +411,7 @@ const inputs: InputField[] = [
     min: 1,
     max: 3000,
     default: 300,
+    showIf: strip,
   },
   {
     key: 'mu',
@@ -408,6 +423,7 @@ const inputs: InputField[] = [
     max: 1,
     default: 0.15,
     help: 'Cold rolling ≈ 0.02–0.3, hot rolling ≈ 0.3–0.7.',
+    showIf: strip,
   },
   {
     key: 'N',
@@ -419,6 +435,7 @@ const inputs: InputField[] = [
     min: 0.01,
     max: 5000,
     default: 100,
+    showIf: strip,
   },
   {
     key: 'vfMeas',
@@ -431,6 +448,7 @@ const inputs: InputField[] = [
     max: 200,
     default: 0,
     help: 'If known, forward slip = (V_f − V_r)/V_r is computed from it; otherwise V_f is estimated from the neutral point.',
+    showIf: (v) => strip(v) && str(v, 'rollType') !== 'tandem',
   },
   {
     key: 'Fcap',
@@ -442,6 +460,7 @@ const inputs: InputField[] = [
     min: 0,
     max: 1000,
     default: 0,
+    showIf: strip,
   },
   {
     key: 'Pcap',
@@ -453,18 +472,92 @@ const inputs: InputField[] = [
     min: 0,
     max: 1e6,
     default: 0,
+    showIf: strip,
   },
 ];
 
 function materialProps(v: Values): MaterialPropKey[] {
-  return str(v, 'temp') === 'hot' ? [] : ['K', 'n', 'Y'];
+  if (!strip(v) || str(v, 'temp') === 'hot') return [];
+  return str(v, 'rollType') === 'tandem' ? ['K', 'n'] : ['K', 'n', 'Y'];
+}
+
+const failed = (message: string): ComputeResult => ({ ok: false, outputs: [], steps: [], warnings: [{ level: 'error', message }] });
+
+/** Thread rolling: diameters from the constant volume. */
+function computeThread(p: RollingParams): ComputeResult {
+  if (!(p.h0 > p.hf && p.hf > 0)) return failed('The root diameter must be positive and smaller than the blank diameter.');
+  const { crest, depth } = threadOf(p);
+  const travel = 2 * Math.PI * p.h0;
+  const saved = (1 - (p.h0 / crest) ** 2) * 100;
+  return {
+    ok: true,
+    warnings: [],
+    steps: [
+      {
+        title: '1. Crest diameter and depth of the thread',
+        tex: `d_c = 2 d_b - d_r = 2\\times ${texNum(p.h0)} - ${texNum(p.hf)} = ${texQ(crest, 'mm')}\\\\h = \\frac{d_c - d_r}{2} = \\frac{${texNum(crest)} - ${texNum(p.hf)}}{2} = ${texQ(depth, 'mm')}`,
+        note: 'No metal is removed: what the dies press out of the grooves rises between them. For a symmetric thread the blank diameter is therefore the pitch diameter.',
+      },
+      {
+        title: '2. Path of the moving die for one turn of the blank',
+        tex: `s = 2\\,\\pi d_b = ${texQ(travel, 'mm')}`,
+        note: 'The blank rolls without slip on the fixed die, so its centre moves half as far as the moving die.',
+      },
+      {
+        title: '3. Metal saved compared with cutting the thread',
+        tex: `1 - \\left(\\frac{d_b}{d_c}\\right)^2 = 1 - \\left(\\frac{${texNum(p.h0)}}{${texNum(crest)}}\\right)^2 = ${texQ(saved, '\\%')}`,
+        note: 'A cut thread starts from a bar with the crest diameter, a rolled one from the thinner blank.',
+      },
+    ],
+    outputs: [
+      { key: 'crest', label: 'Crest diameter', symbol: 'd_c', value: crest, unit: 'mm', primary: true },
+      { key: 'depth', label: 'Thread depth', symbol: 'h', value: depth, unit: 'mm', primary: true },
+      { key: 'travel', label: 'Die path for one turn of the blank', symbol: 's', value: travel, unit: 'mm' },
+      { key: 'saved', label: 'Metal saved against cutting', symbol: '', value: saved, unit: '%', primary: true },
+    ],
+  };
+}
+
+/** Rotary piercing: size and speed of the shell from the constant volume. */
+function computePiercing(p: RollingParams): ComputeResult {
+  const { D, bore, lambda, tMax } = shellOf(p);
+  if (!(p.hf < tMax)) return failed(`The wall is too thick: the shell would need more metal than the billet has. Use a wall below ${fmt(tMax, 3)} mm.`);
+  const feed = Math.PI * p.h0 * Math.tan(8 * DEG);
+  return {
+    ok: true,
+    warnings: [],
+    steps: [
+      {
+        title: '1. Size of the shell',
+        tex: `D_1 \\approx 1.05\\,D_0 = ${texQ(D, 'mm')}, \\qquad d_1 = D_1 - 2t = ${texNum(D)} - 2\\times ${texNum(p.hf)} = ${texQ(bore, 'mm')}`,
+        note: 'The rolls press the billet over the plug, which gives the bore. The shell becomes about 5 % wider than the billet.',
+      },
+      {
+        title: '2. Elongation and speed (constant volume)',
+        tex: `\\lambda = \\frac{A_0}{A_1} = \\frac{D_0^2}{D_1^2 - d_1^2} = ${texNum(lambda)}, \\qquad \\varepsilon = \\ln\\lambda = ${texNum(Math.log(lambda))}\\\\\\frac{L_1}{L_0} = \\frac{v_1}{v_0} = \\lambda = ${texNum(lambda)}`,
+        note: 'The shell is λ times as long as the billet and leaves the rolls λ times as fast.',
+      },
+      {
+        title: '3. Feed per turn of the billet',
+        tex: `f = \\pi D_0\\tan\\beta = \\pi\\times ${texNum(p.h0)}\\times\\tan 8^\\circ = ${texQ(feed, 'mm')}`,
+        note: 'The axes of the two rolls are skewed by β ≈ 8°, so they turn the billet and push it forward at the same time.',
+      },
+    ],
+    outputs: [
+      { key: 'D1', label: 'Outside diameter of the shell', symbol: 'D_1', value: D, unit: 'mm' },
+      { key: 'd1', label: 'Bore (plug diameter)', symbol: 'd_1', value: bore, unit: 'mm', primary: true },
+      { key: 'lambda', label: 'Elongation (length and speed ratio)', symbol: '\\lambda', value: lambda, primary: true },
+      { key: 'eps', label: 'True strain', symbol: '\\varepsilon', value: Math.log(lambda) },
+      { key: 'feed', label: 'Feed per turn of the billet', symbol: 'f', value: feed, unit: 'mm', primary: true },
+    ],
+  };
 }
 
 /** Tandem mill: drafts, forces and speeds stand by stand. */
 function computeTandem(p: RollingParams): ComputeResult {
   const h = tandemSchedule(p);
   const bad = h.findIndex((q, i) => i > 0 && !(q < h[i - 1]));
-  if (bad > 0) return { ok: false, outputs: [], steps: [], warnings: [{ level: 'error', message: `The thickness must fall from stand to stand: stand ${bad} would roll ${fmt(h[bad - 1], 4)} mm to ${fmt(h[bad], 4)} mm.` }] };
+  if (bad > 0) return failed(`The thickness must fall from stand to stand: stand ${bad} would roll ${fmt(h[bad - 1], 4)} mm to ${fmt(h[bad], 4)} mm.`);
   const passes = solveTandem(p);
   const hot = p.temp === 'hot';
   const model = p.model ?? 'high_fric';
@@ -530,9 +623,9 @@ function computeTandem(p: RollingParams): ComputeResult {
 
 function compute(v: Values, m: Material): ComputeResult {
   const p = readRolling(v, m);
-  if (!(p.h0 > p.hf && p.hf > 0)) {
-    return { ok: false, outputs: [], steps: [], warnings: [{ level: 'error', message: 'Final thickness h_f must be positive and smaller than the initial thickness h₀.' }] };
-  }
+  if (p.rollType === 'thread') return computeThread(p);
+  if (p.rollType === 'piercing') return computePiercing(p);
+  if (!(p.h0 > p.hf && p.hf > 0)) return failed('Final thickness h_f must be positive and smaller than the initial thickness h₀.');
   if (p.rollType === 'tandem') return computeTandem(p);
   const sol = solveRolling(p);
   const model = p.model ?? 'high_fric';
@@ -604,15 +697,8 @@ function compute(v: Values, m: Material): ComputeResult {
     }).join('\\\\'),
   });
 
-  // Bite (flat strip, shape and ring passes; thread rolling and piercing have their own geometry)
-  const rtype = p.rollType ?? 'flat_2high';
-  const stripLike = rtype !== 'thread' && rtype !== 'piercing';
-  if (rtype === 'piercing' && p.hf >= p.h0 / 2) {
-    warnings.push({ level: 'warn', message: `Piercing: h_f is the tube wall, so it must be smaller than half the billet diameter (h₀/2 = ${fmt(p.h0 / 2, 4)} mm). The drawing limits the wall.` });
-  }
-  if (!stripLike) {
-    // no strip bite / neutral point checks for thread rolling and piercing
-  } else if (sol.dh > sol.dhMax * (1 + 1e-9)) {
+  // Bite
+  if (sol.dh > sol.dhMax * (1 + 1e-9)) {
     warnings.push({
       level: 'warn',
       message:
@@ -622,7 +708,7 @@ function compute(v: Values, m: Material): ComputeResult {
   } else {
     warnings.push({ level: 'info', message: `Bite OK: Δh = ${fmt(sol.dh, 4)} mm ≤ μ²R = ${fmt(sol.dhMax, 4)} mm (α = ${fmt(sol.alphaDeg, 3)}° ≤ α_max = ${fmt(sol.alphaMaxDeg, 3)}°).` });
   }
-  if (stripLike && !sol.neutralOk && !sol.vfMeasured) {
+  if (!sol.neutralOk && !sol.vfMeasured) {
     warnings.push({ level: 'warn', message: 'The slab solution puts the neutral point outside the roll gap: friction is too low for this draft (the strip would slip).' });
   }
   if (sol.vfMeasured && !(sol.v0 < sol.vr && sol.vr < sol.vf)) {
@@ -682,8 +768,8 @@ function compute(v: Values, m: Material): ComputeResult {
     warnings.push({ level: 'info', message: 'R is the WORK-roll radius: small work rolls shorten L and cut force and power; the backup rolls only limit roll bending.' });
   } else if (rt === 'ring') {
     warnings.push({ level: 'info', message: 'Ring rolling: the wall pass is estimated with the flat-rolling formulas (h = wall thickness, w = ring height, R = main roll).' });
-  } else if (rt === 'shape' || rt === 'thread' || rt === 'piercing') {
-    warnings.push({ level: 'warn', message: 'This variant is shown for its kinematics; the force, torque and power are only a rough flat-rolling equivalent.' });
+  } else if (rt === 'shape') {
+    warnings.push({ level: 'info', message: 'Shape rolling: force, torque and power are estimated with a flat strip of the same thickness and width; a grooved pass needs somewhat more.' });
   }
 
   return { ok: true, outputs, steps, warnings };
@@ -691,7 +777,20 @@ function compute(v: Values, m: Material): ComputeResult {
 
 function charts(v: Values, m: Material): ChartSpec[] {
   const p = readRolling(v, m);
-  if (!(p.h0 > p.hf && p.hf > 0)) return [];
+  if (!(p.h0 > p.hf && p.hf > 0) || p.rollType === 'thread') return [];
+  if (p.rollType === 'piercing') {
+    const { lambda, tMax } = shellOf(p);
+    return [
+      {
+        id: 'rolling-piercing',
+        title: 'Elongation vs. Wall Thickness of the Shell',
+        xLabel: 'Wall thickness t (mm)',
+        yLabel: 'Elongation λ',
+        series: [{ label: 'λ = D₀²/(D₁² − d₁²)', points: linspace(tMax * 0.12, tMax, 60).map((t) => [t, shellOf({ ...p, hf: t }).lambda]) }],
+        marker: [p.hf, lambda],
+      },
+    ];
+  }
   if (p.rollType === 'tandem') {
     const passes = solveTandem(p);
     if (passes.some((q) => !(q.hOut < q.hIn))) return [];
@@ -759,12 +858,13 @@ function RollingView({ values, material, progress, result }: ViewProps) {
   const p = readRolling(values, material);
   const sol = solveView(p);
   const hot = p.temp === 'hot';
-  const d = rollingDrawing(p, sol, progress, { hill: (phi) => hillPressure(p, sol, phi), strain, work: hot && material.Tm > 750 ? 'hot' : 'work' });
+  const d = rollingDrawing(p, sol, progress, { hill: (phi) => hillPressure(p, sol, phi), strain: strain && p.rollType !== 'thread', work: hot ? 'hot' : 'work' });
+  const named = usesMaterial(rollingModule, values);
   return (
     <div className="proc-view">
-      <Sheet W={ROLL_W} H={d.H} view={d.view} scale={d.scale} pal={getMetalPalette(material, false)} shapes={d.shapes} label={`Rolling (${p.rollType}) of ${material.name}: h0=${p.h0} mm reduced to hf=${p.hf} mm`} />
-      <Hud items={[['Material', material.name], ...d.hud]} />
-      <ContourBar show={strain} onToggle={() => setStrain((v) => !v)} current={`Plane-strain pass, ε = ln(h₀/h_f) = ${fmt(sol.eps, 3)}`} max={d.eMax} />
+      <Sheet W={ROLL_W} H={d.H} view={d.view} scale={d.scale} pal={getMetalPalette(material, false)} shapes={d.shapes} label={`Rolling (${p.rollType})${named ? ` of ${material.name}` : ''}: ${p.h0} mm reduced to ${p.hf} mm`} />
+      <Hud items={named ? [['Material', material.name], ...d.hud] : d.hud} />
+      {d.strainNote && <ContourBar show={strain} onToggle={() => setStrain((v) => !v)} current={d.strainNote} max={d.eMax} />}
     </div>
   );
 }
@@ -791,9 +891,25 @@ export const rollingModule: ProcessModule = {
   },
   solid: (v, m, progress, opts) => {
     const p = readRolling(v, m);
-    return rollingSolid(p, solveView(p), progress, opts, p.temp === 'hot' && m.Tm > 750);
+    return rollingSolid(p, solveView(p), progress, opts, p.temp === 'hot');
   },
-  // no formula for shapes, threads and tubes: their numbers are those of a flat strip
-  practice: (op) => (['shape', 'thread', 'piercing'].includes(op) ? false : op === 'tandem' ? { facts: [{ label: 'Reduction in every stand', value: 'the same' }] } : {}),
+  starts: {
+    flat_4high: { values: { h0: 4, hf: 3, R: 250 } },
+    cluster: { values: { h0: 1, hf: 0.8, R: 40, N: 300 } },
+    tandem: { values: { h0: 4, hf: 1.2, R: 250 } },
+    shape: { values: { temp: 'hot', Yhot: 100, h0: 120, hf: 100, w: 150, mu: 0.4, N: 60 }, material: 'steel_lowc' },
+    ring: { values: { w: 100 } },
+  },
+  // no formula for shapes: their numbers are those of a flat strip
+  practice: (op) =>
+    op === 'shape'
+      ? false
+      : op === 'tandem'
+        ? { facts: [{ label: 'Reduction in every stand', value: 'the same' }] }
+        : op === 'thread'
+          ? { facts: [{ label: 'Pitch diameter of the thread', value: 'equal to the blank diameter' }] }
+          : op === 'piercing'
+            ? { facts: [{ label: 'Outside diameter of the shell', symbol: 'D_1', value: '1.05 × billet diameter', for: ['d1', 'lambda'] }, { label: 'Skew angle of the rolls', symbol: '\\beta', value: 8, unit: '°', for: ['feed'] }] }
+            : {},
   View: RollingView,
 };

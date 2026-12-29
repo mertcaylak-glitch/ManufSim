@@ -48,6 +48,15 @@ export function wallModel(poly: { Tg: number; Tproc: number; Teject: number; kin
   return { T0: poly.Tproc, Tw, Tend: poly.Teject, Tsolid: poly.kind === 'thermoplastic_amorphous' ? poly.Tg + 30 : Math.min(Tm, poly.Tproc - 10), heating: false };
 }
 
+/** Blow moulding and thermoforming: only one face of the wall touches the cold mould, the other one is the middle of a wall twice as thick. */
+export const coolWall = (op: string, s: number): number => (op === 'blow_molding' || op === 'thermoforming' ? 2 * s : s);
+
+/** Time (s) until the heat has passed through the wall: t = 0.18 s²/α. */
+export const wallTime = (op: string, s: number, alpha: number): number => (FO_COOL * coolWall(op, s) ** 2) / alpha;
+
+/** Loading, closing, opening and ejecting, s. */
+export const handling = (op: string): number => (op === 'compression_molding' ? 15 : 4);
+
 export const wallTemp = (m: WallModel, xi: number, Fo: number) => m.Tw + (m.T0 - m.Tw) * plateTheta(xi, Fo);
 
 /** Frozen (or cured) skin on each side as a fraction of the wall, 0..0.5. */

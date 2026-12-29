@@ -6,8 +6,8 @@ import { ProductPage } from './components/ProductPage';
 import { SideMenu } from './components/SideMenu';
 import { SideToggle, useCollapsed } from './components/SideToggle';
 import { TechDefs } from './components/svg/TechDefs';
-import { loadJSON, loadModuleState, removeJSON, saveJSON, type ModuleState } from './core/persist';
-import { parseShareHash, type SharedView } from './core/shareUrl';
+import { forgetChanges, loadChanges, loadJSON, removeJSON, saveJSON, type ModuleState } from './core/persist';
+import { dropHash, parseShareHash, type SharedView } from './core/shareUrl';
 import { setLang, tr, useLang } from './i18n';
 import { menuLabel, operationField } from './processes/menuLabels';
 import { PROCESS_MODULES } from './processes/registry';
@@ -103,10 +103,7 @@ export default function App() {
   // the operation is chosen in the menu; without a choice it comes from the link or from the last visit
   const [picked, setPicked] = useState<{ id: string; op: string }>();
   const activeShared = shared && shared.moduleId === active.id ? shared : undefined;
-  const start = useMemo(() => {
-    const state = activeShared?.state ?? loadModuleState(active.id, active.inputs, active.defaultMaterial ?? 'al1100o');
-    return String(state.values[operationField(active).key]);
-  }, [active, activeShared]);
+  const start = useMemo(() => (activeShared ? String(activeShared.state.values[operationField(active).key]) : loadChanges(active).op), [active, activeShared]);
   const op = picked?.id === active.id ? picked.op : start;
 
   useEffect(() => {
@@ -120,6 +117,7 @@ export default function App() {
 
   /** Shows an operation: from the menu, or from a step of a product. */
   const openOperation = (id: string, value: string) => {
+    dropHash();
     // a shared link counts until another process is opened
     if (id !== active.id) setShared(undefined);
     setActiveId(id);
@@ -258,6 +256,7 @@ export default function App() {
           product={product}
           onPick={(m, value) => openOperation(m.id, value)}
           onProduct={(id) => {
+            dropHash();
             setProductId(id);
             if (isMobile) setDrawerOpen(false);
           }}
@@ -278,8 +277,8 @@ export default function App() {
                   className="btn"
                   onClick={() => {
                     // neither the saved inputs nor those of a link may bring the error back
-                    removeJSON(`module:${active.id}`);
-                    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+                    forgetChanges(active);
+                    dropHash();
                     setShared(undefined);
                     retry();
                   }}

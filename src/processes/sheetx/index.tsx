@@ -2,6 +2,7 @@ import type { ComputeResult, InputField, ProcessModule, Values, ViewProps } from
 import { str } from '../../core/values';
 import { SceneView } from '../../components/svg/SceneView';
 import { SHEETX_SCENES, VH, VW, type SheetXMode } from './scene';
+import { sheetxSolid } from './solid';
 
 /**
  * Sheet-forming processes without a calculation: animation + key points.
@@ -326,4 +327,5 @@ export const sheetxModule: ProcessModule = {
   compute,
   frame: (v, _m, progress) => SHEETX_SCENES[readMode(v)](progress).probe ?? {},
   View: SheetXView,
+  solid: sheetxSolid,
 };

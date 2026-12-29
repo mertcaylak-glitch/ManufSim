@@ -146,7 +146,7 @@ function drawShear(p: SheetParams, result: ComputeResult, progress: number): Dra
     dim(P(f.dieL, yBot + dieH + 26), P(f.dieR, yBot + dieH + 26), -12, `D = ${fmt(D, 4)} mm (die)`),
     lead(P(cx + slugW * 0.35, shoeB + 30), P(cx + 90, shoeB - 40), 'Punch', 'start'),
     lead(P(200, stripB - 8), P(196, stripB - 42), 'Stripper', 'middle'),
-    lead(P(150, yBot + 40), P(136, yBot + 102), 'Die', 'start'),
+    lead(P(150, yBot + 40), P(136, yBot + 114), 'Die', 'start'),
     lead(P(580, f.yTop + tPx / 2), P(586, f.yTop - 32), 'Strip', 'middle'),
   ];
   if (f.slug) g.push(lead(P(cx + slugW * 0.3, Math.max(...f.slug.map((q) => q.y)) - 2), P(cx + slugW * 0.3 + 70, yBot + dieH - 6), 'Blank', 'start'));
@@ -270,6 +270,7 @@ function drawNest(p: SheetParams, result: ComputeResult, progress: number): Draw
   const off = (r: number) => (p.staggered && r % 2 === 1 ? (L.p / 2) * k : 0);
   const yRow = (r: number) => yS + (p.eMargin + p.Dblank / 2 + r * L.h) * k;
   const front = xSt - (p.Dblank / 2 + p.sBridge) * k - f.advance * k;
+  const xl = Math.max(front, 0); // left end of the strip in the picture
   const holes: Pt[] = [];
   for (let j = 0; j < f.punched; j++) for (let r = 0; r < L.rows; r++) holes.push(P(xSt + off(r) + (j * L.p - f.advance) * k, yRow(r)));
   const ring = (c: Pt, r: number) => Array.from({ length: 40 }, (_, i) => P(c.x + r * Math.cos((i * 2 * Math.PI) / 40), c.y + r * Math.sin((i * 2 * Math.PI) / 40)));
@@ -284,16 +285,17 @@ function drawNest(p: SheetParams, result: ComputeResult, progress: number): Draw
     poly(cell, 'none', { stroke: 'accent', w: 1.2, dash: '6 4' }),
     ...Array.from({ length: L.rows }, (_, r) => ({ k: 'circle' as const, c: P(xSt + off(r), yRow(r)), r: rB, fill: 'tool' as const, stroke: 'edge' as const, w: 1, op: 0.15 + 0.75 * down })),
     dim(P(xSt - (L.p / 2) * k, yS), P(xSt + (L.p / 2) * k, yS), 14, `p = ${fmt(L.p, 4)} mm`),
-    dim(P(xSt + (L.p / 2) * k + 40, yS), P(xSt + (L.p / 2) * k + 40, yS + Wpx), -14, `W = ${fmt(L.W, 4)}`),
+    dim(P(xSt + (L.p / 2) * k + 40, yS), P(xSt + (L.p / 2) * k + 40, yS + Wpx), -14, ''),
+    txt(xSt + (L.p / 2) * k + 34, yS + Wpx / 2 + 4, `W = ${fmt(L.W, 4)}`, 'start'),
     lead(P(xSt + (L.p / 2) * k, yS + Wpx * 0.85), P(xSt + (L.p / 2) * k + 22, yS + Wpx + 22), 'unit cell p × W', 'start'),
-    vec(P(front + 90, yS + Wpx + 22), P(front + 30, yS + Wpx + 22), 'velocity', feeding ? 'feed' : undefined),
+    vec(P(xl + 90, yS + Wpx + 22), P(xl + 30, yS + Wpx + 22), 'velocity', feeding ? 'feed' : undefined),
   ];
   if (f.punched >= 2) {
     const a = holes[holes.length - L.rows];
     const b = holes[holes.length - 2 * L.rows];
     if (b && a.x - b.x > 20) plan.push(dim(P(b.x + rB, b.y), P(a.x - rB, a.y), 0.1, ''), txt((a.x + b.x) / 2, a.y - 6, `s = ${fmt(p.sBridge, 3)}`, 'middle'));
   }
-  plan.push(dim(P(front + 12, yS), P(front + 12, yRow(0) - rB), 0.1, ''), txt(front + 18, yS + 10, `e = ${fmt(p.eMargin, 3)}`, 'start', 'note'));
+  plan.push(dim(P(xl + 12, yS), P(xl + 12, yRow(0) - rB), 0.1, ''), txt(xl + 18, yS + 10, `e = ${fmt(p.eMargin, 3)}`, 'start', 'note'));
   // stroke timing: punch down in the first half of each cycle, feed in the second
   const tP = linspace(0, 1, NEST_STROKES * 24 + 1);
   const Fb = outN(result, 'F');

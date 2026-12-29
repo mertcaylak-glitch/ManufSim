@@ -14,6 +14,7 @@ const TOP = 98;
 const YP = 198;
 const BLOCK = rrect(150, TOP, 172, 134, 8);
 const g = gating(46, YP + 12, 12, 150);
+/** Vent holes of the dry mould. */
 const VENTS = [186, 236, 286].map((x) => rect(x - 2.2, 50, 4.4, 42));
 
 /** Gas balloon under the top wall: a circle cut by the wall, wobbling when it takes up a bubble. */
@@ -26,7 +27,7 @@ function balloon(r: number, wobble = 0): Pt[] {
     return P(XB + a * Math.cos(t), Math.max(TOP - 0.5, cy + b * Math.sin(t)));
   });
 }
-const BLOW = balloon(23);
+const BALLOON = balloon(23);
 
 /** Bubbles that form at the sand walls, let go and rise into the balloon: [x, y, size, appears, lets go, arrives]. */
 const BUBBLES: [number, number, number, number, number, number][] = [
@@ -34,7 +35,27 @@ const BUBBLES: [number, number, number, number, number, number][] = [
 ];
 
 const blowCast = (good: boolean): Casting =>
-  casting(`blow ${good}`, () => ({ x0: 8, y0: 40, w: 352, h: 228, metal: [BLOCK, g.metal], cores: good ? [] : [BLOW], air: [g.air, ...(good ? [] : [BLOW])] }));
+  casting(`blow ${good}`, () => ({ x0: 8, y0: 40, w: 352, h: 228, metal: [BLOCK, g.metal], cores: good ? [] : [BALLOON], air: [g.air, ...(good ? [] : [BALLOON])] }));
+
+export const BLOW = { YP, TOP, XB, BLOCK, BALLOON, VENTS, g, cast: blowCast, balloon };
+
+/** State at the time p: filling, freezing, size and wobble of the balloon, steam. */
+export function blowPose(p: number) {
+  // the balloon grows with every bubble and with the gas of the cope
+  const taken = BUBBLES.reduce((s, b) => s + b[2] ** 2 * smooth(ramp(p, b[5] - 0.01, b[5] + 0.02)), 0) / BUBBLES.reduce((s, b) => s + b[2] ** 2, 0);
+  const size = Math.sqrt(0.35 * ramp(p, 0.35, 0.46) + 0.65 * taken);
+  const u = ramp(p, 0.46, 0.95);
+  const shake = u > 0 ? 0 : BUBBLES.reduce((s, b) => { const t = (p - b[5]) * 60; return s + (t > 0 ? 0.13 * Math.exp(-0.9 * t) * Math.sin(5 * t) : 0); }, 0);
+  const bubbles = u > 0 ? [] : BUBBLES.filter((b) => p > b[3] && p < b[5] + 0.004).map((b) => {
+    const s = smooth(ramp(p, b[3], b[4]));
+    const q = ramp(p, b[4], b[5]) ** 1.25;
+    const rise = q > 0 ? 1 : 0;
+    const y = lerp(b[1] - (b[1] > 200 ? 0.7 : 0) * b[2] * s, TOP + 34 * size + 3, q);
+    const x = lerp(b[0] + (b[0] < 160 ? b[2] : b[0] > 320 ? -b[2] : 0), XB + 6 * (hash(b[0], 1) - 0.5), q) + rise * 5 * Math.sin(16 * q + b[0]) * (1 - q);
+    return { x, y, a: b[2] * s * (1 + 0.22 * rise), b: b[2] * s * (1 - 0.18 * rise) };
+  });
+  return { run: ramp(p, 0, 0.12), fill: ramp(p, 0.09, 0.36), u, cold: ramp(p, 0.95, 1), size, shake, bubbles, steam: p > 0.14 && p < 0.62 };
+}
 
 /** Sand grains around a pore opening, seen from close by. */
 function pores(good: boolean, t: number, p: number, u: number): Shape[] {
@@ -62,15 +83,7 @@ function pores(good: boolean, t: number, p: number, u: number): Shape[] {
 }
 
 export function sandBlow(p: number): Scene {
-  const run = ramp(p, 0, 0.12);
-  const fill = ramp(p, 0.09, 0.36);
-  const u = ramp(p, 0.46, 0.95);
-  const cold = ramp(p, 0.95, 1);
-  // the balloon grows with every bubble and with the gas of the cope
-  const taken = BUBBLES.reduce((s, b) => s + b[2] ** 2 * smooth(ramp(p, b[5] - 0.01, b[5] + 0.02)), 0) / BUBBLES.reduce((s, b) => s + b[2] ** 2, 0);
-  const size = Math.sqrt(0.35 * ramp(p, 0.35, 0.46) + 0.65 * taken);
-  const shake = u > 0 ? 0 : BUBBLES.reduce((s, b) => { const t = (p - b[5]) * 60; return s + (t > 0 ? 0.13 * Math.exp(-0.9 * t) * Math.sin(5 * t) : 0); }, 0);
-  const steam = p > 0.14 && p < 0.62;
+  const { run, fill, u, cold, size, shake, bubbles, steam } = blowPose(p);
   const col = (good: boolean): Shape[] => {
     const c = blowCast(good);
     const open = [BLOCK, g.open];
@@ -85,15 +98,8 @@ export function sandBlow(p: number): Scene {
         : [
             // steam is held in the sand and presses on the walls
             ...(steam ? [...drift(P(XB - 60, 66), P(XB - 20, 94), p * 5, 6, 1), ...drift(P(XB + 60, 64), P(XB + 18, 94), p * 5, 6, 2), ...drift(P(346, 150), P(325, 160), p * 5, 4, 5), ...drift(P(230, 256), P(230, 236), p * 5, 4, 6), vec(P(XB, 60), P(XB, 92), 'velocity', undefined, 2.2)] : []),
-            ...(u <= 0 ? BUBBLES.filter((b) => p > b[3] && p < b[5] + 0.004).map((b) => {
-              const s = smooth(ramp(p, b[3], b[4]));
-              const q = ramp(p, b[4], b[5]) ** 1.25;
-              const rise = q > 0 ? 1 : 0;
-              const y = lerp(b[1] - (b[1] > 200 ? 0.7 : 0) * b[2] * s, TOP + 34 * size + 3, q);
-              const x = lerp(b[0] + (b[0] < 160 ? b[2] : b[0] > 320 ? -b[2] : 0), XB + 6 * (hash(b[0], 1) - 0.5), q) + rise * 5 * Math.sin(16 * q + b[0]) * (1 - q);
-              return poly(Array.from({ length: 20 }, (_, i) => P(x + b[2] * s * (1 + 0.22 * rise) * Math.cos((i * TAU) / 20), y + b[2] * s * (1 - 0.18 * rise) * Math.sin((i * TAU) / 20))), 'bg', { stroke: 'edge', w: 1 });
-            }) : []),
-            ...(size > 0.12 ? [poly(u > 0 ? BLOW : balloon(23 * size, shake), 'bg', { stroke: 'force', w: 1.5 })] : []),
+            ...bubbles.map((q) => poly(Array.from({ length: 20 }, (_, i) => P(q.x + q.a * Math.cos((i * TAU) / 20), q.y + q.b * Math.sin((i * TAU) / 20))), 'bg', { stroke: 'edge', w: 1 })),
+            ...(size > 0.12 ? [poly(u > 0 ? BALLOON : balloon(23 * size, shake), 'bg', { stroke: 'force', w: 1.5 })] : []),
           ]),
       ...pouring(46, ramp(p, 0, 0.36)),
       ...pores(good, p * 6, p, u),
@@ -129,6 +135,8 @@ function poresOf(c: Casting): Pore[] {
     return [{ c: q[k].p, a: Math.atan2(b.y - a.y, b.x - a.x), r: 1.5 + 2 * hash(i, 8), u: q[k].u }];
   });
 }
+export const PIN = { YP: PY, SLAB, g: g2, cast: pinCast, poresOf };
+export const pinPose = (p: number) => ({ run: ramp(p, 0, 0.12), fill: ramp(p, 0.09, 0.36), u: ramp(p, 0.38, 0.95), cold: ramp(p, 0.95, 1) });
 const oval = (c: Pt, a: number, l: number, w: number, n = 16): Pt[] => Array.from({ length: n }, (_, i) => { const t = (i * TAU) / n; return P(c.x + l * Math.cos(t) * Math.cos(a) - w * Math.sin(t) * Math.sin(a), c.y + l * Math.cos(t) * Math.sin(a) + w * Math.sin(t) * Math.cos(a)); });
 const GAS: Fill = '#2b6f9e';
 
@@ -183,10 +191,7 @@ function crystals(good: boolean, u: number, t: number): Shape[] {
 }
 
 export function pinHoles(p: number): Scene {
-  const run = ramp(p, 0, 0.12);
-  const fill = ramp(p, 0.09, 0.36);
-  const u = ramp(p, 0.38, 0.95);
-  const cold = ramp(p, 0.95, 1);
+  const { run, fill, u, cold } = pinPose(p);
   const c = pinCast();
   const pores = poresOf(c);
   const col = (good: boolean): Shape[] => {

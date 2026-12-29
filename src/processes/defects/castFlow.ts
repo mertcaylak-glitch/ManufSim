@@ -46,6 +46,21 @@ const shutCast = (good: boolean): Casting =>
     start: good ? undefined : (x, y) => (y < DECK + 4 && x > 124 ? 0.965 - 0.09 * Math.exp(-(((x - SEAM) / 17) ** 2)) : 1),
   }));
 
+export const SHUT = { YP, RING, CORE, DECK, SEAM, BASE, g, cast: shutCast, NOTCH_TOP, NOTCH_LOW, seamAt };
+export const shutPose = (p: number) => ({
+  run: ramp(p, 0, 0.12), fill: ramp(p, 0.09, 0.27), u: ramp(p, 0.52, 0.95), cold: ramp(p, 0.95, 1),
+  near: smooth(ramp(p, 0.27, 0.42)) * 0.35 + 0.65 * ramp(p, 0.27, 0.42), rise: smooth(ramp(p, 0.41, 0.5)),
+});
+/** Metal over the core: two tongues, or one body once they have met. */
+export function overCore(good: boolean, near: number, rise: number): { h: number; xl: number; xr: number; tongues: Pt[][]; body: Pt[] } {
+  const h = lerp(lerp(2, good ? 17 : 14, Math.min(1, near * 1.6)), DECK - 91, rise);
+  const [xl, xr] = [lerp(158, SEAM, near), lerp(312, SEAM, ramp(near, 0.12, 1))];
+  // the good one swings up where the waves meet
+  const swing = good ? 10 * Math.exp(-5 * rise) * Math.sin(1.2 + 9 * rise) : 0;
+  const xs = Array.from({ length: 57 }, (_, i) => 122 + 4 * i);
+  return { h, xl, xr, tongues: near < 1 ? [tongue(xl, h, 1), tongue(xr, h, -1)] : [], body: near < 1 ? [] : [P(122, DECK + 26), ...xs.map((x) => P(x, DECK - h - swing * Math.exp(-(((x - SEAM) / 22) ** 2)))), P(348, DECK + 26)] };
+}
+
 /** Two fronts seen from close by: they keep their skins, or they fuse. */
 function meeting(good: boolean, near: number, u: number): Shape[] {
   const [x0, x1, y0, y1] = [8, 360, 302, 400];
@@ -96,16 +111,10 @@ function meeting(good: boolean, near: number, u: number): Shape[] {
 }
 
 export function coldShut(p: number): Scene {
-  const run = ramp(p, 0, 0.12);
-  const fill = ramp(p, 0.09, 0.27);
-  const u = ramp(p, 0.52, 0.95);
-  const cold = ramp(p, 0.95, 1);
-  const near = smooth(ramp(p, 0.27, 0.42)) * 0.35 + 0.65 * ramp(p, 0.27, 0.42);
-  const rise = smooth(ramp(p, 0.41, 0.5));
+  const { run, fill, u, cold, near, rise } = shutPose(p);
   const col = (good: boolean): Shape[] => {
     const c = shutCast(good);
-    const h = lerp(lerp(2, good ? 17 : 14, Math.min(1, near * 1.6)), DECK - 91, rise);
-    const [xl, xr] = [lerp(158, SEAM, near), lerp(312, SEAM, ramp(near, 0.12, 1))];
+    const { h, xl, xr, body } = overCore(good, near, rise);
     const over: Shape[] = [];
     if (near > 0) {
       over.push(poly(BASE, LIQUID));
@@ -115,10 +124,8 @@ export function coldShut(p: number): Scene {
           if (!good) over.push(line(tongue(x, h, dir).slice(1), SKIN, 1.3));
       }
       else {
-        // one body of metal; the good one swings up where the waves meet
-        const swing = good ? 10 * Math.exp(-5 * rise) * Math.sin(1.2 + 9 * rise) : 0;
-        const xs = Array.from({ length: 57 }, (_, i) => 122 + 4 * i);
-        over.push(poly([P(122, DECK + 26), ...xs.map((x) => P(x, DECK - h - swing * Math.exp(-(((x - SEAM) / 22) ** 2)))), P(348, DECK + 26)], LIQUID));
+        // one body of metal
+        over.push(poly(body, LIQUID));
         if (!good) over.push(...[[14, 1], [8, 2], [4, 3]].map(([w, k]) => poly([P(SEAM - w, DECK + 1), P(SEAM - w * 0.8, DECK - h), P(SEAM + w, DECK - h), P(SEAM + w * 0.9, DECK + 1)], COOL[k], { op: 0.8 })), poly(NOTCH_TOP(lerp(h * 0.62, 9, rise), DECK - h), 'bg', { stroke: SKIN, w: 1.2 }), poly(NOTCH_LOW, 'bg', { stroke: SKIN, w: 1.2 }), line([P(seamAt(DECK - 7), DECK - 7), P(seamAt(DECK - 14), DECK - 14), P(seamAt(DECK - h + 8), DECK - h + 8)], SKIN, 1.8));
       }
     }
@@ -159,6 +166,17 @@ const JET = P(140, 182);
 const shotCast = (good: boolean): Casting =>
   casting(`shot ${good}`, () => ({ x0: 8, y0: 40, w: 352, h: 228, metal: [PILL, gs.metal], air: [gs.air], start: good ? undefined : (x, y) => { const s = SHOTS.find((q) => Math.hypot(q[0] - x, q[1] - y) < q[2]); return s ? 0.5 : 1; } }));
 
+export const SHOT = { YS, PILL, g: gs, cast: shotCast, JET, entry: (good: boolean) => (good ? { x: 112, gate: [gs.low, gs.high] as [number, number], v: 260, T: 3 } : { x: 112, gate: [gs.low, gs.high] as [number, number] }) };
+export const shotPose = (p: number) => ({ run: ramp(p, 0, 0.12), fill: ramp(p, 0.09, 0.42), u: ramp(p, 0.46, 0.95), cold: ramp(p, 0.95, 1) });
+/** Drops of the splattering metal: s = flight, k = how far they are frozen; `top` = surface of the melt. */
+export const shotDrops = (p: number, top?: (x: number) => number) => SHOTS.flatMap(([x, y, r, t0, tf, up], i) => {
+  const s = ramp(p, t0, t0 + tf);
+  if (s <= 0) return [];
+  // flight, then at rest on the roof, or carried by the surface until it lies in its place
+  const land = up < 10 ? y : Math.max(y, Math.min(200, top ? top(x) : y));
+  return [{ q: P(lerp(JET.x, x, s), lerp(JET.y, land, s) - 4 * up * s * (1 - s)), r, s, i, k: clamp(0.1 + 1.05 * ramp(p, t0, t0 + tf + 0.03), 0, 1) }];
+});
+
 function shotDetail(good: boolean, p: number, u: number): Shape[] {
   const [x0, x1, y0, y1] = [8, 360, 302, 400];
   const solid = ramp(u, 0.1, 0.7);
@@ -190,21 +208,12 @@ function shotDetail(good: boolean, p: number, u: number): Shape[] {
 const grainsIn = (x0: number, y0: number, x1: number, y1: number, op: number): Shape[] => (op <= 0 ? [] : Array.from({ length: Math.floor((x1 - x0) / 20) + 1 }, (_, i) => Array.from({ length: Math.floor((y1 - y0) / 18) + 1 }, (_, j) => poly(grain(P(x0 + 20 * (i + (j % 2) / 2), y0 + 18 * j + 6), 11.5, i * 13 + j), 'none', { stroke: 'shade', w: 0.7, op: 0.8 * op }))).flat());
 
 export function coldShot(p: number): Scene {
-  const run = ramp(p, 0, 0.12);
-  const u = ramp(p, 0.46, 0.95);
-  const cold = ramp(p, 0.95, 1);
+  const { run, fill, u, cold } = shotPose(p);
   const col = (good: boolean): Shape[] => {
     const c = shotCast(good);
-    const e = good ? { x: 112, gate: [gs.low, gs.high] as [number, number], v: 260, T: 3 } : { x: 112, gate: [gs.low, gs.high] as [number, number] };
-    const fill = ramp(p, 0.09, 0.42);
+    const e = SHOT.entry(good);
     const top = !good && u <= 0 && fill > 0 ? runSection(PILL, e, fill).top : undefined;
-    const drops: Shape[] = good ? [] : SHOTS.flatMap(([x, y, r, t0, tf, up], i) => {
-      const s = ramp(p, t0, t0 + tf);
-      if (s <= 0) return [];
-      // flight, then at rest on the roof, or carried by the surface until it lies in its place
-      const land = up < 10 ? y : Math.max(y, Math.min(200, top ? top(x) : y));
-      const q = P(lerp(JET.x, x, s), lerp(JET.y, land, s) - 4 * up * s * (1 - s));
-      const k = clamp(0.1 + 1.05 * ramp(p, t0, t0 + tf + 0.03), 0, 1);
+    const drops: Shape[] = good ? [] : shotDrops(p, top).flatMap(({ q, r, s, i, k }) => {
       const wet = u <= 0 && top && s >= 1 && top(q.x) < q.y - r;
       const ball = blob(q, r * (1 + 0.25 * Math.sin(Math.PI * s) * (s < 1 ? 1 : 0)), r, i + 3, 0.09, 14);
       return [...(wet ? [circ(q, r + 4, COOL[2], { op: 0.45 }), circ(q, r + 2, COOL[3], { op: 0.5 })] : []), poly(ball, cooling(k), { stroke: s < 1 ? SKIN : 'force', w: s < 1 ? 0.8 : 1.3 })];
@@ -252,6 +261,21 @@ const withArm = (x: number): Pt[] => {
 const runCast = (good: boolean): Casting =>
   casting(`misrun ${good}`, () => ({ x0: 8, y0: 40, w: 352, h: 228, metal: [withArm(good ? A1 : STOP), gm.metal], air: [gm.air], start: (x) => (good ? 1 - 0.03 * ramp(x, A0, A1) : 0.99 - 0.115 * ramp(x, A0, STOP)) }));
 
+export const MIS = { YP: YM, BODY, ARM, STOP, A0, A1, H0, H1, g: gm, withArm, cast: runCast };
+export function misPose(p: number) {
+  const fill = ramp(p, 0.09, 0.44);
+  const e = { x: 106, gate: [gm.low, gm.high] as [number, number] };
+  // the arm starts when the level in the body reaches it
+  return { run: ramp(p, 0, 0.12), fill, u: ramp(p, 0.47, 0.95), cold: ramp(p, 0.95, 1), e, level: fill > 0 ? runSection(BODY, e, fill).top(206) : 999, s: ramp(p, 0.235, 0.44) };
+}
+/** Metal in the thin arm: tip at xn, height h; `nose` = its outline, b behind the tip. */
+export function armAt(good: boolean, s: number, level: number) {
+  const xn = good ? lerp(A0 - 6, A1 + 6, s ** 0.9) : lerp(A0 - 6, STOP, 1 - (1 - s) ** 2.4);
+  const h = clamp(lerp(5, 15.5, Math.max(ramp(s, 0, 0.4), ramp(H1 - level, 0, 20))), 2, H1 - H0);
+  const nose = (b: number, th: number): Pt[] => [P(A0 - 8, H1), P(A0 - 8, H1 - th), P(xn - b - th * 0.8, H1 - th), ...Array.from({ length: 9 }, (_, i) => { const a = -Math.PI / 2 + (i / 8) * (Math.PI / 2 + 0.35); return P(xn - b - th * 0.8 + th * 0.8 * Math.cos(a), H1 - th * 0.52 + th * 0.48 * Math.sin(a)); }), P(xn - b - 1, H1)];
+  return { xn, h, nose };
+}
+
 /** Tip of the metal in the thin arm from close by. */
 function tip(good: boolean, s: number, u: number): Shape[] {
   const [x0, x1, y0, y1] = [8, 360, 302, 400];
@@ -282,19 +306,10 @@ function tip(good: boolean, s: number, u: number): Shape[] {
 }
 
 export function misrun(p: number): Scene {
-  const run = ramp(p, 0, 0.12);
-  const fill = ramp(p, 0.09, 0.44);
-  const u = ramp(p, 0.47, 0.95);
-  const cold = ramp(p, 0.95, 1);
-  const e = { x: 106, gate: [gm.low, gm.high] as [number, number] };
-  const level = fill > 0 ? runSection(BODY, e, fill).top(206) : 999;
-  // the arm starts when the level in the body reaches it
-  const s = ramp(p, 0.235, 0.44);
+  const { run, fill, u, cold, e, level, s } = misPose(p);
   const col = (good: boolean): Shape[] => {
     const c = runCast(good);
-    const xn = good ? lerp(A0 - 6, A1 + 6, s ** 0.9) : lerp(A0 - 6, STOP, 1 - (1 - s) ** 2.4);
-    const h = clamp(lerp(5, 15.5, Math.max(ramp(s, 0, 0.4), ramp(H1 - level, 0, 20))), 2, H1 - H0);
-    const nose = (b: number, th: number): Pt[] => [P(A0 - 8, H1), P(A0 - 8, H1 - th), P(xn - b - th * 0.8, H1 - th), ...Array.from({ length: 9 }, (_, i) => { const a = -Math.PI / 2 + (i / 8) * (Math.PI / 2 + 0.35); return P(xn - b - th * 0.8 + th * 0.8 * Math.cos(a), H1 - th * 0.52 + th * 0.48 * Math.sin(a)); }), P(xn - b - 1, H1)];
+    const { xn, h, nose } = armAt(good, s, level);
     const arm: Shape[] = s > 0 ? (good ? [0] : [0, 7, 18, 34]).filter((b) => xn - b > A0 - 2).map((b, i) => poly(nose(b, h - (b ? 1.2 + 0.05 * b : 0)), good ? LIQUID : COOL[Math.max(0, Math.min(3, Math.round(1 + 2.4 * s)) - i)], good || i ? {} : { stroke: SKIN, w: 0.6 + 0.9 * s })) : [];
     return [
       ...flask(YM),

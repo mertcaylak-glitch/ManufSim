@@ -202,7 +202,7 @@ export function slushDrawing(c: CastCtx): CastDrawing {
         ]);
       }),
       txt(PX + 12, 216, `Skin x/R = ${fmt(Math.pow(fd, 1 / p.nChv) * 100, 3)} % at the pour-out`, 'start'),
-      txt(PX + 12, 230, `Shell ≈ ${fmt(c.out('shellV'), 3)} % of the solid volume`, 'start', 'note'),
+      ...(Number.isFinite(c.out('wall')) ? [txt(PX + 12, 230, `Wall ${fmt(c.out('wall'), 3)} mm, ${fmt(c.out('shellV'), 3)} % of the volume`, 'start', 'note')] : []),
     ]),
   ];
   return {
@@ -298,7 +298,9 @@ export function centrifugalDrawing(c: CastCtx): CastDrawing {
     lead(P(xL + Lp * 0.82, yc + Rp + t + 10), P(xL + Lp * 0.82 + 24, yc + Rp + t + 32), 'Drive rollers', 'start'),
     txt(E.x, E.y - Re - te - 30, 'End view', 'middle', 'title'),
     dim(P(xL - 6, yc + Rp + t + 46), P(xR + 6, yc + Rp + t + 46), 0.1, `L = ${fmt(tube.L, 3)} mm`),
-    ...(Re - rie > 3 ? [lead(P(E.x + rie * 0.7, E.y - rie * 0.7), P(E.x + Re + te + 4, E.y - Re - te - 6), `bore Ø${fmt((2 * ri) / k, 3)}`, 'start')] : []),
+    ...(Re - rie > 3
+      ? [rie > 34 ? txt(E.x, E.y - 8, `bore Ø${fmt((2 * ri) / k, 3)}`, 'middle') : lead(P(E.x - rie * 0.7, E.y + rie * 0.7), P(E.x - Re - te - 6, E.y + Re + te + 6), `bore Ø${fmt((2 * ri) / k, 3)}`, 'end')]
+      : []),
   );
   // panels: pressure from the spinning melt, G factor
   const rho = p.density;
@@ -408,7 +410,7 @@ export function continuousDrawing(c: CastCtx): CastDrawing {
     const a = side(Math.min(sHead - 30, 700), half + 30);
     const b = side(Math.min(sHead, 730), half + 30);
     const flat = Math.abs(b.y - a.y) < 8;
-    return [vec(a, b, 'velocity', undefined, 1.6), txt(flat ? a.x - 6 : Math.max(82, a.x - 10), flat ? a.y + 4 : a.y + 20, `v_c = ${fmt(p.vc ?? 1, 3)} m/min`, 'end')];
+    return [vec(a, b, 'velocity', undefined, 1.6), flat ? txt(a.x - 6, a.y + 4, `v_c = ${fmt(p.vc ?? 1, 3)} m/min`, 'end') : txt(Math.max(6, b.x - 90), b.y + 16, `v_c = ${fmt(p.vc ?? 1, 3)} m/min`, 'start')];
   };
   // torch
   const active = cuts.find((q) => q.cutting);
@@ -422,7 +424,7 @@ export function continuousDrawing(c: CastCtx): CastDrawing {
     lead(P(mx + half + 7, yMen + 34), P(mx + half + 28, yMen + 18), 'Water-cooled', 'start'),
     txt(mx + half + 32, yMen + 36, 'Cu mould', 'start'),
     lead(P(mx + 48, 44), P(mx + 84, 32), 'Tundish', 'start'),
-    lead(side(Math.min(sPool - 20, 250), 0), P(250, 236), `Liquid pool, L_met = ${fmt(strand.Lmet, 3)} m`, 'start'),
+    ...(sPool > 200 ? [lead(side(Math.min(sPool - 20, 250), 0), P(250, 236), `Liquid pool, L_met = ${fmt(strand.Lmet, 3)} m`, 'start')] : []),
     lead(side(186, -half - 10), P(mx + half + 28, yMen + 92), 'Spray cooling', 'start'),
     lead(P(xt + 3, path.c.y + 150 - half - 40), P(xt + 20, path.c.y + 150 - half - 58), 'Torch', 'start'),
     ...castingSpeed(),

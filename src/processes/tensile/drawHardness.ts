@@ -82,24 +82,25 @@ export function brinellDrawing(q: BrinellData, progress: number, o: TestDrawOpts
   // measuring microscope
   const px = 440;
   const seen = f.phase === 'unload' && progress > 0.84;
-  const mm = Math.min(150 / (1.7 * q.d), 60);
-  const c = P(px + 92, 98);
+  const mm = Math.min(144 / (1.7 * q.d), 60);
+  const Rm = 70;
+  const c = P(px + 92, 110);
   const plan: Shape[] = [];
   if (seen) {
     const r = (q.d / 2) * mm;
-    plan.push(circ(c, 74, 'frame', { stroke: 'edge', w: 2, op: 0.5 }), group([
-      clipTo(arcPts(c.x, c.y, 74, 0, TAU, 48), [
-        box(px, 20, 190, 160, o.work === 'hot' ? '#d9773a' : o.work),
+    plan.push(circ(c, Rm, 'frame', { stroke: 'edge', w: 2, op: 0.5 }), group([
+      clipTo(arcPts(c.x, c.y, Rm, 0, TAU, 48), [
+        box(px, 32, 190, 160, o.work === 'hot' ? '#d9773a' : o.work),
         circ(c, r * 1.16, undefined, { stroke: 'bg', w: 3, op: 0.35 }),
         circ(c, r, { g: 'rad', c: P(c.x - r * 0.25, c.y - r * 0.25), r: r * 1.15, stops: [[0, '#000', 0.12], [0.7, '#000', 0.38], [1, '#000', 0.62]] }, { stroke: 'edge', w: 1.2 }),
         line([P(c.x - 80, c.y), P(c.x + 80, c.y)], 'edge', 0.7),
-        ...Array.from({ length: 2 * Math.floor(74 / (mm * 0.1)) + 1 }, (_, i) => i - Math.floor(74 / (mm * 0.1))).filter((i) => mm * 0.1 > 2.2 || i % 5 === 0).map((i) => line([P(c.x + i * mm * 0.1, c.y - (i % 10 === 0 ? 9 : i % 5 === 0 ? 6 : 3.5)), P(c.x + i * mm * 0.1, c.y)], 'edge', 0.6)),
-        line([P(c.x - r, c.y - 66), P(c.x - r, c.y + 66)], 'force', 1.1),
-        line([P(c.x + r, c.y - 66), P(c.x + r, c.y + 66)], 'force', 1.1),
+        ...Array.from({ length: 2 * Math.floor(Rm / (mm * 0.1)) + 1 }, (_, i) => i - Math.floor(Rm / (mm * 0.1))).filter((i) => mm * 0.1 > 2.2 || i % 5 === 0).map((i) => line([P(c.x + i * mm * 0.1, c.y - (i % 10 === 0 ? 9 : i % 5 === 0 ? 6 : 3.5)), P(c.x + i * mm * 0.1, c.y)], 'edge', 0.6)),
+        line([P(c.x - r, c.y - 62), P(c.x - r, c.y + 62)], 'force', 1.1),
+        line([P(c.x + r, c.y - 62), P(c.x + r, c.y + 62)], 'force', 1.1),
       ]),
-      circ(c, 74, undefined, { stroke: 'edge', w: 2 }),
+      circ(c, Rm, undefined, { stroke: 'edge', w: 2 }),
     ], { op: clamp((progress - 0.84) / 0.04, 0.02, 1) }));
-  } else plan.push(circ(c, 74, 'frame', { stroke: 'edge', w: 2, op: 0.5 }), txt(c.x, c.y - 2, 'indentation hidden', 'middle', 'note'), txt(c.x, c.y + 12, 'under the ball', 'middle', 'note'));
+  } else plan.push(circ(c, Rm, 'frame', { stroke: 'edge', w: 2, op: 0.5 }), txt(c.x, c.y - 2, 'indentation hidden', 'middle', 'note'), txt(c.x, c.y + 12, 'under the ball', 'middle', 'note'));
   plan.push(
     txt(px + 180, 52, 'Diameter read after', 'start', 'note'),
     txt(px + 180, 65, 'unloading', 'start', 'note'),
@@ -119,8 +120,11 @@ export function brinellDrawing(q: BrinellData, progress: number, o: TestDrawOpts
   const vMax = Math.max(q.UTS, q.Ycw, q.Ytest) * 1.05;
   const bx = px + 12;
   const bw = 284;
-  const est: Shape[] = bars.flatMap(([name, v, c2], i) => [txt(bx, 331 + i * 23, name, 'start', 'note'), txt(bx + bw, 331 + i * 23, seen ? stress(v) : '…', 'end'), box(bx, 334 + i * 23, bw, 6, 'muted', { op: 0.18 }), ...(seen ? [box(bx, 334 + i * 23, Math.max(1, (bw * v) / vMax), 6, c2)] : [])]);
-  if (q.Ytest > 0 && seen) est.push(line([P(bx + (bw * q.Ytest) / vMax, 331), P(bx + (bw * q.Ytest) / vMax, 388)], 'force', 1.5, { dash: '4 2' }));
+  // the values stand clear of the dashed line of the measured strength
+  const xY = bx + (bw * q.Ytest) / vMax;
+  const xV = q.Ytest > 0 && xY > bx + bw - 52 ? xY - 5 : bx + bw;
+  const est: Shape[] = bars.flatMap(([name, v, c2], i) => [txt(bx, 331 + i * 23, name, 'start', 'note'), txt(xV, 331 + i * 23, seen ? stress(v) : '…', 'end'), box(bx, 334 + i * 23, bw, 6, 'muted', { op: 0.18 }), ...(seen ? [box(bx, 334 + i * 23, Math.max(1, (bw * v) / vMax), 6, c2)] : [])]);
+  if (q.Ytest > 0 && seen) est.push(line([P(xY, 331), P(xY, 388)], 'force', 1.5, { dash: '4 2' }));
   return {
     H: 406,
     shapes: [...g, ...scaleBar(398, 388, k, 80), ...inset(px, 12, 308, 174, 'Measuring microscope, plan view', plan), ...p2, ...inset(px, 300, 308, 96, q.Ytest > 0 ? `Strength estimates, dashed: measured Y = ${fmt(q.Ytest, 4)} MPa` : 'Strength estimates from the hardness', est)],

@@ -1,3 +1,10 @@
+/* The sign for "proportional to" is hardly readable in the system font of macOS: taken from the font of the formulas. */
+@font-face {
+  font-family: "Proportional Sign";
+  src: url("katex/dist/fonts/KaTeX_Main-Regular.woff2") format("woff2");
+  unicode-range: U+221D;
+}
+
 :root {
   color-scheme: light dark;
 
@@ -87,6 +94,8 @@
   --t-glue: #8a6a3a;
   --t-grid: rgb(39 51 69 / 0.055);
   --t-sheet: #fbfcfd;
+  /* notes in the drawing: they also stand on light metal, so they are lighter than --muted in the dark theme */
+  --t-note: var(--muted);
 
   --series-1: #2563eb;
   --series-2: #ea580c;
@@ -105,6 +114,7 @@
     --danger: var(--danger-dark);
     --ok: var(--ok-dark);
     --danger-bg: var(--danger-bg-dark);
+    --t-note: #c9d1dc;
     --series-1: #60a5fa;
     --series-2: #fb923c;
   }
@@ -121,6 +131,7 @@
     --danger: var(--danger-dark);
     --ok: var(--ok-dark);
     --danger-bg: var(--danger-bg-dark);
+    --t-note: #c9d1dc;
     --series-1: #60a5fa;
     --series-2: #fb923c;
   }
@@ -137,6 +148,7 @@
     --danger: var(--danger-light);
     --ok: var(--ok-light);
     --danger-bg: var(--danger-bg-light);
+    --t-note: var(--muted-light);
     --series-1: #2563eb;
     --series-2: #ea580c;
   }
@@ -208,7 +220,8 @@
   }
 
   accent-color: var(--accent);
-  font-family: -apple-system,
+  font-family: "Proportional Sign",
+  -apple-system,
   BlinkMacSystemFont,
   "Segoe UI",
   Roboto,
@@ -827,10 +840,30 @@ body {
     border-radius: 10px;
   }
 
+  /* a long name of an operation ends in "…" instead of running into the brand */
+  .drawer-trigger {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .drawer-trigger .icon {
+    flex: none;
+  }
+
+  .drawer-trigger span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .mobile-brand {
     font-weight: 700;
     font-size: 0.94rem;
     letter-spacing: -0.01em;
+  }
+
+  .bar-actions {
+    flex: none;
   }
 
   .drawer-backdrop {
@@ -1404,7 +1437,7 @@ body {
 }
 
 .tk-note {
-  fill: var(--muted);
+  fill: var(--t-note);
   font-size: 10px;
   font-weight: 450;
 }
@@ -1493,6 +1526,24 @@ body {
 .stages li.active .stage-name {
   color: var(--ink);
   font-weight: 600;
+}
+
+/* a phone has no room for all names: the running stage is named over the full width */
+@media (max-width: 599px) {
+  .stages {
+    position: relative;
+    padding-bottom: 19px;
+  }
+
+  .stage-name {
+    position: absolute;
+    inset-inline: 0;
+    opacity: 0;
+  }
+
+  .stages li.active .stage-name {
+    opacity: 1;
+  }
 }
 
 /* ── data strip ── */
@@ -1638,7 +1689,7 @@ body {
 
 .charts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 10px;
   margin-top: 12px;
 }
@@ -1796,6 +1847,7 @@ body {
 
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   border-bottom: 1px solid var(--border);
   padding-bottom: 8px;
@@ -1804,6 +1856,7 @@ body {
 
 .tabs button {
   padding: 5px 11px;
+  white-space: nowrap;
   border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
@@ -1819,9 +1872,11 @@ body {
   border-color: var(--border);
 }
 
+/* the steps carry their numbers in the titles */
 .steps {
   margin: 0;
-  padding-left: 18px;
+  padding-left: 0;
+  list-style: none;
   display: flex;
   flex-direction: column;
   gap: 10px;

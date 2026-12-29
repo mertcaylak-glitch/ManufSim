@@ -412,6 +412,6 @@ export function rollingSolid(p: RollingParams, sol: RollingSolution, progress: n
     view: `${o.cutaway && !b.uncut ? '3D cutaway' : '3D view'}, ${name}`,
     scale: [flat.scale, note].filter(Boolean).join(', '),
     strainMax: rt === 'thread' ? undefined : eMax,
-    strainNote: rt === 'shape' ? `True strain ε = ln(A₀/A₁) = ${fmt(Math.log(shapeScene(p).lambda), 3)} at the exit` : rt === 'piercing' ? `True strain ε = ln(A₀/A₁) = ${fmt(Math.log(piercingScene(p).lambda), 3)} at the exit` : `True strain, ε = ln(h₀/h_f) = ${fmt(sol.eps, 3)} for the pass`,
+    strainNote: flat.strainNote,
   };
 }

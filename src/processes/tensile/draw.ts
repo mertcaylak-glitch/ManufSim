@@ -7,7 +7,7 @@ import { fmt } from '../../core/format';
 import { arcPts, type Pt } from '../../core/geometry2d';
 import { clamp, lerp, linspace } from '../../core/numeric';
 import { rect, type Fill, type Shape } from '../../core/shapes';
-import { P, TAU, axis, box, circ, clipTo, dim, inset, lead, line, poly, scaleBar, txt, vec } from '../../core/tech';
+import { P, TAU, axis, box, circ, clipTo, dim, inset, labelWidth, lead, line, poly, scaleBar, txt, vec } from '../../core/tech';
 import { ENG, TRUE, cross, dot, eCol, force, logTicks, plot, stress, trace, turned, type TestDrawOpts, type TestDrawing } from './plot';
 import { barOutline, barrelRadius, compressionFrame, compressionPlanes, neckState, neckStress, readingFrame, scribedRings, tensionFrame, torsionFrame, type TensionFrame } from './scene';
 
@@ -147,7 +147,7 @@ function neckPanel(x: number, y: number, w: number, h: number, f: TensionFrame, 
       ...(f.delta > 0.01 && w > 300 ? [txt(xt, c + 34, `neck a/R = ${fmt(a / R, 2)}`, 'end', 'note')] : []),
     );
   }
-  out.push(axis(P(x + 4, c), P(right + 12, c)));
+  out.push(axis(P(x + 4, c), P(right + (w > 300 ? 12 : 1), c)));
   return inset(x, y, w, h, w > 300 ? 'Smallest section, magnified, axial stress σ over the radius' : 'Smallest section, axial stress σ', out);
 }
 
@@ -370,7 +370,7 @@ export function readingDrawing(d: ReadingData, progress: number, o: TestDrawOpts
   const load: [number, number][] = es.map((e) => [e, S(e)]);
   panels.push(
     ...plot(xs, 202, wA, 190, loaded ? 'Engineering stress S = P/A₀' : 'Load–extension path (shape only)', { x: [0, e1 * 1.14], y: [0, (loaded ? Math.max(Sr, d.Y) : 1) * 1.28], xl: d.lKnown ? 'e = Δl/l₀' : plastic ? 'e (not measured)' : 'e = S/E', yl: loaded ? 'MPa' : 'P', ...(d.lKnown || !plastic ? {} : { xt: [] }), ...(loaded ? {} : { yt: [] }) }, (to) => [
-      ...(loaded ? [line([to(0, d.Y), to(e1 * 1.14, d.Y)], 'ink', 0.8, { dash: '4 3', op: 0.6 }), txt(to(e1 * 1.13, 0).x, to(0, d.Y).y + 12, `Y = ${stress(d.Y)}`, 'end', 'note')] : []),
+      ...(loaded ? [line([to(0, d.Y), to(e1 * 1.14, d.Y)], 'ink', 0.8, { dash: '4 3', op: 0.6 }), txt(to(e1 * 0.16, 0).x, to(0, d.Y).y + 12, `Y = ${stress(d.Y)}`, 'start', 'note')] : []),
       ...trace(to, load, phase === 'load' ? load.findIndex((q) => q[0] >= e1 * up - 1e-12) / (load.length - 1) : 1, ENG),
       ...(loaded && down > 0 ? [line([to(e1, Sr), to(eNow, now)], 'force', 2)] : []),
       ...(loaded ? [txt(to(e1, 0).x, to(0, Sr).y - 9, `S = ${stress(Sr)}`, 'end', 'title')] : []),
@@ -493,13 +493,15 @@ export function rawDrawing(d: RawData, progress: number, o: TestDrawOpts): TestD
   const knee = linspace(0, 1.06, 60).map((s): [number, number] => [((s * Y) / E + 0.002 * s ** 14) * 100, s * Y]);
   const xk = Math.max(eY * 1.35, knee[59][0] / 100) * 100;
   const iNow = knee.filter((q) => q[0] <= f.e * 100).length;
+  const eText = `E = ${fmt(d.E, 3)} GPa`;
   const el = plot(282, 202, 222, 190, 'Elastic range, 0.2 % offset', { x: [0, xk], y: [0, Y * 1.3], xl: 'e (%)', yl: 'MPa' }, (to) => [
     ...trace(to, knee, f.e <= 0 ? 0 : (iNow - 1) / 59, ENG),
     line([to(0.2, 0), to(eY * 100, Y), to(Math.min(xk, eY * 100 + ((Y * 0.16) / E) * 100), Y * 1.16)], 'ink', 0.9, { dash: '4 3' }),
     circ(to(eY * 100, Y), 3, 'bg', { stroke: 'ink', w: 1.3 }),
     circ(to((d.dlel / d.l0) * 100, d.Pel / A0), 3, 'bg', { stroke: 'ink', w: 1.3 }),
     txt(to(eY * 100, Y).x - 8, to(0, Y).y - 8, `Y = ${stress(Y)}`, 'end', 'title'),
-    txt(to((d.dlel / d.l0) * 100, d.Pel / A0).x + 8, to(0, d.Pel / A0).y + 12, `E = ${fmt(d.E, 3)} GPa`, 'start', 'title'),
+    // between the elastic line and its parallel, or to the right of both when they stand too close
+    to(0.2, 0).x - to(0, 0).x > labelWidth(eText) + 20 ? txt(to((d.dlel / d.l0) * 100, d.Pel / A0).x + 8, to(0, d.Pel / A0).y + 12, eText, 'start', 'title') : txt(to(0.2 + (Y / E) * 45, 0).x + 8, to(0, Y * 0.45).y + 4, eText, 'start', 'title'),
     txt(to(0.2, 0).x + 7, to(0, 0).y - 7, '0.2 %', 'start', 'note'),
   ]);
   const eF = 2 * Math.log(d.d0 / d.df);

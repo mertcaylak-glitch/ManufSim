@@ -82,7 +82,7 @@ export const MATERIAL_PROP_META: Record<
   n: { label: 'Strain-hardening exponent', symbol: 'n', unit: '', min: 0, max: 1 },
   Y: { label: 'Yield strength', symbol: 'Y', unit: 'MPa', min: 1, max: 5000 },
   UTS: { label: 'Tensile strength', symbol: '\\text{UTS}', unit: 'MPa', min: 1, max: 5000 },
-  E: { label: 'Elastic modulus', symbol: 'E', unit: 'GPa', min: 1, max: 1000 },
+  E: { label: 'Elastic modulus', symbol: 'E', unit: 'GPa', min: 0.01, max: 1000 },
   nu: { label: "Poisson's ratio", symbol: '\\nu', unit: '', min: 0, max: 0.5 },
   density: { label: 'Density', symbol: '\\rho', unit: 'kg/m³', min: 100, max: 25000 },
   Tm: { label: 'Melting temperature', symbol: 'T_m', unit: '°C', min: 0, max: 4000 },

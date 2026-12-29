@@ -109,7 +109,7 @@ describe('thread rolling', () => {
 
 describe('rotary tube piercing', () => {
   it('billet volume consumed = tube volume produced; tube moves λ× faster', () => {
-    const p = params({ rollType: 'piercing', hf: 5 });
+    const p = params({ rollType: 'piercing', tShell: 5 });
     const sc = piercingScene(p);
     const v = (pr: number) => revolvedVolumeY(piercingHalfSection(piercingFrame(sc, pr)), VIEW.cy);
     expect(v(1) / v(0)).toBeCloseTo(1, 6);

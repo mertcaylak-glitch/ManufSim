@@ -246,6 +246,13 @@ const CMP_LABEL: Record<DrawModel, string> = {
   efficiency: 'Redundant \\% of ideal, friction \\% of total',
 };
 
+/** What the tool in the bore changes; the formulas do not contain it. */
+const INNER_TOOL: Record<string, string> = {
+  tube_fixed_plug: 'The plug stands still and rubs on the bore, so the real drawing stress is somewhat higher.',
+  tube_floating_plug: 'The plug finds its own place in the die and rubs on the bore less than a fixed one.',
+  tube_moving_mandrel: 'The mandrel runs along with the tube and helps to pull it, so the real drawing stress is somewhat lower.',
+};
+
 const usesDie = (v: Values) => ['slab', 'redundant_unit', 'redundant_kalp'].includes(str(v, 'model'));
 const tubeSel = (v: Values) => isTube(str(v, 'drawType') as DrawProcessType);
 const tandemSel = (v: Values) => str(v, 'drawType') === 'wire_tandem';
@@ -464,7 +471,7 @@ function stressTex(p: DrawParams, s: DrawSolution, model: DrawModel): string {
       const c0 = model === 'redundant_kalp' ? '0.88' : '1';
       return (
         `h = ${isTube(p.drawType) ? '\\frac{t_0 + t_f}{2}' : '\\frac{D_0 + D_f}{2}'} = ${texQ(s.h, 'mm')}, \\qquad L = ${isTube(p.drawType) ? '\\frac{\\max[(D_0 - D_f)/2,\\; t_0 - t_f]}{\\sin\\alpha}' : '\\frac{D_0 - D_f}{2\\sin\\alpha}'} = ${texQ(s.L, 'mm')}, \\qquad \\alpha = ${texNum(a)}\\,\\text{rad}\\\\` +
-        `\\Phi = ${c0} + 0.12\\frac{h}{L} = ${c0} + 0.12\\times ${texNum(s.h / s.L)} = ${texNum(s.Phi)}${s.phiClamped ? '\\;(\\Phi \\ge 1)' : ''}\\\\` +
+        `\\Phi = ${c0} + 0.12\\frac{h}{L} = ${c0} + 0.12\\times ${texNum(s.h / s.L)} = ${s.phiClamped ? `${texNum(Number(c0) + (0.12 * s.h) / s.L)} \\implies \\Phi = 1` : texNum(s.Phi)}\\\\` +
         `\\sigma_d = \\Phi\\bar{Y}\\left(1 + \\frac{\\mu}{\\alpha}\\right)\\ln\\frac{A_0}{A_f} = ${texNum(s.Phi)}\\times ${texNum(s.Ybar)}\\,(1 + ${texNum(p.mu / a)})\\times ${texNum(s.eps)} = ${texQ(s.sigmaD, 'MPa')}`
       );
     }
@@ -525,7 +532,10 @@ function compute(v: Values, m: Material): ComputeResult {
     title: '4. Drawing force, power & die pressure at the exit',
     tex:
       `F = \\sigma_d A_f = ${texNum(sol.sigmaD)}\\times ${texNum(sol.Af)} = ${texScaled(Fscaled)}, \\qquad P = F v = ${texScaled(Pscaled)}\\\\` +
-      `p_{\\text{exit}} = Y_f - \\sigma_d = ${texNum(sol.YfExit)} - ${texNum(sol.sigmaD)} = ${texQ(sol.pDieExit, 'MPa')}`,
+      (sol.sigmaD < sol.YfExit
+        ? `p_{\\text{exit}} = Y_f - \\sigma_d = ${texNum(sol.YfExit)} - ${texNum(sol.sigmaD)} = ${texQ(sol.pDieExit, 'MPa')}`
+        : `\\sigma_d = ${texQ(sol.sigmaD, 'MPa')} \\ge Y_f = ${texQ(sol.YfExit, 'MPa')}`),
+    note: sol.sigmaD < sol.YfExit ? undefined : 'The drawn part yields at the exit: this pass is not possible, and p_exit = Y_f − σ_d has no meaning.',
   });
 
   // Comparison of formulations
@@ -558,7 +568,7 @@ function compute(v: Values, m: Material): ComputeResult {
     { key: 'P', label: 'Drawing power', symbol: 'P', value: Pscaled.value, unit: Pscaled.unit, primary: true },
     { key: 'Yf', label: 'Flow stress of drawn product', symbol: 'Y_f', value: sol.YfExit, unit: 'MPa' },
     { key: 'ratio', label: 'Drawing stress / flow stress', symbol: '\\sigma_d/Y_f', value: ratio * 100, unit: '%' },
-    { key: 'pExit', label: 'Die pressure at exit', symbol: 'p_{\\text{exit}}', value: sol.pDieExit, unit: 'MPa' },
+    ...(ratio < 1 ? [{ key: 'pExit', label: 'Die pressure at exit', symbol: 'p_{\\text{exit}}', value: sol.pDieExit, unit: 'MPa' }] : []),
     { key: 'rmax', label: 'Max reduction per pass (ideal)', symbol: 'r_{\\max}', value: nRmax * 100, unit: '%' },
   ];
 
@@ -624,6 +634,8 @@ function compute(v: Values, m: Material): ComputeResult {
       level: 'info',
       message: 'Tube drawing: the rod formulas are applied to the annular areas (Φ uses the mean wall thickness). Treat the result as an estimate.',
     });
+    const inside = INNER_TOOL[p.drawType ?? ''];
+    if (inside) warnings.push({ level: 'info', message: inside });
   }
 
   return { ok: true, outputs, steps, warnings };
@@ -723,6 +735,9 @@ export const drawingModule: ProcessModule = {
   inputs,
   materialProps: ['K', 'n'],
   defaultMaterial: 'ss304',
+  starts: {
+    tube_sinking: { values: { t0: 1.5, tf: 1.5 } }, // nothing inside, so the wall stays as it is
+  },
   compute,
   duration: () => 10,
   charts,

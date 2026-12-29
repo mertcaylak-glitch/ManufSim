@@ -9,11 +9,12 @@ import type {
 } from '../../core/types';
 import { texNum, texQ } from '../../core/format';
 import { linspace } from '../../core/numeric';
-import { num, str } from '../../core/values';
+import { num, str, usesMaterial } from '../../core/values';
 import type { Material } from '../../materials/materials';
 import { Hud, Sheet, StageStrip } from '../../components/svg/SceneView';
 import { W, nontradDrawing } from './draw';
 import { ntProbe, ntValues, type NonTradQualMode } from './scene';
+import { nontradSolid } from './solid';
 import { tr } from '../../i18n';
 
 /**
@@ -22,9 +23,9 @@ import { tr } from '../../i18n';
 
 type NonTradMode = 'edm' | 'wire_edm' | 'ecm' | 'ecg' | 'cm' | 'wjm' | NonTradQualMode;
 
-const isElec = (v: Values) => ['edm', 'wire_edm', 'ecm', 'ecg'].includes(str(v, 'mode'));
+const isElec = (v: Values) => ['edm', 'ecm', 'ecg'].includes(str(v, 'mode'));
 const isEcmLike = (v: Values) => ['ecm', 'ecg'].includes(str(v, 'mode'));
-const isVol = (v: Values) => ['edm', 'wire_edm', 'ecm', 'ecg'].includes(str(v, 'mode'));
+const isWire = (v: Values) => str(v, 'mode') === 'wire_edm';
 const isCm = (v: Values) => str(v, 'mode') === 'cm';
 const isWjm = (v: Values) => str(v, 'mode') === 'wjm';
 
@@ -106,7 +107,12 @@ const inputs: InputField[] = [
     help: 'Typical ECM ≈ 2.0–2.2 mm³/(A·min); ECG ≈ 1.5 mm³/(A·min) (1500 mm³/min per 1000 A).',
     showIf: isEcmLike,
   },
-  { key: 'Vcavity', label: 'Volume to remove', symbol: 'V', unit: 'mm³', group: 'Electrical / Thermal Parameters', kind: 'number', min: 10, max: 1e6, default: 5000, showIf: isVol },
+  { key: 'Vcavity', label: 'Volume to remove', symbol: 'V', unit: 'mm³', group: 'Electrical / Thermal Parameters', kind: 'number', min: 10, max: 1e6, default: 5000, showIf: isElec },
+  { key: 'vWire', label: 'Feed rate of the wire into the work', symbol: 'V_f', unit: 'mm/min', group: 'Wire-EDM Parameters', kind: 'number', min: 0.05, max: 30, default: 3, help: 'Falls with the thickness of the work: about 100–300 mm² of cut surface per minute in steel.', showIf: isWire },
+  { key: 'hWire', label: 'Workpiece thickness', symbol: 'h', unit: 'mm', group: 'Wire-EDM Parameters', kind: 'number', min: 0.5, max: 500, default: 50, showIf: isWire },
+  { key: 'dWire', label: 'Wire diameter', symbol: 'd_w', unit: 'mm', group: 'Wire-EDM Parameters', kind: 'number', min: 0.02, max: 0.5, default: 0.25, showIf: isWire },
+  { key: 'sWire', label: 'Spark gap on each side', symbol: 's', unit: 'mm', group: 'Wire-EDM Parameters', kind: 'number', min: 0.005, max: 0.1, default: 0.025, showIf: isWire },
+  { key: 'LWire', label: 'Length of the contour', symbol: 'L', unit: 'mm', group: 'Wire-EDM Parameters', kind: 'number', min: 1, max: 20000, default: 300, showIf: isWire },
   { key: 'dEtch', label: 'Depth of chemical cut', symbol: 'd', unit: 'mm', group: 'Chemical Machining Parameters', kind: 'number', min: 0.05, max: 12, default: 2.5, help: 'Shallow removal up to 12 mm.', showIf: isCm },
   { key: 'rEtch', label: 'Etch (penetration) rate', symbol: 'r_e', unit: 'mm/min', group: 'Chemical Machining Parameters', kind: 'number', min: 0.005, max: 0.5, default: 0.05, help: 'Typical: 0.025–0.1 mm/min.', showIf: isCm },
   { key: 'etchFactor', label: 'Undercut / etch factor (u / d)', symbol: 'E_f', group: 'Chemical Machining Parameters', kind: 'number', min: 0.2, max: 2, default: 1, help: 'Undercut = E_f · d beneath maskant edges (typically ≈ 1).', showIf: isCm },
@@ -120,7 +126,36 @@ function compute(v: Values, m: Material): ComputeResult {
   const mode = str(v, 'mode') as NonTradMode;
   const steps: Step[] = [];
 
-  if (mode === 'edm' || mode === 'wire_edm') {
+  if (mode === 'wire_edm') {
+    const { Vf, h, dw, s, b, L, MRR, t } = ntValues(v, m);
+    steps.push({
+      title: '1. Width of the kerf',
+      tex: `b = d_w + 2s = ${texNum(dw)} + 2(${texNum(s)}) = ${texQ(b, 'mm')}`,
+      note: 'The sparks cut the kerf a little wider than the wire.',
+    });
+    steps.push({
+      title: '2. Material removal rate',
+      tex: `\\text{MRR} = V_f\\,h\\,b = ${texNum(Vf)}\\times ${texNum(h)}\\times ${texNum(b)} = ${texQ(MRR, 'mm^3/min')}`,
+      note: 'The feed rate depends on the power of the sparks, the work material and its thickness. Here it is an input.',
+    });
+    steps.push({
+      title: '3. Cutting time',
+      tex: `t = \\frac{L}{V_f} = \\frac{${texNum(L)}}{${texNum(Vf)}} = ${texQ(t, 'min')}`,
+    });
+    return {
+      ok: true,
+      outputs: [
+        { key: 'b', label: 'Kerf width', symbol: 'b', value: b, unit: 'mm', primary: true },
+        { key: 'mrr', label: 'EDM removal rate', symbol: '\\text{MRR}', value: MRR, unit: 'mm³/min', primary: true },
+        { key: 't', label: 'Cutting time', symbol: 't', value: t, unit: 'min', primary: true },
+        { key: 'area', label: 'Cut surface per minute', symbol: 'V_f h', value: Vf * h, unit: 'mm²/min' },
+      ],
+      steps,
+      warnings: [{ level: 'info', message: 'The wire does not touch the workpiece: sparks jump across the gap.' }],
+    };
+  }
+
+  if (mode === 'edm') {
     const I = num(v, 'Icur');
     const Tm = m.Tm;
     const Vcav = num(v, 'Vcavity');
@@ -141,7 +176,7 @@ function compute(v: Values, m: Material): ComputeResult {
         { key: 't', label: 'Cutting time', symbol: 't', value: tMin, unit: 'min', primary: true },
       ],
       steps,
-      warnings: [{ level: 'info', message: 'Empirical EDM relation (Groover / Kalpakjian); no physical contact between electrode/wire and workpiece.' }],
+      warnings: [{ level: 'info', message: 'Empirical EDM relation (Groover / Kalpakjian); the electrode does not touch the workpiece.' }],
     };
   }
 
@@ -149,12 +184,11 @@ function compute(v: Values, m: Material): ComputeResult {
     const I = num(v, 'Icur');
     const Cecm = num(v, 'C_ecm');
     const Vcav = num(v, 'Vcavity');
-    const rate = mode === 'ecg' ? Math.min(Cecm, 1.5) : Cecm;
-    const MRR = rate * I;
+    const MRR = Cecm * I;
     const tMin = Vcav / MRR;
     steps.push({
       title: mode === 'ecg' ? '1. Electrochemical grinding removal rate (~90% anodic dissolution)' : '1. ECM Faraday anodic dissolution rate',
-      tex: `\\text{MRR} = C\\,I = ${texNum(rate)}\\times ${texNum(I)} = ${texQ(MRR, 'mm^3/min')}`,
+      tex: `\\text{MRR} = C\\,I = ${texNum(Cecm)}\\times ${texNum(I)} = ${texQ(MRR, 'mm^3/min')}`,
       note: mode === 'ecg' ? 'ECG typically removes ~1500 mm³/min per 1000 A (1.5 mm³/(A·min)).' : 'Zero tool wear, no thermal damage.',
     });
     steps.push({
@@ -233,20 +267,30 @@ function compute(v: Values, m: Material): ComputeResult {
 
 function charts(v: Values, m: Material): ChartSpec[] {
   const mode = str(v, 'mode') as NonTradMode;
-  if (mode === 'edm' || mode === 'wire_edm' || mode === 'ecm' || mode === 'ecg') {
-    const Tm = m.Tm;
-    const Cecm = num(v, 'C_ecm');
-    const Is = linspace(5, Math.max(100, num(v, 'Icur') * 2), 45);
+  if (isElec(v)) {
+    const I = num(v, 'Icur');
+    const perAmpere = mode === 'edm' ? 4e4 * Math.pow(m.Tm, -1.23) : num(v, 'C_ecm');
     return [
       {
         id: 'nontrad-mrr',
-        title: 'Material Removal Rate vs. Current I (EDM vs. ECM)',
+        title: 'Material Removal Rate vs. Current I',
         xLabel: 'Current I (A)',
         yLabel: 'MRR (mm³/min)',
-        series: [
-          { label: 'EDM MRR', points: Is.map((i) => [i, 4e4 * i * Math.pow(Tm, -1.23)]) },
-          { label: 'ECM MRR', points: Is.map((i) => [i, Cecm * i]), dashed: true },
-        ],
+        series: [{ label: 'MRR(I)', points: linspace(0, Math.max(100, I * 2), 45).map((i) => [i, perAmpere * i]) }],
+        marker: [I, perAmpere * I],
+      },
+    ];
+  }
+  if (mode === 'wire_edm') {
+    const { Vf, h, b, MRR } = ntValues(v, m);
+    return [
+      {
+        id: 'nontrad-wire',
+        title: 'Material Removal Rate vs. Feed Rate of the Wire',
+        xLabel: 'Feed rate V_f (mm/min)',
+        yLabel: 'MRR (mm³/min)',
+        series: [{ label: 'MRR = V_f h b', points: linspace(0, Math.max(5, Vf * 1.6), 45).map((q) => [q, q * h * b]) }],
+        marker: [Vf, MRR],
       },
     ];
   }
@@ -260,7 +304,7 @@ function NonTradView({ values, material, progress, result }: ViewProps) {
   const d = nontradDrawing(g, progress);
   return (
     <div className="proc-view">
-      <Sheet W={W} H={d.H} view={d.view} scale={d.scale} pal={material.palette} shapes={d.shapes} label={`${g.mode.replace(/_/g, ' ')} of ${material.name}`} />
+      <Sheet W={W} H={d.H} view={d.view} scale={d.scale} pal={material.palette} shapes={d.shapes} label={`${g.mode.replace(/_/g, ' ')}${usesMaterial(nontradModule, values) ? ` of ${material.name}` : ''}`} />
       {d.stages && <StageStrip stages={d.stages} progress={progress} />}
       <Hud items={d.hud} />
     </div>
@@ -276,15 +320,19 @@ export const nontradModule: ProcessModule = {
     'All 11 advanced machining processes: die-sinking & wire EDM, ECM, ECG, chemical milling/blanking, ' +
     'water-jet (WJM), plus animated ultrasonic (USM), laser-beam (LBM), electron-beam (EBM), abrasive water-jet (AWJM) and abrasive-jet (AJM).',
   inputs,
-  materialProps: (v) => (['edm', 'wire_edm'].includes(str(v, 'mode')) ? ['Tm'] : []),
+  materialProps: (v) => (str(v, 'mode') === 'edm' ? ['Tm'] : []),
   defaultMaterial: 'steel4135',
+  starts: {
+    ecm: { values: { Icur: 500 } },
+    ecg: { values: { Icur: 200, C_ecm: 1.5 } },
+  },
   compute,
   duration: () => 8,
   charts,
   frame: (v, m, progress) => ntProbe(v, m, progress),
+  solid: (v, m, progress, o) => nontradSolid(ntValues(v, m), progress, o),
   practice: (op) => {
     if (['usm', 'lbm', 'ebm', 'awjm', 'ajm'].includes(op)) return false;
-    if (op === 'ecg') return { silent: ['C_ecm'], still: ['C_ecm'], facts: [{ label: 'Electrochemical removal constant', symbol: 'C', value: 1.5, unit: 'mm³/(A·min)' }] };
     if (op === 'wjm') return { facts: [{ label: 'Density of water', symbol: '\\rho_w', value: 1000, unit: 'kg/m³', for: ['vj'] }] };
     return {};
   },

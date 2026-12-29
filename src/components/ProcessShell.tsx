@@ -1,13 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { CATEGORY_LABELS, type ComputeResult, type ProcessModule, type Values } from "../core/types";
-import { defaultValues, isVisible } from "../core/values";
-import { loadJSON, loadModuleState, saveJSON, type ModuleState } from "../core/persist";
-import { buildShareHash, buildShareUrl, type SharedView } from "../core/shareUrl";
+import { isVisible, materialGroups, startMaterial, startValues, usesMaterial } from "../core/values";
+import { caseOf, loadChanges, loadJSON, saveChanges, saveJSON, withCase, type ModuleChanges, type ModuleState } from "../core/persist";
+import { buildShareHash, buildShareUrl, dropHash, type SharedView } from "../core/shareUrl";
 import { extentPoints } from "../core/solidView";
 import { ruleOf } from "../core/practice";
 import {
   getMaterial,
-  METAL_GROUPS,
   type Material,
   type MaterialPropKey,
 } from "../materials/materials";
@@ -104,7 +103,7 @@ function Solid({
   }, [mod, values]);
   return (
     <Suspense fallback={<div className="view-empty">{tr("Loading 3D viewport…")}</div>}>
-      <LazySolidView sceneKey={sceneKey} scene={scene} extent={extent} material={material} progress={progress} strain={strain} cutaway={cutaway} {...rest} />
+      <LazySolidView sceneKey={sceneKey} scene={scene} extent={extent} material={material} named={usesMaterial(mod, values)} progress={progress} strain={strain} cutaway={cutaway} {...rest} />
     </Suspense>
   );
 }
@@ -120,17 +119,22 @@ export function ProcessShell({
   initialShared?: { state: ModuleState; view?: ViewMode };
 }) {
   setScope(mod.id);
-  const defaultMaterial = mod.defaultMaterial ?? "al1100o";
-  const [initial] = useState(() =>
-    initialShared?.state ?? loadModuleState(mod.id, mod.inputs, defaultMaterial),
-  );
-  const [inputs, setInputs] = useState<Values>(initial.values);
   const opField = operationField(mod);
-  const values = useMemo<Values>(() => (op === undefined ? inputs : { ...inputs, [opField.key]: op }), [inputs, op, opField.key]);
-  const [materialId, setMaterialId] = useState(initial.materialId);
-  const [overrides, setOverrides] = useState<Partial<Material>>(
-    initial.overrides,
-  );
+  const [changes, setChanges] = useState<ModuleChanges>(() => {
+    const saved = loadChanges(mod);
+    return initialShared ? withCase(mod, String(initialShared.state.values[opField.key]), saved, initialShared.state) : saved;
+  });
+  const shownOp = op ?? changes.op;
+  // every operation opens with values that suit it; what the user changes stays
+  const state = useMemo<ModuleState>(() => caseOf(mod, shownOp, changes), [mod, shownOp, changes]);
+  const { values, materialId, overrides } = state;
+  const edit = (next: (s: ModuleState) => Partial<ModuleState>) => {
+    dropHash();
+    setChanges((old) => {
+      const s = caseOf(mod, shownOp, old);
+      return withCase(mod, shownOp, old, { ...s, ...next(s) });
+    });
+  };
   const [viewMode, setViewModeState] = useState<ViewMode>(() => {
     if (initialShared?.view === "film" && mod.film) return "film";
     if (initialShared?.view === "3d" && mod.solid) return "3d";
@@ -167,16 +171,13 @@ export function ProcessShell({
 
   // Remember the inputs of every module across tab switches and app restarts.
   useEffect(() => {
-    saveJSON(`module:${mod.id}`, { values, materialId, overrides });
-  }, [mod.id, values, materialId, overrides]);
+    saveChanges(mod, { ...changes, op: shownOp });
+  }, [mod, shownOp, changes]);
 
-  const allowedGroups = mod.allowedMaterialGroups ?? METAL_GROUPS;
-  const activeMaterialId = allowedGroups.includes(getMaterial(materialId).group)
-    ? materialId
-    : defaultMaterial;
+  const allowedGroups = materialGroups(mod, shownOp);
   const material = useMemo(
-    () => ({ ...getMaterial(activeMaterialId), ...overrides }),
-    [activeMaterialId, overrides],
+    () => ({ ...getMaterial(materialId), ...overrides }),
+    [materialId, overrides],
   );
   const matProps: MaterialPropKey[] =
     typeof mod.materialProps === "function"
@@ -215,17 +216,12 @@ export function ProcessShell({
 
   // galleries have nothing to enter: no input column
   const fields = mod.inputs.filter((f) => f !== opField);
-  const hasInputs = matProps.length > 0 || fields.some((f) => isVisible(f, values));
+  const hasMaterial = usesMaterial(mod, values);
+  const hasInputs = hasMaterial || fields.some((f) => isVisible(f, values));
 
   // exercises only where there is a formula; a tab that is missing here leaves the solution open
   const canPractice = ruleOf(mod, String(values[opField.key])) !== false;
   const shownTab: DetailTab = (tab === "charts" && charts.length === 0) || (tab === "practice" && !canPractice) ? "steps" : tab;
-
-  const currentModuleState = (): ModuleState => ({
-    values,
-    materialId: activeMaterialId,
-    overrides,
-  });
 
   return (
     <div className={hasInputs ? "shell" : "shell no-inputs"}>
@@ -236,34 +232,27 @@ export function ProcessShell({
             <SideToggle name="Inputs" side="left" collapsed={inputsAway} controls="inputs-body" onToggle={toggleInputs} />
           </div>
           <form id="inputs-body" className="side-body" onSubmit={(e) => e.preventDefault()} noValidate>
-            {matProps.length > 0 && (
+            {hasMaterial && (
               <MaterialPicker
                 modId={mod.id}
-                materialId={activeMaterialId}
+                materialId={materialId}
                 material={material}
                 props={matProps}
                 allowedGroups={allowedGroups}
-                onSelect={(id) => {
-                  setMaterialId(id);
-                  setOverrides({});
-                }}
-                onOverride={(k, v) => setOverrides((o) => ({ ...o, [k]: v }))}
+                onSelect={(id) => edit(() => ({ materialId: id, overrides: {} }))}
+                onOverride={(k, v) => edit((s) => ({ overrides: { ...s.overrides, [k]: v } }))}
               />
             )}
             <InputPanel
               modId={mod.id}
               fields={fields}
               values={values}
-              onChange={(k, v) => setInputs((old) => ({ ...old, [k]: v }))}
+              onChange={(k, v) => edit((s) => ({ values: { ...s.values, [k]: v } }))}
             />
             <button
               type="button"
               className="btn subtle"
-              onClick={() => {
-                setInputs({ ...defaultValues(mod.inputs), [opField.key]: values[opField.key] });
-                setMaterialId(defaultMaterial);
-                setOverrides({});
-              }}
+              onClick={() => edit(() => ({ values: startValues(mod, shownOp), materialId: startMaterial(mod, shownOp), overrides: {} }))}
             >
               {tr("Reset to defaults")}
             </button>
@@ -326,10 +315,10 @@ export function ProcessShell({
               <span>{tr("Labels")}</span>
             </button>
             <CopyLinkButton
-              getUrl={() => buildShareUrl(mod, currentModuleState(), effectiveView)}
+              getUrl={() => buildShareUrl(mod, state, effectiveView)}
               onSyncHash={() => {
                 if (typeof window !== "undefined") {
-                  const hash = buildShareHash(mod, currentModuleState(), effectiveView);
+                  const hash = buildShareHash(mod, state, effectiveView);
                   window.history.replaceState(null, "", hash);
                 }
               }}

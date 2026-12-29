@@ -180,9 +180,13 @@ export interface ProcessModule {
   inputs: InputField[];
   /** Material properties the module needs (rendered as editable fields). */
   materialProps: MaterialPropKey[] | ((v: Values) => MaterialPropKey[]);
-  /** Optional filter on which material library groups are shown in MaterialPicker. */
-  allowedMaterialGroups?: MaterialGroup[];
+  /** Is there a material to choose? Default: when there is a property to enter. Constants of the plastics have no input. */
+  usesMaterial?(v: Values): boolean;
+  /** Groups of the material library that can be chosen, for all operations or for each. Default: the metals. Operations with different groups need a start material of their own. */
+  allowedMaterialGroups?: MaterialGroup[] | ((op: string) => MaterialGroup[]);
   defaultMaterial?: string;
+  /** What an operation (the key) opens with where the defaults of the inputs or the default material do not suit it. */
+  starts?: Record<string, { values?: Values; material?: string }>;
   compute(v: Values, m: Material): ComputeResult;
   /** Real process duration in seconds, used for the time readout. */
   duration?(v: Values, m: Material): number;

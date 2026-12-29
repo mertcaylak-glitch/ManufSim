@@ -62,6 +62,7 @@ const SHORT: Record<string, Record<string, string>> = {
     flat_2high: 'Two-high mill',
     flat_4high: 'Four-high mill',
     cluster: 'Cluster mill',
+    thread: 'Thread rolling',
     piercing: 'Tube piercing',
   },
   bulkx: {

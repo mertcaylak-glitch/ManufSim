@@ -26,48 +26,65 @@ interface Look {
   laps: boolean;
 }
 
-/** Section of the forging between its dies at the share u of the stroke. */
-function forging(f: FlowFile, u: number, o: Look): Shape[] {
-  const { k, at } = o;
-  const M = (x: number, y: number): Pt => P(at.x + k * x, at.y + k * y);
+/** Section of the forging between its dies at the share u of the stroke (x from the middle, y from the parting plane). */
+export function forgePose(f: FlowFile, u: number, o: { apart: number; crack: number; laps: boolean }, reach = 172) {
   const L = linesAt(f, u);
   const full = f.kind === 'half';
   const surface = L[0];
   // the metal: the calculated half or quarter and its mirror images
   const right = full ? surface : [...surface, ...surface.slice(0, -1).reverse().map((q) => P(q.x, -q.y))];
-  const body = [...right.map((q) => M(q.x, q.y)), ...[...right].reverse().map((q) => M(-q.x, q.y))];
+  const body = [...right, ...[...right].reverse().map((q) => P(-q.x, q.y))];
   const nLate = f.late.length;
-  const fibres = L.slice(1, L.length - nLate);
-  const whole = (l: Pt[], s: number) => [...[...l].reverse().map((q) => M(-q.x, s * q.y)), ...l.map((q) => M(q.x, s * q.y))];
+  const whole = (l: Pt[], s: number) => [...[...l].reverse().map((q) => P(-q.x, s * q.y)), ...l.map((q) => P(q.x, s * q.y))];
+  const fibres = L.slice(1, L.length - nLate).flatMap((l) => (full || Math.abs(l[0].y) < 0.02 ? [whole(l, 1)] : [whole(l, 1), whole(l, -1)]));
   const dy = (f.open as number) * (1 - u) + o.apart;
   const top = Math.min(...f.die.filter((q) => q[1] > -120).map((q) => q[1])) - 30;
   const die = (s: 1 | -1): Pt[] => {
-    const half = f.die.filter((q) => q[0] >= 0).map((q) => P(Math.min(q[0], o.k > 1 ? 260 : 172), Math.max(q[1], top)));
+    const half = f.die.filter((q) => q[0] >= 0).map((q) => P(Math.min(q[0], reach), Math.max(q[1], top)));
     const y = (v: number) => s * (v - dy);
-    return [M(-half[0].x, y(half[0].y)), ...half.map((q) => M(q.x, y(q.y))), ...[...half].reverse().map((q) => M(-q.x, y(q.y)))];
+    return [P(-half[0].x, y(half[0].y)), ...half.map((q) => P(q.x, y(q.y))), ...[...half].reverse().map((q) => P(-q.x, y(q.y)))];
   };
-  const late = L.slice(L.length - nLate);
   // surface of the web that no longer lies on the dies has been folded in
-  const laps = o.laps && u > 0.94 ? runs(surface, (q) => q.x < 46 && Math.abs(q.y) < 7.2 + dy - o.apart, (q) => q.x > 0.4) : [];
+  const laps = o.laps && u > 0.94 ? runs(surface, (q) => q.x < 46 && Math.abs(q.y) < 7.2 + dy - o.apart, (q) => q.x > 0.4).flatMap((l) => [1, -1].map((s) => l.map((q) => P(s * q.x, q.y)))) : [];
   const grown = (l: Pt[]) => l.slice(0, Math.max(2, Math.round(o.crack * l.length)));
+  const cracks = o.crack > 0 ? L.slice(L.length - nLate).flatMap((l) => [1, -1].flatMap((s) => (full ? [1] : [1, -1]).map((t) => grown(l).map((q) => P(s * q.x, t * q.y))))) : [];
+  return { body, fibres, die, dy, laps, cracks };
+}
+
+function forging(f: FlowFile, u: number, o: Look): Shape[] {
+  const { k, at } = o;
+  const M = (x: number, y: number): Pt => P(at.x + k * x, at.y + k * y);
+  const on = (l: readonly Pt[]) => l.map((q) => M(q.x, q.y));
+  const { body: metal, fibres, die, dy, laps, cracks } = forgePose(f, u, o, k > 1 ? 260 : 172);
+  const body = on(metal);
   return [
     poly(body, 'hot', { stroke: 'edge', w: 1.1 }),
-    clipTo(body, fibres.flatMap((l) => (full || Math.abs(l[0].y) < 0.02 ? [whole(l, 1)] : [whole(l, 1), whole(l, -1)])).map((l) => line(l, FIBRE, 0.55 * Math.sqrt(k), { op: 0.55 }))),
-    poly(die(1), 'die', { stroke: 'edge', w: 1.2, at: M(0, -dy) }),
-    poly(die(-1), 'die2', { stroke: 'edge', w: 1.2, at: M(0, dy) }),
-    ...laps.flatMap((l) => [1, -1].map((s) => line(l.map((q) => M(s * q.x, q.y)), CRACK, 1.3 + 0.35 * k))),
-    ...(o.crack > 0 ? late.flatMap((l) => [1, -1].flatMap((s) => (full ? [1] : [1, -1]).map((t) => line(grown(l).map((q) => M(s * q.x, t * q.y)), CRACK, 1.1 + 0.35 * k)))) : []),
+    clipTo(body, fibres.map((l) => line(on(l), FIBRE, 0.55 * Math.sqrt(k), { op: 0.55 }))),
+    poly(on(die(1)), 'die', { stroke: 'edge', w: 1.2, at: M(0, -dy) }),
+    poly(on(die(-1)), 'die2', { stroke: 'edge', w: 1.2, at: M(0, dy) }),
+    ...laps.map((l) => line(on(l), CRACK, 1.3 + 0.35 * k)),
+    ...cracks.map((l) => line(on(l), CRACK, 1.1 + 0.35 * k)),
   ];
 }
 
 /** Stroke at the time p: quick approach, slow end, where the dies fill. */
-const stroke = (p: number) => { const s = ramp(p, 0.05, 0.86); return 1 - (1 - s) ** 1.55; };
+export const stroke = (p: number) => { const s = ramp(p, 0.05, 0.86); return 1 - (1 - s) ** 1.55; };
+
+export const apartAt = (p: number) => 15 * ramp(p, 0.9, 1) ** 1.4;
+type CrackRange = [from: number, to: number, share: number];
+export const crackShare = (u: number, c?: CrackRange) => (c ? c[2] * ramp(u, c[0], c[1]) : 0);
+/** Data of the scenes: flow with the defect, sound flow, growth of the cracks. */
+export const FORGED: Record<'laps' | 'internal_cracks' | 'small_fillets', { bad: FlowFile; good: FlowFile; crack?: CrackRange; laps?: boolean }> = {
+  laps: { bad: thin, good, laps: true },
+  internal_cracks: { bad: thick, good, crack: [0.78, 0.97, 0.74] },
+  small_fillets: { bad: small, good: large, crack: [0.86, 0.98, 1] },
+};
 
 interface Zoom { x: number; y: number; k: number; title: string }
-function column(f: FlowFile, p: number, z: Zoom, o: { crack?: [from: number, to: number, share: number]; laps?: boolean }): Shape[] {
+function column(f: FlowFile, p: number, z: Zoom, o: { crack?: CrackRange; laps?: boolean }): Shape[] {
   const u = stroke(p);
-  const apart = 15 * ramp(p, 0.9, 1) ** 1.4;
-  const crack = o.crack ? o.crack[2] * ramp(u, o.crack[0], o.crack[1]) : 0;
+  const apart = apartAt(p);
+  const crack = crackShare(u, o.crack);
   const look = { apart, crack, laps: !!o.laps };
   const [x0, y0, w, h] = [8, 284, 352, 116];
   return [
@@ -102,7 +119,7 @@ export function internalCracks(p: number): Scene {
   const z = { x: 84, y: -14, k: 2, title: 'Close-up: rib' };
   return {
     shapes: pair(
-      [...column(thick, p, z, { crack: [0.78, 0.97, 0.74] }), ...(u > 0.88 ? [lead(P(CX + 78, YM - 18), P(306, 36), 'Crack through the rib', 'middle')] : [lead(P(CX + 14, YM), P(306, 36), 'Thick web', 'middle')]), ...captions('The ribs are already full when the web is still thick:', 'the excess metal shears through the ribs into the flash')],
+      [...column(thick, p, z, { crack: FORGED.internal_cracks.crack }), ...(u > 0.88 ? [lead(P(CX + 78, YM - 18), P(306, 36), 'Crack through the rib', 'middle')] : [lead(P(CX + 14, YM), P(306, 36), 'Thick web', 'middle')]), ...captions('The ribs are already full when the web is still thick:', 'the excess metal shears through the ribs into the flash')],
       [...column(good, p, z, {}), ...captions('Web volume matched to the finished part:', 'ribs and web are filled together, little flash')],
       'Web too thick', 'Right web volume', 10, CH,
     ),
@@ -119,7 +136,7 @@ export function smallFillets(p: number): Scene {
   const corner = (f: FlowFile, x: number) => P(CX + x, YM - 9 - (f.open as number) * (1 - u));
   return {
     shapes: pair(
-      [...column(small, p, z, { crack: [0.86, 0.98, 1] }), ...(u > 0.93 ? [lead(P(CX + 63, YM - 27), P(306, 36), 'Cold shut (lap)', 'middle')] : [lead(corner(small, 53), P(306, 36), 'Small fillet', 'middle')]), ...captions('The metal does not follow the sharp corner: it runs to the', 'far wall, turns back there and folds on itself')],
+      [...column(small, p, z, { crack: FORGED.small_fillets.crack }), ...(u > 0.93 ? [lead(P(CX + 63, YM - 27), P(306, 36), 'Cold shut (lap)', 'middle')] : [lead(corner(small, 53), P(306, 36), 'Small fillet', 'middle')]), ...captions('The metal does not follow the sharp corner: it runs to the', 'far wall, turns back there and folds on itself')],
       [...column(large, p, z, {}), lead(P(corner(large, 46).x, corner(large, 46).y - 8), P(306, 36), 'Large fillet', 'middle'), ...captions('The metal follows the large radius into the cavity,', 'the fibres run smoothly round the corner')],
       'Small fillet radius', 'Large fillet radius', 10, CH,
     ),
